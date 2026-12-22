@@ -18,11 +18,12 @@ const plain = (s) => s.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/
 //   dent        stars lost for a crash
 //   ear         how easily a story impresses: below one is easy
 //   call        seconds without a passenger before the dispatcher helps out
+//   reach       metres from which people come over to a cab that has stopped
 export const RANKS = [
-  { from: 0, el: 'Πρωτάρης', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 18 },
-  { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 30 },
-  { from: 9, el: 'Παλιός', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 45 },
-  { from: 15, el: 'Ταρίφας', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 60 },
+  { from: 0, el: 'Πρωτάρης', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 18, reach: 22 },
+  { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 30, reach: 17 },
+  { from: 9, el: 'Παλιός', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 45, reach: 13 },
+  { from: 15, el: 'Ταρίφας', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 60, reach: 11 },
 ];
 const MOST = 0.6; // of the tip, however much was asked
 const ARROW = 0.5; // of the fare, for the arrow that shows the way
@@ -65,6 +66,15 @@ export class Fares {
   }
   get rank() {
     return RANKS.filter((r) => this.good >= r.from).length - 1;
+  }
+  /** The first two passengers speak Greek: there is enough to learn already. */
+  get fresh() {
+    return this.done < 2;
+  }
+  /** What is left until the next rank. */
+  get next() {
+    const r = RANKS[this.rank + 1];
+    return r && { el: r.el, fares: r.from - this.good };
   }
   get level() {
     return RANKS[this.rank];
@@ -183,7 +193,13 @@ export class Fares {
       const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24);
       if (!hit) continue;
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
-      const sgn = e.one ? 1 : Math.random() < 0.5 ? 1 : -1;
+      let sgn = Math.random() < 0.5 ? 1 : -1;
+      if (e.one) sgn = 1;
+      else if (this.rank < 2) {
+        // newcomers find them on their own side of the street
+        const [, , ex, ez] = nav.at(e, s, 1);
+        sgn = ex * Math.cos(car.h) + ez * Math.sin(car.h) > 0 ? 1 : -1;
+      }
       const [x, z, dx, dz] = this.g.people.side(e, s, sgn, 0.38);
       if (this.hail.some((h) => Math.hypot(h.x - x, h.z - z) < 60) || Math.hypot(x - car.x, z - car.z) < min * 0.6) continue;
       const p = { x, z, h: Math.atan2(-dx * sgn, dz * sgn), look: look(), wave: 0, phase: 0, stride: 0, umbrella: false, hail: true };
@@ -265,7 +281,9 @@ export class Fares {
       if (p.wave > 0.5) p.h += Math.atan2(Math.sin(Math.atan2(car.z - p.z, car.x - p.x) - p.h), Math.cos(Math.atan2(car.z - p.z, car.x - p.x) - p.h)) * Math.min(1, dt * 2);
       if (d > 560) this.drop(p);
     }
-    if (this.hail.length < (this.state === 'free' ? 7 : 3)) this.addHailer(this.t < 2 ? 45 : 150, this.t < 2 ? 95 : 430, this.t < 2 || Math.random() < 0.4);
+    // on the first fares there is always somebody a little further down the road
+    if (!this.rank && this.state === 'free' && this.empty > 3 && this.hail.length < 10 && Math.random() < 0.1) this.addHailer(80, 170, true);
+    else if (this.hail.length < (this.state === 'free' ? 7 : 3)) this.addHailer(this.t < 2 ? 45 : 150, this.t < 2 ? 95 : 430, this.t < 2 || Math.random() < 0.4);
 
     if (this.state === 'free') {
       let near = null, bd = 130;
@@ -275,17 +293,18 @@ export class Fares {
       }
       const ahead = near && (near.x - car.x) * Math.cos(car.h) + (near.z - car.z) * Math.sin(car.h) > -5;
       this.waving(near, ahead, bd, dt);
-      if (near && bd < 9.5 && speed < 0.6) {
+      if (this.stopFor > 2.5 && this.stopFor - dt <= 2.5 && bd < 80) this.g.record.note('nobody', { metres: Math.round(bd) });
+      if (near && bd < this.level.reach && speed < 0.6) {
         this.state = 'boarding';
         this.p = near;
         this.hail = this.hail.filter((q) => q !== near);
         near.wave = 0;
         this.wait = 0;
-        hud.prompt('');
+        hud.prompt('Περιμένετε, έρχεται');
       }
       if (!this.shout && near && bd < 34) {
         this.shout = near;
-        const voice = voiceFor(near);
+        const voice = voiceFor(near, this.fresh);
         sound.say(near.tourist ? 'Taxi!' : 'Ταξί!', voice, true);
       } else if (this.shout && this.shout !== near) this.shout = null;
     } else if (this.state === 'boarding') {
@@ -298,14 +317,15 @@ export class Fares {
         this.hail.push(p);
         p.stride = 0;
         this.state = 'free';
+        this.g.record.note('drove off', { metres: Math.round(d) });
         return;
       }
       if (d > 0.35 && this.wait < 9) {
-        const v = 1.9 * dt;
+        const v = Math.min(4.4, Math.max(1.9, d / 3)) * dt; // from further away they run
         p.x += (dx / d) * Math.min(v, d);
         p.z += (dz / d) * Math.min(v, d);
         p.h = Math.atan2(dz, dx);
-        p.phase += dt * 8;
+        p.phase += v * 4.2;
         p.stride = 0.9;
       } else this.board(p);
     } else if (this.state === 'ride') this.riding(dt, speed);
@@ -331,11 +351,13 @@ export class Fares {
 
   /** Where the raised hand is; and, after a while without one, a call from the dispatcher. */
   waving(p, ahead, d, dt) {
-    const { hud, car, nav } = this.g;
-    if (p && ahead) {
+    const { hud, car, nav, touch } = this.g, here = d < this.level.reach;
+    this.sees = p && (ahead || here) ? p : null;
+    if (this.sees) {
       const right = -(p.x - car.x) * Math.sin(car.h) + (p.z - car.z) * Math.cos(car.h) > 0, m = Math.round(d / 10) * 10;
       this.empty = 0;
-      hud.prompt(d < 10 ? 'Σταματήστε για να μπει ο πελάτης' : `Κάποιος κάνει νόημα ${right ? 'δεξιά' : 'αριστερά'}, στα ${m} μέτρα`);
+      const how = this.done || touch ? '' : ', με το S';
+      hud.prompt(here ? `Σταματήστε εδώ${how}. Θα έρθει ο πελάτης` : `Κάποιος κάνει νόημα ${right ? 'δεξιά' : 'αριστερά'}, στα ${m} μέτρα`);
       return;
     }
     hud.prompt('');
@@ -359,7 +381,7 @@ export class Fares {
 
   board(p) {
     const { car, sound, hud, people, weather } = this.g;
-    voiceFor(p);
+    voiceFor(p, this.fresh);
     this.tourist = p.tourist;
     const dest = this.destination();
     this.drop(p);
@@ -500,10 +522,21 @@ export class Fares {
   /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
   point(camera) {
     const R = this.ride;
+    this.flag(camera, this.state === 'free' && this.rank < 2 && !this.g.map.open ? this.sees : null);
     if (this.state !== 'ride' || !R.arrow) return this.g.hud.arrow(null);
     const m = camera.matrixWorld.elements, x = R.dest.x - camera.position.x, z = R.dest.z - camera.position.z;
     const right = x * m[0] + z * m[2], ahead = -x * m[8] - z * m[10];
     this.g.hud.arrow(Math.atan2(right, ahead));
+  }
+  /** A «Ταξί!» over the head of whoever is waving, for newcomers: a raised arm is easy to miss among the people walking by. */
+  flag(camera, p) {
+    const { hud, city } = this.g;
+    if (!p) return hud.flag(null);
+    const m = camera.matrixWorld.elements, lens = camera.projectionMatrix.elements;
+    const x = p.x - camera.position.x, y = city.H(p.x, p.z) + 2.35 - camera.position.y, z = p.z - camera.position.z;
+    const ahead = -(x * m[8] + y * m[9] + z * m[10]);
+    if (ahead < 1) return hud.flag(null);
+    hud.flag(((x * m[0] + y * m[1] + z * m[2]) / ahead) * lens[0], ((x * m[4] + y * m[5] + z * m[6]) / ahead) * lens[5]);
   }
   /** A question about the way. kind: place, turn, right (am I going right?), far or again. */
   ask(kind) {
@@ -647,7 +680,7 @@ export class Fares {
     this.stars.push(stars);
     this.save();
     this.say(...(times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
-    hud.receipt({ to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, rank: this.rank > before ? this.level : null });
+    hud.receipt({ to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, next: this.next, rank: this.rank > before ? this.level : null });
     sound.cash();
     sound.door();
     people.setRider(null);

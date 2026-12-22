@@ -3,7 +3,7 @@
 // el: with a keyboard, touch: with thumbs (no line, no tip there), when: only if it is of use now
 const TIPS = [
   { id: 'radio', key: 'N', el: 'Ραδιόφωνο, παίζει ζωντανά', touch: 'Πάνω δεξιά έχει ραδιόφωνο, παίζει ζωντανά' },
-  { id: 'hand', key: 'Shift', el: 'Χειρόφρενο, για τις κλειστές στροφές', when: (g) => Math.abs(g.car.v) > 5 },
+  { id: 'hand', key: 'Shift', el: 'Χειρόφρενο: μαζί με το τιμόνι, ντριφτάρει', when: (g) => Math.abs(g.car.v) > 5 },
   { id: 'glance', key: 'Q E', el: 'Ματιά στο πλάι πριν στρίψετε' },
   { id: 'address', key: 'R', el: 'Ξεχάσατε πού πάτε; Ακούστε το ξανά', touch: 'Ξεχάσατε πού πάτε; Πατήστε το χαρτάκι', when: (g) => g.fares.ride?.t > 25 },
   { id: 'true', el: 'Ό,τι πείτε στον πελάτη, μπορεί να το δείτε στον δρόμο', touch: 'Ό,τι πείτε στον πελάτη, μπορεί να το δείτε στον δρόμο', when: (g) => g.fares.ride && g.fares.talk.on },
@@ -37,8 +37,8 @@ export class Tips {
     this.save();
   }
   update(dt) {
-    const { fares, hud } = this.g;
-    if ((this.wait -= dt) > 0 || hud.busy || fares.talk.busy || fares.hush > 0 || fares.queue.length || fares.state === 'paying' || fares.state === 'leaving') return;
+    const { fares, first, hud } = this.g;
+    if (first.on || (this.wait -= dt) > 0 || hud.busy || fares.talk.busy || fares.hush > 0 || fares.queue.length || fares.state === 'paying' || fares.state === 'leaving') return;
     const tip = this.list.find((t) => !this.told.has(t.id) && !(this.seen[t.id] >= TIMES) && (!t.when || t.when(this.g)));
     if (!tip) return (this.wait = 5);
     this.told.add(tip.id);

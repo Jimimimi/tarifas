@@ -20,6 +20,7 @@ import { Traffic } from './actors/traffic.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { TOUCH, Touch } from './ui/touch.js';
+import { First } from './game/first.js';
 import { Tips } from './game/tips.js';
 import { Record } from './game/record.js';
 import { warmUp } from './warm.js';
@@ -135,6 +136,7 @@ const nextStation = () => sound.dial((st, state) => {
   hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
 });
 const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()) });
+const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
 const input = { gas: 0, brake: 0, steer: 0, hand: false };
@@ -214,6 +216,7 @@ function readInput(dt) {
   if (input.brake < 0.02) input.brake = 0;
   if (input.gas < 0.02) input.gas = 0;
   input.steer = steer;
+  input.stay = fares.state === 'boarding' || fares.state === 'paying'; // nobody rolls back while somebody is getting in or out
   input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed;
   const talk = !!pad?.buttons[4]?.pressed;
   if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release();
@@ -275,7 +278,7 @@ function tick(dt, now) {
   car.gaze = car.h - gaze.yaw;
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour);
   signals.update(traffic.time);
-  if (playing) fares.update(dt), tips.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (playing) fares.update(dt), first.update(dt), tips.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   if (fares.ride) people.setRider(fares.ride.p, -car.lateral);
   weather.update(dt, car, sky);
@@ -344,7 +347,7 @@ renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: begin };
+  window.dbg = { first, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: begin };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

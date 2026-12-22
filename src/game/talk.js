@@ -232,7 +232,7 @@ export class Talk {
   board(R) {
     this.leave();
     R.person = { ...pick(PEOPLE.filter((p) => p.is === R.p.voice)), woman: R.p.woman };
-    Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: 14 + Math.random() * 7, still: 0, run: 0, shy: 0 });
+    Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: this.tales.length ? 14 + Math.random() * 7 : 11, still: 0, run: 0, shy: 0 });
     const known = this.tales.filter((t) => t.worth >= 2 && t.title);
     if (known.length && Math.random() < 0.3) R.rumour = pick(known).title;
     this.mic.open(this.on);
@@ -277,7 +277,7 @@ export class Talk {
       this.g.record.note('silence', R.waiting.id);
       R.waiting = null;
       R.run = 0;
-      R.openAt = R.t + 50 + ++R.shy * 40;
+      R.openAt = R.t + (this.tales.length ? 50 + ++R.shy * 40 : ++R.shy * 20); // somebody new may not have known what to do
       this.g.hud.advice(null);
       if (this.can.speak && !R.tourist) this.muse(R);
     } else if (R.t > R.openAt && R.still > 6 && R.shy < 3) this.open(R);
@@ -314,7 +314,7 @@ export class Talk {
     // a new question has no recording: a live voice reads it
     const line = [o.el, o.en, o.id];
     if (this.g.sound.recorded(line[R.tourist ? 1 : 0], R.p.voice) || !this.speak([line])) this.f.tell([[o.el, o.en, undefined, undefined, o.id]]);
-    if (this.tales.length < 4 && o.go) setTimeout(() => R === this.f.ride && R.waiting === o && this.g.hud.advice(this.tales.length ? null : ADVICE.start, o.go), 2200);
+    if (this.tales.length < 4 && o.go) setTimeout(() => R === this.f.ride && R.waiting === o && this.g.hud.advice(this.tales.length || this.g.first.on ? null : ADVICE.start, o.go), 2200);
   }
 
   // ---- hold to talk

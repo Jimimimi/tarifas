@@ -32,10 +32,12 @@ export class Hud {
     this.new = el('button', 'new', '<kbd>T</kbd><span><b>Βέλος ως εκεί</b><i>μισή κούρσα</i></span>');
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
+    this.fl = el('div', 'flag', '<i>Ταξί!</i>');
+    this.step = el('div', 'first');
     this.new.onclick = () => (this.new.blur(), this.onArrow?.());
     this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button>');
     this.ad = el('div', 'advice');
-    root.append(this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate);
+    root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate, this.step);
     this.jb.append(this.note, this.new);
   }
   subtitle(text, who, secs) {
@@ -90,6 +92,21 @@ export class Hud {
     const on = angle !== null;
     if (on !== this.arOn) this.ar.classList.toggle('on', (this.arOn = on));
     if (on) this.ar.firstChild.style.rotate = `${angle.toFixed(3)}rad`;
+  }
+  /** Over somebody's head. x and y: where on the screen, from -1 to 1. At the edges it stays in view, to say which way to look. */
+  flag(x, y) {
+    const on = x !== null;
+    if (on !== this.flOn) this.fl.classList.toggle('on', (this.flOn = on));
+    if (!on) return;
+    const k = Math.max(-0.94, Math.min(0.94, x)), j = Math.max(-0.2, Math.min(0.62, y));
+    this.fl.style.transform = `translate(${((k + 1) * 50).toFixed(2)}vw, ${((1 - j) * 50).toFixed(2)}vh)`;
+  }
+  /** The step of the first shift that is on now, or null. ok: it has just been done. */
+  first(step) {
+    this.step.classList.toggle('on', !!step);
+    if (!step) return;
+    this.step.classList.toggle('ok', !!step.ok);
+    this.step.innerHTML = `<b>${esc(step.title)}</b><p>${step.key ? `<kbd>${step.key}</kbd>` : ''}${esc(step.how)}</p><i>${step.n} από ${step.of}</i>`;
   }
   /** Two things the driver could answer. */
   choices(list) {
@@ -161,7 +178,7 @@ export class Hud {
       <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
       ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : ''}
-      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}`;
+      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next ? `<p class="next">${r.next.fares === 1 ? 'Μία καλή κούρσα' : `${r.next.fares} καλές κούρσες`} ακόμη για «${r.next.el}»</p>` : ''}`;
   }
 
   menu(start) {
@@ -170,6 +187,7 @@ export class Hud {
         <div class="about"><h1>ΤΑΡΙΦΑΣ</h1>
         <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας.</p>
         <div class="how">
+          <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
           <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</p>
           <ul><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul>
           <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα.</p>

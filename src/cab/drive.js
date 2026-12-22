@@ -13,6 +13,8 @@ export class Car {
     this.h = 0; // heading: angle in the x,z plane, 0 = east, PI/2 = south
     this.v = 0; // forward speed m/s
     this.side = 0; // sideways slip m/s
+    this.drift = 0; // how loose the tail is, 0 to 1
+    this.hold = 0; // seconds that the brake still only holds the car
     this.yaw = 0;
     this.steer = 0;
     this.quat = new THREE.Quaternion();
@@ -29,7 +31,7 @@ export class Car {
   }
 
   place(x, z, h) {
-    Object.assign(this, { x, z, h, v: 0, side: 0, yaw: 0, steer: 0 });
+    Object.assign(this, { x, z, h, v: 0, side: 0, yaw: 0, steer: 0, drift: 0 });
     this.settle(1);
   }
 
@@ -60,10 +62,12 @@ export class Car {
     }
     let brake = 0;
     if (input.brake > 0) {
-      if (this.v > 0.4) brake = input.brake * 9.2 * mu;
+      // whoever brakes to a stop wants to stand there: it takes a second press, or patience, to go backwards
+      if (this.v > 0.4) (brake = input.brake * 9.2 * mu), (this.hold = 1.2);
+      else if (input.stay || (this.hold -= dt) > 0) brake = 9;
       else if (this.v > -7) a -= input.brake * 2.6; // reverse
-    }
-    if (input.hand) brake = Math.max(brake, 5.2 * mu);
+    } else this.hold = 0;
+    if (input.hand) brake = Math.max(brake, 5.2 * mu * (1 - 0.8 * Math.abs(input.steer)));
     if (!input.gas && !input.brake && speed < 0.35) brake = Math.max(brake, 2.5);
     if (brake) {
       const dv = brake * dt;
@@ -74,22 +78,28 @@ export class Car {
     this.braking = brake > 1 || (input.brake > 0 && this.v > 0.4);
 
     // cornering limited by grip; beyond it the car runs wide
-    const grip = mu * G * (input.hand && speed > 5 ? 0.62 : 1);
+    const loose = input.hand && this.v > 5;
+    this.drift += ((loose ? 1 : 0) - this.drift) * Math.min(1, dt * (loose ? 8 : 2.5));
+    const grip = mu * G * (loose ? 0.62 : 1);
     let yaw = (this.v * Math.tan(this.steer)) / WHEELBASE;
     const latAcc = yaw * this.v;
     if (Math.abs(latAcc) > grip) yaw *= grip / Math.abs(latAcc);
+    // the handbrake lets the tail go: the nose turns in faster than the car does, by some thirty degrees
+    yaw += this.drift * (input.steer - Math.atan2(-this.side, speed + 1) * 2) * Math.min(1, speed / 9);
     this.yaw += (yaw - this.yaw) * Math.min(1, dt * 11);
     const slip = Math.abs(latAcc) > grip * 0.92 ? clamp((Math.abs(latAcc) - grip * 0.92) * 0.18, 0, 2.6) : 0;
-    this.side += (-Math.sign(this.steer * this.v) * slip - this.side) * Math.min(1, dt * 5);
+    this.side += (-Math.sign(this.steer * this.v) * slip - this.side) * Math.min(1, dt * (5 - 3.4 * this.drift));
     this.slip = Math.abs(this.side) + (brake > 7.5 * mu && speed > 7 ? 1 : 0);
-    if (input.hand && speed > 5) this.yaw += this.steer * 1.2 * dt * speed * 0.4;
     this.h += this.yaw * dt;
+    // and while it slides it keeps going where it was going
+    const turn = this.yaw * dt * this.drift, ct = Math.cos(turn), st = Math.sin(turn);
+    [this.v, this.side] = [this.v * ct + this.side * st, this.side * ct - this.v * st];
 
     this.x += (c * this.v - s * this.side) * dt;
     this.z += (s * this.v + c * this.side) * dt;
     this.travel += this.v * dt;
     this.accel += (a - Math.sign(this.v) * (speed > 0.1 ? brake : 0) - this.accel) * Math.min(1, dt * 9);
-    this.lateral += (this.yaw * this.v - this.lateral) * Math.min(1, dt * 9);
+    this.lateral += (clamp(this.yaw * this.v, -12, 12) - this.lateral) * Math.min(1, dt * 9);
 
     this.collide(movers);
 
