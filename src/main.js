@@ -21,6 +21,7 @@ import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { TOUCH, Touch } from './ui/touch.js';
 import { First } from './game/first.js';
+import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Record } from './game/record.js';
 import { warmUp } from './warm.js';
@@ -41,7 +42,8 @@ const Q = LEVELS[params.get('q')] || (TOUCH ? LEVELS.phone : LEVELS.high);
 const stats = { ms: 16 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
 const hud = new Hud(root);
-hud.menu((...choice) => begin(...choice));
+const was = recall(); // the shift to go back to, if there is one
+hud.menu((...choice) => begin(...choice), was);
 
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -120,24 +122,39 @@ hud.onAnswer = (i) => fares.answer(i);
 traffic.onHonk = (c) => sound.toot(Math.hypot(c.x - car.x, c.z - car.z));
 people.onScare = (p) => sound.say('Έι! Πρόσεχε!', castFor(p), true);
 
-// ---- the shift starts in Syntagma: on Amalias, the square to the left and Parliament to the right
-{
-  const { e, s } = nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main);
-  const off = e.fwd[e.fwd.length - 1];
-  const [x, z, dx, dz] = nav.at(e, s, 1);
+function onRoad({ e, s }) {
+  const [x, z, dx, dz] = nav.at(e, s, 1), off = e.fwd.at(-1); // the lane by the kerb
   car.place(x - dz * off, z + dx * off, Math.atan2(dz, dx));
 }
+/** A new shift starts in Syntagma: on Amalias, the square to the left and Parliament to the right. */
+function atSyntagma() {
+  onRoad(nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main));
+}
+/** And an old one where it stopped, or on the nearest road if that was not a place for a car. */
+function asItWas({ x, z, h, hour, mode, cover, rain, wet }) {
+  const road = nav.offRoad(x, z) && nav.nearest(x, z, 600, (e) => e.main);
+  if (road) onRoad(road);
+  else car.place(x, z, h);
+  clock.hour = hour;
+  weather.set(mode);
+  Object.assign(weather, { cover, rain, wet });
+  if (mode === 'auto') Object.assign(weather.target, { cover, rain });
+}
+if (was?.spot) asItWas(was.spot);
+else atSyntagma();
 
 // ---- controls
 const keys = new Set();
-const nextStation = () => sound.dial((st, state) => {
+const tune = (to) => sound.dial((st, state) => {
   if (state !== 'tuning') record.note('radio', st ? st.name : 'off');
   cabin.drawRadio(st, state);
   hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
-});
+}, to);
+const nextStation = () => tune();
 const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()) });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
+const last = new Last(game);
 hud.note.onclick = () => (tips.used('address'), fares.repeat());
 const input = { gas: 0, brake: 0, steer: 0, hand: false };
 const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
@@ -223,16 +240,34 @@ function readInput(dt) {
   gaze.glance = (on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0);
 }
 
-function begin(hour, mode) {
+/** again: the old shift goes on. Otherwise a new one starts from nothing, at an hour and in a weather of one's choice. */
+function begin(again, hour, mode) {
   sound.start();
+  if (again) [hour, mode] = [clock.hour, weather.mode];
+  else {
+    fares.reset(), first.reset(), last.clear(), hud.stats(fares);
+    clock.hour = hour;
+    weather.set(mode);
+    if (mode !== 'auto') weather.snap();
+  }
   if (touch) Touch.settle();
   record.start({ touch: !!TOUCH, quality: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), hour, weather: mode, loadMs: hud.readyAt || 0 }, car);
-  clock.hour = hour;
-  weather.set(mode);
-  if (mode !== 'auto') weather.snap();
   playing = true;
   hud.keys();
+  if (!again || !was.spot) return;
+  last.kept = true;
+  const ride = was.spot.ride && revive(was.spot.ride, nav);
+  record.note('again', { ride: !!ride });
+  if (ride) fares.board(...ride);
+  if (was.spot.dial >= 0) tune(was.spot.dial);
 }
+/** The other choice in the menu: another place, which has to load first. */
+hud.onAgain = (again, hour, mode) => {
+  if (!again || !was.spot) atSyntagma(), hud.onPreview(hour, mode);
+  else asItWas(was.spot);
+  wasReady = false;
+  city.most = 1;
+};
 hud.onPreview = (hour, mode) => {
   clock.hour = hour;
   weather.set(mode);
@@ -244,7 +279,7 @@ hud.onPreview = (hour, mode) => {
 const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
 const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI / 2, 0, 'YXZ'));
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
-let last = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
+let then = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
 let warm = false; // nothing is drawn before the shaders are ready
 const mirror = {
   beforeRear: () => cabin.hideRear.forEach((o) => (o.visible = false)),
@@ -252,10 +287,10 @@ const mirror = {
 };
 
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.06);
-  stats.ms += (now - last - stats.ms) * 0.05;
-  if (wasReady) view.adapt(now - last);
-  last = now;
+  const dt = Math.min((now - then) / 1000, 0.06);
+  stats.ms += (now - then - stats.ms) * 0.05;
+  if (wasReady) view.adapt(now - then);
+  then = now;
   tick(dt, now);
 }
 function tick(dt, now) {
@@ -278,7 +313,7 @@ function tick(dt, now) {
   car.gaze = car.h - gaze.yaw;
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour);
   signals.update(traffic.time);
-  if (playing) fares.update(dt), first.update(dt), tips.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (playing) fares.update(dt), first.update(dt), tips.update(dt), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   if (fares.ride) people.setRider(fares.ride.p, -car.lateral);
   weather.update(dt, car, sky);
@@ -347,7 +382,7 @@ renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { first, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: begin };
+  window.dbg = { first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: begin };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

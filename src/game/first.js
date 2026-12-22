@@ -18,6 +18,11 @@ export class First {
     this.shown = {}; // seconds that each step has been on screen
     this.praise = 0;
   }
+  /** A new game, perhaps with somebody new at the wheel. */
+  reset() {
+    this.did = {};
+    localStorage.removeItem(STORE);
+  }
   /** Whether there is still something to teach. */
   get on() {
     return this.praise > 0 || STEPS.some((s) => this.open(s.id));

@@ -229,15 +229,24 @@ export class Talk {
   }
 
   // ---- a ride
-  board(R) {
+  board(R, was) {
     this.leave();
     R.person = { ...pick(PEOPLE.filter((p) => p.is === R.p.voice)), woman: R.p.woman };
     Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: this.tales.length ? 14 + Math.random() * 7 : 11, still: 0, run: 0, shy: 0 });
+    if (was) {
+      Object.assign(R, was, { openAt: was.t + 12 });
+      if (R.turns) this.g.hud.thirst(this.f.shown(R.worth));
+    }
     const known = this.tales.filter((t) => t.worth >= 2 && t.title);
-    if (known.length && Math.random() < 0.3) R.rumour = pick(known).title;
+    if (!was && known.length && Math.random() < 0.3) R.rumour = pick(known).title;
     this.mic.open(this.on);
     // what may be needed later, once the address has had the connection to itself
     if (this.on) setTimeout(() => this.f.ride === R && this.g.sound.preload([...all(REACT), ...all(ASK), ...NODS].map((l) => l[R.tourist ? 1 : 0]), R.p.voice), 4000);
+  }
+  /** A new game: nobody has heard any stories yet. */
+  forget() {
+    this.tales = [];
+    localStorage.removeItem('tarifas-tales');
   }
   leave() {
     this.stop();
@@ -546,7 +555,7 @@ export class Talk {
   mark(m) {
     const R = this.f.ride, w = worth(m), { hud } = this.g;
     R.worth = m.mean ? 0 : Math.min(3, Math.max(R.worth, w) + (R.turns > 1 && w > 1 ? 0.2 : 0));
-    hud.thirst(Math.round(this.f.thrill(R.worth) * 10) / 10);
+    hud.thirst(this.f.shown(R.worth));
     if (w > 1.3 || R.advised || this.tales.length > 5) return;
     R.advised = true; // one word of advice on a ride is plenty
     hud.advice(pick(ADVICE[['absurd', 'real', 'taxi'].sort((a, b) => m[a] - m[b])[0]]));

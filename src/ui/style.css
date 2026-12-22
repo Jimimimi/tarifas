@@ -57,10 +57,18 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .menu label span { display: block; padding: 9px 15px; border: 1.5px solid rgba(255,255,255,.42); border-radius: 3px; font-size: 14px; font-weight: 500; }
 .menu label:hover span { border-color: #fff; }
 .menu input:checked + span { background: #fff; color: var(--ink); border-color: #fff; }
-.menu input:focus-visible + span, .go:focus-visible { outline: 3px solid var(--cab); outline-offset: 2px; }
+.menu input:focus-visible + span, .go:focus-visible, .other:focus-visible { outline: 3px solid var(--cab); outline-offset: 2px; }
 .go { margin-top: 12px; background: var(--cab); color: var(--ink); border: 0; border-radius: 3px; font: 700 18px var(--text); padding: 15px 30px; cursor: pointer; }
 .go:hover:not(:disabled) { background: #ffc528; }
 .go:disabled { background: #4a4c52; color: #c9cbd0; cursor: default; }
+.other { margin: 12px 0 0 18px; border: 0; background: none; color: #fff; font: 600 15px var(--text); padding: 12px 4px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.other:disabled { opacity: .55; cursor: default; }
+.again fieldset, .again .how, .again .wipe, .menu:not(.again) .old > :not(.wipe) { display: none; }
+.old { margin: 0 0 14px; }
+.old b { font: 700 22px/1.2 var(--cond); color: var(--cab); }
+.old p { margin: 4px 0 0; font-size: 15px; line-height: 1.45; }
+.old strong { font: 700 19px/1.2 var(--cond); }
+.old span { margin-left: 12px; }
 .kept { margin: 12px 0 0; max-width: 48ch; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.82); }
 .kept a { color: #fff; }
 .need { margin: 14px 0 0; max-width: 44ch; line-height: 1.45; }
@@ -230,6 +238,7 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
   .touch fieldset { margin-bottom: 10px; gap: 6px; }
   .touch .menu label span { padding: 8px 12px; }
   .touch .go { width: 100%; }
+  .touch .other { display: block; margin: 6px auto 0; }
   .touch .sub { bottom: 236px !important; width: 90%; }
   .touch .choices { bottom: 320px; width: 92%; }
   .touch .advice { top: 178px; width: calc(100% - 28px); max-width: none; }

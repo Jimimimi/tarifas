@@ -6,6 +6,8 @@ export function Forget() {
   const forget = async () => {
     set('busy');
     const r = await fetch('/play/forget', { method: 'POST' }).catch(() => null);
+    // what was said is on this device as well: in the last ride and in the best stories
+    if (r?.ok || r?.status === 403) for (const key of ['tarifas-last', 'tarifas-tales']) localStorage.removeItem(key);
     set(r?.ok ? 'done' : r?.status === 403 ? 'none' : 'failed');
   };
   const says = { '': '', busy: '', done: 'Σβήστηκαν όλα.', none: 'Δεν έχουμε κρατήσει τίποτα από αυτόν τον browser.', failed: 'Δεν έγινε η διαγραφή. Δοκιμάστε ξανά σε λίγο.' }[state];

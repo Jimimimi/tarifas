@@ -7,7 +7,10 @@ const el = (tag, cls, html = '') => {
   return e;
 };
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const bare = (to) => to.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''); // a place without its article
 const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
+
+const two = (n) => String(Math.floor(n)).padStart(2, '0'), oclock = (hour) => `${two(hour)}:${two((hour % 1) * 60)}`;
 
 const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
@@ -84,7 +87,7 @@ export class Hud {
   job(dest, lost) {
     this.jb.classList.toggle('on', !!dest);
     if (!dest) return;
-    this.note.innerHTML = `<b>${esc(dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''))}</b>`;
+    this.note.innerHTML = `<b>${esc(bare(dest.el))}</b>`;
     this.new.hidden = !lost;
   }
   /** Points at the destination. angle: from straight ahead, to the right, or null for no arrow. */
@@ -181,7 +184,18 @@ export class Hud {
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}${!r.rank && r.next ? `<p class="next">${r.next.fares === 1 ? 'Μία καλή κούρσα' : `${r.next.fares} καλές κούρσες`} ακόμη για «${r.next.el}»</p>` : ''}`;
   }
 
-  menu(start) {
+  /** The last shift in the menu: what was earned, and where it stopped. */
+  old({ money, stars, rank, spot }) {
+    const mean = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 5, { ride } = spot || {};
+    const where = spot && `${spot.street ? `${spot.street}, ` : ''}${oclock(spot.hour)}.`;
+    const rider = ride ? ` Μέσα περιμένει ${ride.p.woman ? 'μια πελάτισσα' : 'ένας πελάτης'} για ${bare(ride.dest.el)}.` : '';
+    return `<div class="old"><b>Η βάρδια σας</b>
+      <p><strong>${euro(money)}</strong><span>★ ${mean.toFixed(1).replace('.', ',')}</span><span>${esc(rank)}</span></p>
+      ${spot ? `<p>${esc(where + rider)}</p>` : ''}
+      <p class="wipe">Ξεκινάτε από την αρχή. Η παλιά βάρδια σβήνεται μόλις πατήσετε το κουμπί.</p></div>`;
+  }
+  /** was: the shift to go back to, or null. start(again, hour, weather). */
+  menu(start, was) {
     const m = el('div', 'menu', `
       <div class="panel">
         <div class="about"><h1>ΤΑΡΙΦΑΣ</h1>
@@ -194,7 +208,7 @@ export class Hud {
           <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
           <details class="for-keys"><summary>Όλα τα πλήκτρα <kbd>?</kbd></summary><p class="all">${keyList()}</p></details>
         </div></div>
-        <div class="set"><fieldset><legend>Βάρδια</legend>
+        <div class="set">${was ? this.old(was) : ''}<fieldset><legend>Βάρδια</legend>
           <label><input type="radio" name="t" value="10"><span>Πρωί</span></label>
           <label><input type="radio" name="t" value="17.3" checked><span>Απόγευμα</span></label>
           <label><input type="radio" name="t" value="21"><span>Νύχτα</span></label></fieldset>
@@ -203,33 +217,50 @@ export class Hud {
           <label><input type="radio" name="w" value="clear"><span>Καθαρός</span></label>
           <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
         <p class="need" role="status">Παίζεται με τη φωνή σας. Θα σας ζητηθεί το μικρόφωνο.</p>
-        <button class="go" disabled>Φορτώνει η Αθήνα…</button>
+        <button class="go" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
         <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
     this.root.append(m);
     this.others(m);
-    const b = m.querySelector('.go'), need = m.querySelector('.need'), go = 'Ξεκινήστε τη βάρδια';
+    const b = m.querySelector('.go'), need = m.querySelector('.need'), other = m.querySelector('.other');
+    const value = (n) => m.querySelector(`[name=${n}]:checked`).value;
+    let again = !!was, go = '';
+    const choose = () => {
+      m.classList.toggle('again', again);
+      go = again ? 'Συνέχεια' : 'Ξεκινήστε τη βάρδια';
+      if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Πίσω στην παλιά βάρδια';
+    };
+    choose();
     b.onclick = async () => {
       b.disabled = true;
+      if (other) other.disabled = true;
       b.textContent = 'Περιμένει το μικρόφωνο…';
       const why = await this.onAllow?.();
       if (why) {
         need.textContent = why;
         need.classList.add('no');
         b.disabled = false;
+        if (other) other.disabled = false;
         b.textContent = go;
         return;
       }
-      const v = (n) => m.querySelector(`[name=${n}]:checked`).value;
       m.classList.add('off');
       setTimeout(() => m.remove(), 700);
       this.root.classList.add('playing');
-      start(+v('t'), v('w'));
+      start(again, +value('t'), value('w'));
     };
-    m.addEventListener('change', () => this.onPreview?.(+m.querySelector('[name=t]:checked').value, m.querySelector('[name=w]:checked').value));
+    m.addEventListener('change', () => this.onPreview?.(+value('t'), value('w')));
+    if (other) other.onclick = () => {
+      again = !again;
+      choose();
+      b.disabled = true;
+      this.progress(0);
+      this.onAgain?.(again, +value('t'), value('w'));
+    };
     this.ready = () => {
-      this.readyAt = Math.round(performance.now());
+      this.readyAt ??= Math.round(performance.now());
+      if (other) other.disabled = false;
       b.disabled = false;
       b.textContent = go;
       b.focus({ preventScroll: true });

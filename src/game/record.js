@@ -128,11 +128,13 @@ export class Record {
   board(R) {
     this.ride = R;
     R.key = uuid();
+    R.from = { t: R.t, km: R.km, lines: R.talk.length }; // a ride that goes on after a break: what came before has been sent
     this.ready.then((on) => on && quiet(send('board', { session: this.session, ride: R.key, passenger: R.person?.name || '', voice: R.p.voice || '', tourist: !!R.tourist, destination: R.dest.el })));
   }
   end(R, outcome, paid, last) {
     this.ride = null;
     if (!this.session || !R.key) return;
-    this.pass('ride', { session: this.session, ride: R.key, outcome, seconds: R.t, km: R.km, talk: (R.talk || []).slice(-200), ...(paid && { paid }) }, last);
+    const { t, km, lines } = R.from;
+    this.pass('ride', { session: this.session, ride: R.key, outcome, seconds: R.t - t, km: R.km - km, talk: R.talk.slice(lines).slice(-200), ...(paid && { paid }) }, last);
   }
 }

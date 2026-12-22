@@ -67,6 +67,13 @@ export class Fares {
   get rank() {
     return RANKS.filter((r) => this.good >= r.from).length - 1;
   }
+  /** Back to the first day. */
+  reset() {
+    this.money = this.done = this.good = 0;
+    this.stars = [];
+    this.talk.forget();
+    this.save();
+  }
   /** The first two passengers speak Greek: there is enough to learn already. */
   get fresh() {
     return this.done < 2;
@@ -379,14 +386,15 @@ export class Fares {
     return Math.abs(u) > Math.abs(v) ? (u > 0 ? ['Ευθεία μπροστά σας', 'Straight ahead of you'] : ['Πίσω σας', 'Behind you']) : v > 0 ? ['Στα δεξιά σας', 'To your right'] : ['Στα αριστερά σας', 'To your left'];
   }
 
-  board(p) {
+  /** was: the same ride, before the page was closed. */
+  board(p, was) {
     const { car, sound, hud, people, weather } = this.g;
     voiceFor(p, this.fresh);
     this.tourist = p.tourist;
-    const dest = this.destination();
+    const dest = was?.dest || this.destination();
     this.drop(p);
     people.setRider(p);
-    sound.door();
+    if (!was) sound.door();
     if (sound.mute) hud.toast('Οι φωνές είναι κλειστές. Με το V ανοίγουν.');
     this.state = 'ride';
     const plan = this.ways.plan(car, dest), dist = plan ? plan.dist : Math.hypot(dest.x - car.x, dest.z - car.z) * 1.4;
@@ -397,12 +405,12 @@ export class Fares {
     this.queue.length = 0;
     this.hush = 0.7;
     this.tell([dest.ask]);
-    hud.job(dest, true);
+    hud.job(dest, !was?.arrow);
     hud.prompt('');
     this.g.map.mark = this.rank ? null : { x: dest.px, z: dest.pz }; // later on it takes a question
-    this.talk.board(this.ride);
+    this.talk.board(this.ride, was);
     this.g.record.board(this.ride);
-    this.g.record.note('board', { ride: this.ride.key, metres: Math.round(dist), rank: this.rank, tourist: !!p.tourist, alone: Math.round(this.t - this.freeAt) });
+    this.g.record.note('board', { ride: this.ride.key, metres: Math.round(dist), rank: this.rank, tourist: !!p.tourist, alone: Math.round(this.t - this.freeAt), ...(was && { again: true }) });
   }
 
   riding(dt, speed) {
@@ -653,6 +661,11 @@ export class Fares {
     return 3 * (Math.min(3, w) / 3) ** this.level.ear;
   }
 
+  /** The same, as it is written: ×1,4. */
+  shown(w) {
+    return Math.round(this.thrill(w) * 10) / 10;
+  }
+
   arrive(fare, verdict) {
     const R = this.ride, { car, people, cabin, hud, sound } = this.g;
     const tour = fare > R.most + 0.4;
@@ -664,7 +677,7 @@ export class Fares {
     // the story is paid for on its own, however bad the driving was
     let times = R.worth || 0;
     if (verdict) times = verdict.mean ? 0 : Math.max(worth(verdict), (worth(verdict) + times) / 2);
-    times = Math.round(this.thrill(times) * 10) / 10;
+    times = this.shown(times);
     const story = Math.round(fare * times * 10) / 10;
     const cut = Math.round((tip + story) * R.help * 10) / 10; // what the questions about the way cost
     const half = R.arrow ? Math.round(fare * ARROW * 10) / 10 : 0;

@@ -1,0 +1,68 @@
+// Where the last shift stopped, kept in the browser: the cab, the hour, the weather, the radio and whoever was in the back.
+import * as THREE from 'three';
+import { RANKS } from './fares.js';
+
+const STORE = 'tarifas-last';
+const EVERY = 5, SHORT = 30; // seconds: how often it is written down, and what is too short to go back to
+const COLOURS = ['top', 'legs', 'hair', 'skin'];
+// what the fare, the tip and the conversation of a ride depend on
+const RIDE = ['t', 'held', 'km', 'wait', 'dist', 'best', 'expect', 'hits', 'asks', 'help', 'lost', 'mood', 'arrow', 'worth', 'turns', 'person', 'rumour', 'topic'];
+
+function read(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+/** The shift to go back to, or null. money, done, good and stars are the earnings, spot is where the cab was. */
+export function recall() {
+  const earned = read('tarifas'), spot = read(STORE), there = [spot?.x, spot?.z, spot?.h, spot?.hour].every(Number.isFinite);
+  if (!earned?.done && !there) return null;
+  const { money = 0, done = 0, good = done, stars = [] } = earned || {};
+  return { money, stars, rank: RANKS.filter((r) => good >= r.from).at(-1).el, spot: there ? spot : null };
+}
+
+/** The passenger and the ride as they were, or null if the map no longer has the destination. */
+export function revive({ p, dest, ...ride }, nav) {
+  const on = nav.nearest(dest.x, dest.z, 60);
+  if (!on) return null;
+  for (const k of COLOURS) p.look[k] = new THREE.Color(p.look[k]);
+  return [p, { ...ride, dest: { ...dest, e: on.e, s: on.s } }];
+}
+
+export class Last {
+  constructor(game) {
+    this.g = game;
+    this.wait = EVERY;
+    this.kept = false; // whether there is anything worth going back to
+    const leaving = () => this.on && this.keep();
+    addEventListener('pagehide', leaving);
+    document.addEventListener('visibilitychange', () => document.hidden && leaving());
+  }
+  update(dt) {
+    this.on = true;
+    if ((this.wait -= dt) > 0) return;
+    this.wait = EVERY;
+    this.keep();
+  }
+  keep() {
+    const { car, clock, fares, nav, sound, weather } = this.g, { mode, cover, rain, wet } = weather;
+    this.kept ||= fares.t > SHORT || !!fares.ride;
+    if (!this.kept) return;
+    const road = nav.nearest(car.x, car.z, 40, (e) => e.name);
+    const spot = { x: car.x, z: car.z, h: car.h, hour: clock.hour, mode, cover, rain, wet, dial: sound.dialAt, street: road && nav.names[road.e.name][0], ride: this.ride(fares.ride) };
+    try {
+      localStorage.setItem(STORE, JSON.stringify(spot));
+    } catch {}
+  }
+  clear() {
+    localStorage.removeItem(STORE);
+  }
+  ride(R) {
+    if (!R) return null;
+    const { look, voice, tourist, woman, old } = R.p, { e, s, ...dest } = R.dest;
+    return { p: { look, voice, tourist, woman, old }, dest, talk: R.talk.slice(-60), ...Object.fromEntries(RIDE.map((k) => [k, R[k]])) };
+  }
+}
