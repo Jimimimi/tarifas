@@ -15,7 +15,7 @@ async function totals(from: number, to: number): Promise<Totals> {
     with s as (select * from sessions where ${inside('started_at')}),
          r as (select * from rides where ${inside('started_at')})
     select (select count(distinct player_id) from s)::int as players,
-           (select count(*) from players where ${inside('created_at')})::int as fresh,
+           (select count(*) from players where ${inside('created_at')} and id in (select player_id from s))::int as fresh,
            (select count(*) from s)::int as shifts,
            (select coalesce(sum(seconds), 0) from s)::float / 3600 as hours,
            (select coalesce(percentile_cont(0.5) within group (order by seconds), 0) from s)::float / 60 as median,

@@ -16,8 +16,9 @@ const purpose = () => 'admin' + hash(key('ADMIN_PASSWORD')).toString('hex');
 export const closed = () => key('ADMIN_PASSWORD').length < 10 || !secret();
 
 export async function isAdmin() {
+  const jar = await cookies(); // read first: a build without the password would otherwise freeze these pages as closed
   if (closed()) return false;
-  const until = signed((await cookies()).get(NAME)?.value, purpose());
+  const until = signed(jar.get(NAME)?.value, purpose());
   return !!until && +until > Date.now();
 }
 /** At the top of every page and every action. */
