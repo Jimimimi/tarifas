@@ -141,6 +141,17 @@ test('when the conversations of the day are used up nobody new gets in and nobod
   c.city.change(c.city.settings, false);
   assert.equal(c.state('b'), 'offer');
 });
+test('friends, and those with keys of their own, get in also when the conversations are used up', () => {
+  const c = open(1);
+  c.city.change(c.city.settings, true);
+  c.city.join('a'), c.city.join('friend', undefined, true);
+  assert.deepEqual([c.state('a'), c.state('friend'), c.last('friend', 'offer')?.secs], ['wait', 'offer', null]); // the one who waits cannot take it anyway
+  c.city.take('friend'), c.wait(1000);
+  assert.equal(c.state('friend'), 'drive');
+  c.city.join('other', undefined, true), c.wait(1);
+  assert.equal(c.last('friend', 'warn')?.secs, 30);
+  assert.equal(c.last('other', 'wait')?.shut, undefined);
+});
 test('while the radio is off nothing that is sent mentions it', () => {
   const c = open();
   c.drive('a', 'b'), c.city.join('c'), c.wait(100), c.city.leave('a');

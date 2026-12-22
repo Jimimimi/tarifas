@@ -97,6 +97,9 @@ a.go { display: inline-block; text-decoration: none; }
 .mute .nokeys { display: block; }
 .mute .kept, .mute .need, .mute .own { display: none; }
 
+.pal { margin: 0 0 16px; font-size: 15px; line-height: 1.4; font-weight: 700; text-wrap: pretty; }
+.pal:empty { display: none; }
+
 /* closed: the drums of an old taximeter run backwards, until there are conversations again */
 .shutter { display: none; }
 .shut .shutter { display: block; }

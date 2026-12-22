@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { prompts, rides } from '@/db/schema';
+import { friends, prompts, rides } from '@/db/schema';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
 import { db } from '@/lib/db';
 import { count } from '@/lib/guard';
@@ -12,7 +12,7 @@ import { MOMENTS } from '@/src/game/moments.js';
 
 export type Told = { ok?: string; error?: string } | null;
 const text = (f: FormData, name: string, max = 300) => String(f.get(name) || '').replace(/\s+/g, ' ').trim().slice(0, max);
-const id = () => 'q' + randomBytes(6).toString('hex');
+const id = (kind = 'q') => kind + randomBytes(6).toString('hex');
 
 export async function enter(_: string | null, f: FormData) {
   const error = await signIn(String(f.get('password') || '').slice(0, 200));
@@ -78,4 +78,24 @@ export async function erase(f: FormData) {
   await requireAdmin();
   await (await db()).delete(rides).where(eq(rides.id, text(f, 'id')));
   revalidatePath('/admin/stories');
+}
+
+export async function befriend(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const name = text(f, 'name', 60);
+  if (!name) return { error: 'Γράψτε για ποιον είναι.' };
+  await (await db()).insert(friends).values({ id: id('f'), name });
+  revalidatePath('/admin/friends');
+  return { ok: `Έτοιμο. Αντιγράψτε τον σύνδεσμο και στείλτε τον: ${name}.` };
+}
+/** Takes a key back, or gives the same one again. */
+export async function allow(f: FormData) {
+  await requireAdmin();
+  await (await db()).update(friends).set({ revokedAt: text(f, 'to') === 'on' ? null : sql`now()` }).where(eq(friends.id, text(f, 'id')));
+  revalidatePath('/admin/friends');
+}
+export async function unfriend(f: FormData) {
+  await requireAdmin();
+  await (await db()).delete(friends).where(eq(friends.id, text(f, 'id')));
+  revalidatePath('/admin/friends');
 }

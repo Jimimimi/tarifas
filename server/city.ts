@@ -33,6 +33,7 @@ export type ToPlayer =
 
 type Person = {
   id: string; state: 'wait' | 'offer' | 'drive';
+  free: boolean; // may talk to passengers also when the day's conversations are used up: a friend, or somebody with keys of their own
   since: number; // in the queue
   priority: number; // always 0, until people can pay
   licence: number;
@@ -71,17 +72,19 @@ export class City {
   private queue() {
     return this.all('wait').sort((a, b) => b.priority - a.priority || a.since - b.since);
   }
+  /** Could take a licence this very moment, if there were one. */
+  private ready = (p: Person) => !p.lost && (!this.shut || p.free);
   get counts() {
     return { licences: this.settings.licences, driving: this.all('drive').length, offered: this.all('offer').length, waiting: this.all('wait').length };
   }
 
-  join(id: string, ticket?: string) {
+  join(id: string, ticket?: string, free = false) {
     const now = this.io.now(), old = this.people.get(id);
     if (old) {
-      Object.assign(old, { lost: 0, told: '', ticketAt: 0 });
+      Object.assign(old, { free, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p: Person = { id, state: 'wait', since: now, priority: 0, licence: 0, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
+      const p: Person = { id, state: 'wait', free, since: now, priority: 0, licence: 0, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
@@ -150,10 +153,10 @@ export class City {
   /** Hands out what is free, and tells those who wait where they stand. */
   private settle() {
     const now = this.io.now(), queue = this.queue();
-    if (!this.shut && now - this.born >= T.grace) {
+    if (now - this.born >= T.grace) {
       const held = new Set(this.all('drive', 'offer').map((p) => p.licence));
       for (let free = this.settings.licences - held.size; free > 0; free--) {
-        const i = queue.findIndex((p) => !p.lost);
+        const i = queue.findIndex(this.ready);
         if (i < 0) break;
         const [p] = queue.splice(i, 1);
         let licence = 1;
@@ -163,7 +166,7 @@ export class City {
       }
     }
     // an offer runs out only while somebody else wants the licence
-    const wanted = !this.shut && queue.some((p) => !p.lost);
+    const wanted = queue.some(this.ready);
     for (const p of this.all('offer')) {
       p.hurry = wanted ? p.hurry || now : 0;
       if (p.lost || p.told === `offer ${p.hurry}`) continue;
@@ -171,10 +174,10 @@ export class City {
       this.io.send(p.id, { t: 'offer', licence: p.licence, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null });
     }
     queue.forEach((p, i) => {
-      const told = `${i + 1} ${queue.length} ${this.shut}`;
+      const shut = this.shut && !p.free, told = `${i + 1} ${queue.length} ${shut}`;
       if (p.lost || told === p.told) return;
       p.told = told;
-      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(this.shut && { shut: true as const }) });
+      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(shut && { shut: true as const }) });
     });
     for (const p of this.people.values()) if (!p.lost && (!p.ticketAt || now - p.ticketAt > T.ticket / 3)) (p.ticketAt = now), this.ticket(p);
   }
@@ -189,7 +192,7 @@ export class City {
     const now = this.io.now();
     for (const p of [...this.people.values()]) if (p.lost && now - p.lost > T.lost) this.people.delete(p.id);
     for (const p of this.all('offer')) if (p.hurry ? now - p.hurry > T.offer : now - p.offered > T.patience) this.out(p.id, 'late');
-    const wanted = this.all('wait').some((p) => !p.lost) && !this.shut;
+    const wanted = this.all('wait').some(this.ready);
     for (const p of this.all('drive')) {
       if (p.lost) continue;
       if (!wanted) this.calm(p);

@@ -40,6 +40,9 @@ function ours(req: IncomingMessage) {
   return URL.canParse(from) && URL.canParse(host) && new URL(from).hostname === new URL(host).hostname;
 }
 
+/** The web knows who is a friend or has keys of their own, and gives them a pass that says until when. */
+const passes = (pass: unknown, id: string) => typeof pass === 'string' && +(signed(pass, `pass ${id} `) || 0) > Date.now();
+
 const server = createServer((req, res) => {
   const known = req.url === '/city';
   res.writeHead(known ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(known ? JSON.stringify(city.counts) : '{}');
@@ -77,13 +80,13 @@ function connected(ws: WebSocket, id: string) {
       m = binary ? null : JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket } = (m || {}) as { t?: string; ticket?: unknown };
+    const { t, ticket, pass } = (m || {}) as { t?: string; ticket?: unknown; pass?: unknown };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
       here.set(id, l);
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
-      return city.join(id, typeof ticket === 'string' ? ticket : undefined);
+      return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id));
     }
     if (here.get(id) !== l) return;
     if (t === 'take') city.take(id);
@@ -112,7 +115,7 @@ setInterval(() => {
 // Without a database, at home, the city runs as if nobody had ever changed anything.
 if (key('DATABASE_URL')) {
   let last = Promise.resolve();
-  const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));
+  const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null, null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');
   await look();
   setInterval(look, 30_000); // the day's conversations run out, and come back, without anybody telling us

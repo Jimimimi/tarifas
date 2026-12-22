@@ -26,8 +26,15 @@
     {
       "idx": 3,
       "version": "7",
+      "when": 1797976227868,
+      "tag": "0003_friends",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
       "when": 1797976438914,
-      "tag": "0003_settings",
+      "tag": "0004_settings",
       "breakpoints": true
     }
   ]

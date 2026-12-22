@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { maybeDb } from '@/lib/db';
+import { friend, welcome } from '@/lib/friends';
 import { OPENS, PLAYER, closed, count, crowded, dry, limited, ours, ranDry, signed, wait } from '@/lib/guard';
 import { key, secret } from '@/lib/keys';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
@@ -56,8 +57,8 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     if (!secret() || !(await maybeDb())) return json(OFF);
     const jar = await cookies(), S = own(jar);
     if (S) return json({ ...S.can(), own: true, opens: OPENS });
-    const full = await closed(signed(jar.get(PLAYER)?.value, 'player'));
-    return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait() } : HOUSE.can()), opens: OPENS });
+    const pal = await friend(jar), full = await closed(signed(jar.get(PLAYER)?.value, 'player'), pal);
+    return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait(pal) } : HOUSE.can()), friend: !!pal, opens: OPENS });
   } catch (e) {
     console.warn('[talk] database:', (e as Error).message);
     return json(OFF);
@@ -80,6 +81,17 @@ async function bring(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
     return json({ error: 'failed' }, 502);
   }
 }
+/** Somebody has opened a friend's link. */
+async function greet(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
+  try {
+    if (!secret() || !(await maybeDb())) return json({ error: 'closed' }, 503);
+    const q = z.object({ key: z.string().max(200) }).safeParse(await req.json());
+    return q.success && (await welcome(jar, q.data.key)) ? json({ ok: true }) : json({ error: 'not good' }, 404);
+  } catch (e) {
+    console.warn('[talk] friend:', (e as Error).message);
+    return json({ error: 'failed' }, 502);
+  }
+}
 export async function DELETE(req: Request, { params }: RouteContext<'/talk/[what]'>) {
   if ((await params).what !== 'keys' || !ours(req)) return json({ error: 'no such thing' }, 404);
   drop(await cookies());
@@ -89,6 +101,7 @@ export async function DELETE(req: Request, { params }: RouteContext<'/talk/[what
 export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'>) {
   const { what } = await params, jar = await cookies(), player = ours(req) && signed(jar.get(PLAYER)?.value, 'player');
   if (what === 'keys' && ours(req)) return bring(req, jar);
+  if (what === 'friend' && ours(req)) return greet(req, jar);
   if (!player) return json({ error: 'not yours' }, 403);
   if (!Object.hasOwn(ASK, what)) return json({ error: 'no such thing' }, 404);
   try {
@@ -97,7 +110,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
     const mine = own(jar), S = mine || HOUSE, q = JSON.parse(raw), can = S.can();
     const parsed = ASK[what as keyof typeof ASK].safeParse(q);
     if (!parsed.success) return json({ error: 'not understood', at: parsed.error.issues[0].path.join('.') }, 400);
-    const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, !!mine);
+    const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, mine ? { own: true } : { friend: await friend(jar) });
     if (tired) return json({ error: 'enough', who: tired }, 429);
     /** Whose account is empty, if that is what went wrong. */
     const empty = async (why: string | undefined, account: 'claude' | 'voice') => {
