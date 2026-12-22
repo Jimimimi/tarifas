@@ -21,7 +21,7 @@ export function signed(cookie: string | undefined, purpose: string) {
 export const seal = (value: string, purpose: string) => `${value}.${sign(purpose + value)}`;
 
 export const PLAYER = 'tarifas';
-export const cookie = { httpOnly: true, secure: !!process.env.VERCEL, sameSite: 'lax', path: '/' } as const;
+export const cookie = { httpOnly: true, secure: !!process.env.VERCEL || !!process.env.SITE_URL?.startsWith('https:'), sameSite: 'lax', path: '/' } as const;
 
 /** Only our own pages may ask. Browsers send one of these two headers and scripts cannot change them. */
 export function ours(req: Request) {

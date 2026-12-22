@@ -1,0 +1,36 @@
+# The game on its own server. Started by deploy/up.sh, which fills in the names in ${…}: the passwords come from /srv/env.
+name: tarifas
+x-app: &app
+  restart: unless-stopped
+  env_file: /srv/env
+  environment: &env
+    DATABASE_URL: postgres://tarifas:${DB_PASSWORD}@db:5432/tarifas
+  depends_on: { db: { condition: service_healthy } }
+  logging: &logging { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { SITE_HOST: "${SITE_HOST}" }
+    volumes: ["./caddy:/etc/caddy:ro", "caddy:/data"]
+    logging: *logging
+  web:
+    <<: *app
+    image: tarifas:${WEB}
+    command: sh -c "node tools/db.mjs && exec node_modules/.bin/next start -H 0.0.0.0 -p 5180"
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5180/live').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
+  city:
+    <<: *app
+    image: tarifas-city:${CITY} # has a name of its own, which changes only with its files: a new page throws nobody out of the city
+    command: node --import tsx server/index.ts # not through tsx itself, so that it hears at once when it has to stop
+    environment: { <<: *env, CITY_HOST: 0.0.0.0 }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5181/city').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment: { POSTGRES_USER: tarifas, POSTGRES_DB: tarifas, POSTGRES_PASSWORD: "${DB_PASSWORD}" }
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U tarifas"], interval: 3s, timeout: 3s, retries: 20 }
+    logging: *logging
+volumes: { db: {}, caddy: {} }

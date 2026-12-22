@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
-/** Where the game lives. On Vercel this is its own domain, once it has one. */
-export const SITE = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5180';
+/** Where the game lives. On our own server SITE_URL says so; on Vercel it is the project's domain. */
+export const SITE = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5180');
 export const NAME = 'Ταρίφας';
 export const ABOUT = 'Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.';
 

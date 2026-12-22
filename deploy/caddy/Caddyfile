@@ -1,0 +1,11 @@
+# Gets its own certificate, and tells the game the real address of everybody: what a visitor claims in X-Forwarded-For is thrown away.
+{$SITE_HOST} {
+	@trial host new.tarifas.cab
+	header @trial X-Robots-Tag noindex
+	handle /city {
+		reverse_proxy city:5181
+	}
+	handle {
+		reverse_proxy web:5180
+	}
+}

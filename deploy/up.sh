@@ -1,0 +1,28 @@
+#!/bin/bash
+# Puts this checkout online. The droplet runs it for every new commit (`follow`, in deploy/first-boot.sh).
+# How it went: http://<address>/ until the game has port 80, and always `journalctl -u follow`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SRV=${SRV:-/srv}
+say() { echo "$*"; echo "$(date -u +%H:%M:%S) $*" >> "$SRV/hello/index.html"; }
+trap 'say "failed at line $LINENO"' ERR
+
+# Written once. The keys for the conversations and ADMIN_PASSWORD are added by hand: see .env.example
+if [ ! -f "$SRV/env" ]; then
+  (umask 077; printf 'SITE_URL=https://new.tarifas.cab\nDB_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > "$SRV/env")
+fi
+SITE_URL=$(sed -n 's/^SITE_URL=//p' "$SRV/env")
+WEB=$(git rev-parse --short=7 HEAD)
+CITY=$(git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile | sha1sum | cut -c1-12)
+export WEB CITY SITE_HOST="${SITE_URL#https://}"
+
+say "building $WEB"
+docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$WEB" -t "tarifas:$WEB" .
+docker image inspect "tarifas-city:$CITY" > /dev/null 2>&1 || docker tag "tarifas:$WEB" "tarifas-city:$CITY"
+say "starting $WEB, city $CITY"
+systemctl disable --now hello 2> /dev/null || true # it has port 80
+docker compose --env-file "$SRV/env" -f deploy/compose.yaml up -d --wait --wait-timeout 180 --remove-orphans
+docker compose --env-file "$SRV/env" -f deploy/compose.yaml exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+docker image prune -af --filter until=24h > /dev/null
+docker builder prune -af --filter until=24h > /dev/null
+say "online: $WEB"

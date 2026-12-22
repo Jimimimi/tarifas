@@ -74,7 +74,7 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 - **If it does not answer**, whoever is driving goes on, with the other cabs gone, and the page keeps trying. Whoever wants to start sees «Η πόλη δεν απαντάει, ξαναδοκιμάζουμε…». Nobody starts without a licence, not even then.
 - The queue is sorted by `priority`, then by time. `priority` is always 0 until people can pay.
 - Players with their own keys need a licence as well: it is about room in the city, not money.
-- The daily limit on conversations stays. When it is reached nobody new is let in, and the queue shows the countdown to 7.
+- The daily limit on conversations stays. When it is reached nobody new is let in, and the queue shows the countdown to 7. Friends with a key, and players with keys of their own, still get in: the web gives them a signed pass.
 
 **ETA.** For each driver we know how long they have been playing. From the shifts of the last 30 days we know how likely somebody who has played that long is to stop within the next *t* minutes. Adding up the drivers gives the chance that at least *k* licences come free by *t*. We show the middle 60% as a range:
 
@@ -164,7 +164,7 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 
 1. **The old address** sends people on. Goes to `main` at once.
 2. **City server and robots. Done.** `npm run city`, and `npm run robots -- --n 120`: pretend drivers who follow the roads, so that one person can test a full city. With 20 driving and 100 waiting, a restart lost nobody and moved nobody back in the queue; the server used 4% of one processor and 90 MB. Without a `DATABASE_URL` the city runs with 20 licences and no radio.
-3. **The droplet**, with `new.tarifas.cab`. Early, because nothing can go online without it. *Done when today's game runs there with voice.*
+3. **The droplet**, with `new.tarifas.cab`. Early, because nothing can go online without it. `deploy/` is ready and was tried in full on another machine: a new page leaves the city alone, and restarting the city lost none of 40 robots. *Done when today's game runs there with voice.*
 4. **Seeing each other.** Shared clock, starting points, cabs in the traffic pools, collisions, the paper map. *Done when two real browsers meet at Syntagma and it looks right.*
 5. **Licences, queue, black screen, admin tab.** *Done when the 21st player waits, gets in, and an idle one is replaced.*
 6. **The switch** to the droplet. Everything above has to be right first; what follows does not.

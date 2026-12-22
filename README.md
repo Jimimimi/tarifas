@@ -11,6 +11,8 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 
 `npm run city` is the server of the shared city (`docs/multiplayer.md`), and `npm run robots -- --n 120` fills it with pretend drivers. The game does not use it yet. `npm test` runs its tests.
 
+`deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`). Keys and passwords are in `/srv/env` there; after changing them: `rm /srv/tried && systemctl start follow`.
+
 ## Where things are
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.

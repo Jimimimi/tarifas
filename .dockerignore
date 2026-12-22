@@ -1,0 +1,11 @@
+.git
+node_modules
+.next*
+.data
+data
+.env*
+.phone
+.vercel
+docs
+deploy
+*.tsbuildinfo
