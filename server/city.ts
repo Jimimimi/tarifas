@@ -1,5 +1,6 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
+import type { Driver } from '../lib/city';
 import { DEFAULTS, type Settings } from '../lib/settings';
 import { type Spawn, spawn } from './spawns';
 
@@ -207,6 +208,11 @@ export class City {
   }
   private calm(p: Person) {
     if (p.warned) (p.warned = 0), this.io.send(p.id, { t: 'warn', secs: null });
+  }
+  /** Who drives, for /admin. */
+  get drivers(): Driver[] {
+    const now = this.io.now();
+    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, idle: now - p.touched > T.idle, away: !!p.lost }));
   }
   /** Every cab in the city, for everybody. */
   cabs(): Cab[] {

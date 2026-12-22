@@ -17,7 +17,7 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 ## Where things are
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
-- `app/(game)` the page it runs in, `app/admin` questions, stories, statistics and keys for friends, `app/(text)/aporrito` what is kept and how to delete it.
+- `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics and keys for friends, `app/(text)/aporrito` what is kept and how to delete it.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up.
 - `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.

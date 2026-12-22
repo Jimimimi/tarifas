@@ -5,9 +5,11 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { friends, prompts, rides } from '@/db/schema';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
+import { putOut } from '@/lib/city';
 import { db } from '@/lib/db';
 import { count } from '@/lib/guard';
 import { generate } from '@/lib/generate';
+import { MOST, settle } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
 
 export type Told = { ok?: string; error?: string } | null;
@@ -98,4 +100,18 @@ export async function unfriend(f: FormData) {
   await requireAdmin();
   await (await db()).delete(friends).where(eq(friends.id, text(f, 'id')));
   revalidatePath('/admin/friends');
+}
+
+export async function license(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const licences = Math.round(+text(f, 'licences'));
+  if (!(licences >= 1 && licences <= MOST)) return { error: `Γράψτε έναν αριθμό από 1 ως ${MOST}.` };
+  await settle({ licences });
+  revalidatePath('/admin/city');
+  return { ok: licences === 1 ? 'Η πόλη έχει τώρα 1 άδεια.' : `Η πόλη έχει τώρα ${licences} άδειες.` };
+}
+export async function expel(f: FormData) {
+  await requireAdmin();
+  await putOut(text(f, 'id')).catch((e) => console.warn('[admin] out:', (e as Error).message)); // gone already, or the city is down: the page shows which
+  revalidatePath('/admin/city');
 }

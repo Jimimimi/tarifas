@@ -2,6 +2,7 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, closed, seal, signed } from '../lib/guard';
+import { FRESH, WEB } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { settled } from '../lib/settings';
 import { City, type ToPlayer } from './city';
@@ -43,9 +44,25 @@ function ours(req: IncomingMessage) {
 /** The web knows who is a friend or has keys of their own, and gives them a pass that says until when. */
 const passes = (pass: unknown, id: string) => typeof pass === 'string' && +(signed(pass, `pass ${id} `) || 0) > Date.now();
 
-const server = createServer((req, res) => {
-  const known = req.url === '/city';
-  res.writeHead(known ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(known ? JSON.stringify(city.counts) : '{}');
+/** /admin, by way of the web. */
+function web(req: IncomingMessage) {
+  const until = +(signed(req.headers.authorization, WEB) || 0), now = Date.now();
+  return until > now && until <= now + FRESH + 1000;
+}
+const server = createServer(async (req, res) => {
+  const say = (code: number, what: object = {}) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
+  if (req.url === '/city') return say(200, city.counts);
+  if (!web(req)) return say(404);
+  if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers });
+  if (req.url !== '/city/out' || req.method !== 'POST') return say(404);
+  try {
+    let text = '';
+    for await (const some of req) if ((text += some).length > 1000) return say(413), void req.destroy();
+    city.out(String(JSON.parse(text).id), 'admin');
+    say(200);
+  } catch {
+    say(400);
+  }
 });
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
 server.on('upgrade', (req, socket, head) => {

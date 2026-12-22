@@ -131,7 +131,7 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 ## Admin
 
-A tab «Πόλη»: the radio on or off, licences (1 to 20; fewer than are driving throws nobody out). Below, who is driving: licence, minutes, on the air or not, and buttons to take away the licence or the radio. How many wait, and how good the ETAs were.
+A tab «Πόλη»: licences (1 to 20; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 
@@ -167,7 +167,7 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 3. **The droplet**, with `new.tarifas.cab`. Early, because nothing can go online without it. `deploy/` is ready and was tried in full on another machine: a new page leaves the city alone, and restarting the city lost none of 40 robots. *Done when today's game runs there with voice.*
 4. **Seeing each other. Done.** Shared clock, starting points, cabs in the traffic pools, collisions, the paper map. Between two real browsers on one computer the other cab is drawn 0.1 s late and within 5 cm of an even movement 95% of the time. When the city is restarted a shift goes on without the others, and has them back after a few seconds.
    - *Not tried yet:* real phones, a slow mobile connection, two cars that ram each other at speed.
-5. **Licences, queue, black screen, admin tab.** All but the admin tab is there. *Done when the 21st player waits, gets in, and an idle one is replaced.*
+5. **Licences, queue, black screen, admin tab. Done.** *Done when the 21st player waits, gets in, and an idle one is replaced.*
 6. **The switch** to the droplet. Everything above has to be right first; what follows does not.
 7. **ETA.** Until then people see their place in the queue. *Done when it is right 6 times out of 10 in the simulation, with shifts drawn from our own data.*
 8. **The radio.** Last, because it is off by default. *Done when, switched off, a search of everything the browser receives finds no trace of it.*

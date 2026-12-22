@@ -18,6 +18,7 @@ services:
   web:
     <<: *app
     image: tarifas:${WEB}
+    environment: { <<: *env, CITY_URL: "http://city:5181" }
     command: sh -c "node tools/db.mjs && exec node_modules/.bin/next start -H 0.0.0.0 -p 5180"
     healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5180/live').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
   city:

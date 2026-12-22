@@ -208,3 +208,14 @@ test('a whole evening: never too many, never two with the same licence, first co
   assert.ok(came.length > 100 && c.city.counts.waiting > 0);
   assert.deepEqual(came, asked.slice(0, came.length));
 });
+test('an admin sees who drives and can take a licence away, which goes to the next one', () => {
+  const c = open(2), since = c.t;
+  c.drive('a', 'b');
+  c.city.join('d');
+  c.wait(60), c.city.alive('b'), c.wait(121), c.city.lost('b');
+  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, idle: true, away: false }, { id: 'b', licence: 2, since, idle: false, away: true }]);
+  c.city.out('a', 'admin');
+  assert.deepEqual([c.last('a', 'out')?.why, c.last('d', 'offer')?.licence, c.city.drivers.length], ['admin', 1, 1]);
+  c.city.out('nobody', 'admin'); // gone already
+  assert.equal(c.city.drivers.length, 1);
+});
