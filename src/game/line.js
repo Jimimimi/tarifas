@@ -4,9 +4,10 @@ const SOON = 300, LATER = 5000; // milliseconds between two tries
 const REFUSED = 3; // tries without ever getting through, and we ask who we are once more
 
 export class Line {
-  /** hear(m): everything the city says, and { t: 'up' } and { t: 'down' }. */
-  constructor(hear) {
+  /** hear(m): everything the city says, and { t: 'up' } and { t: 'down' }. bytes(b): what it sends that is not words. */
+  constructor(hear, bytes) {
     this.hear = hear;
+    this.bytes = bytes;
     this.on = this.up = false;
     this.tries = 0;
   }
@@ -32,6 +33,9 @@ export class Line {
   say(m) {
     if (this.up) this.ws.send(JSON.stringify(m));
   }
+  send(bytes) {
+    if (this.up) this.ws.send(bytes);
+  }
   /** Only the web can say who we are, and whether we may talk also when everybody's conversations are used up. */
   async who() {
     const r = await fetch('talk/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -48,6 +52,7 @@ export class Line {
     }
     if (!this.on) return;
     const ws = (this.ws = new WebSocket(CITY));
+    ws.binaryType = 'arraybuffer';
     ws.onopen = () => {
       this.up = true;
       this.tries = 0;
@@ -56,6 +61,7 @@ export class Line {
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;
+      if (typeof data !== 'string') return this.bytes(data);
       const m = JSON.parse(data);
       if (m.t === 'ticket') return void (this.ticket = m.ticket); // shown when we call again after the city was restarted
       if (m.t === 'out') this.stop();

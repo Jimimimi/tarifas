@@ -378,6 +378,10 @@ a.go { display: inline-block; text-decoration: none; }
 .door .go { display: block; width: 100%; margin-top: 30px; padding: 20px 24px; border: 0; background: #ffc400; color: #16150f; font-size: 22px; font-weight: 900; letter-spacing: -.015em; text-align: left; }
 .door .go:hover:not(:disabled) { background: #fff; }
 .door .go:disabled { background: linear-gradient(#8a6b06 0 0) 0 / var(--done, 0%) 100% no-repeat #3a2f0c; color: #fff; cursor: default; font-size: 17px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; }
+.door .also { display: block; width: 100%; margin-top: 10px; padding: 17px 24px; border: 2px solid #cfc9b8; background: none; color: #f3eee0; font-size: 19px; font-weight: 800; text-align: left; }
+.door .also:hover:not(:disabled) { border-color: #fff; background: #f3eee0; color: #16150f; }
+.door .also:disabled { opacity: .4; }
+.door h2:empty { display: none; }
 .door .back { margin-top: 18px; padding: 6px 0; border: 0; background: none; color: #cfc9b8; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .door .back:hover { color: #fff; }
 .door button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
@@ -387,14 +391,15 @@ a.go { display: inline-block; text-decoration: none; }
   .door { padding-block: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-bottom)); }
   .door > div { width: min(100%, 680px); display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; }
   .door .sign { margin: 0 0 8px; font-size: 44px; }
-  .door .sign:empty + h2, .door .says, .door .go, .door .back { grid-column: 1 / -1; }
+  .door .sign:empty + h2, .door .says, .door .go, .door .also, .door .back { grid-column: 1 / -1; }
+  .door .also { margin-top: 8px; padding: 10px 20px; font-size: 16px; }
   .door h2 { font-size: 25px; }
   .door .says { margin-top: 10px; gap: 7px; font-size: 15px; line-height: 1.36; }
   .door .go { margin-top: 14px; padding: 13px 20px; font-size: 19px; }
   .door .back { margin-top: 10px; justify-self: start; }
   .door[data-look=waiting] > div { grid-template-columns: auto 1fr auto; }
-  .door[data-look=waiting] .says, .door[data-look=waiting] .back { grid-column: 1 / 3; }
-  .door[data-look=waiting] .athens { grid-area: 1 / 3 / 5 / 4; width: min(34vw, 66vh); margin: 0; }
+  .door[data-look=waiting] .says, .door[data-look=waiting] .also, .door[data-look=waiting] .back { grid-column: 1 / 3; }
+  .door[data-look=waiting] .athens { grid-area: 1 / 3 / 6 / 4; width: min(34vw, 66vh); margin: 0; }
 }
 
 /* others wait, and nobody seems to be at the wheel */

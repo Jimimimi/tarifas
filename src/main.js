@@ -321,7 +321,9 @@ function frame(now) {
 function tick(dt, now) {
   U.time.value = now / 1000;
   if (clock.tick(dt, now)) weather.snap();
-  if (playing) readInput(dt);
+  input.hand = false;
+  if (playing && !door.open) readInput(dt);
+  else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
   else input.gas = input.brake = input.steer = 0;
 
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid]);

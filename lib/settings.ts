@@ -7,7 +7,8 @@ import { db, rows } from './db';
 export const MOST = 20; // licences there can ever be
 const Settings = z.object({
   licences: z.number().int().min(1).max(MOST).catch(MOST),
-  radio: z.boolean().catch(false),
+  radio: z.number().catch(0), // when it was switched on, or 0: everybody is asked again after each time
+  quiet: z.record(z.string(), z.number()).catch({}), // players an admin has taken off the air, and until when
 });
 export type Settings = z.infer<typeof Settings>;
 export const DEFAULTS: Settings = Settings.parse({});

@@ -1,7 +1,7 @@
 // What the web asks of the city server (server/index.ts), for /admin. The city believes a request that is signed and a few seconds old at most.
 import { seal } from './guard';
 
-export type Driver = { id: string; licence: number; since: number; idle: boolean; away: boolean };
+export type Driver = { id: string; licence: number; since: number; idle: boolean; away: boolean; radio: boolean; quiet: boolean };
 export type State = { licences: number; offered: number; waiting: number; drivers: Driver[] };
 export const WEB = 'web to city ', FRESH = 15_000;
 const CITY = process.env.CITY_URL || 'http://localhost:5181';

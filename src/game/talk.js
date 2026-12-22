@@ -79,6 +79,7 @@ class Mic {
   listen(ctx, source) {
     this.node = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0 });
     this.node.port.onmessage = ({ data }) => {
+      this.air?.(data);
       if (this.on) this.on(data);
       else this.just = [...this.just, data.pcm].slice(-2);
       if (data.last) this.flushed?.();
@@ -90,7 +91,7 @@ class Mic {
   }
   open(on) {
     this.just = [];
-    for (const t of this.tracks || []) t.enabled = on;
+    for (const t of this.tracks || []) t.enabled = on || !!this.air;
   }
   /** Settles when everything said so far has been handed over. */
   flush() {
@@ -296,7 +297,15 @@ export class Talk {
     this.ear?.close();
     this.mic.on = this.ear = this.abort = null;
     if (this.state === 'listening') this.g.sound.listen(false);
-    this.state = 'idle';
+    this.state = this.mic.air ? 'air' : 'idle';
+  }
+  /** The driver speaks to somebody else, and the passenger waits. to: gets everything the microphone hears. Null when it is over. */
+  air(to) {
+    if (to) this.stop(), this.f.hold();
+    this.mic.air = to;
+    this.mic.open(this.on && !!this.f.ride?.person);
+    this.state = to ? 'air' : 'idle';
+    this.g.sound.listen(!!to);
   }
   /** Keeps what was said in the cab, so that the passenger knows it too. */
   note(who, text, prompt) {
@@ -365,6 +374,7 @@ export class Talk {
   /** Held down, or a tap to begin and another tap or a pause to end. */
   press(finger) {
     const { hud, sound } = this.g, R = this.f.ride;
+    if (this.state === 'air') return;
     if (this.state === 'listening') return this.latched && this.release();
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');

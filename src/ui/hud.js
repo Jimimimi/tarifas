@@ -213,7 +213,10 @@ export class Hud {
     this.to.textContent = text;
     this.to.classList.add('on');
     clearTimeout(this.toT);
-    this.toT = setTimeout(() => this.to.classList.remove('on'), secs * 1000);
+    this.toT = setTimeout(() => {
+      this.to.classList.remove('on');
+      this.toT = setTimeout(() => (this.to.textContent = ''), 600);
+    }, secs * 1000);
   }
   /** Nobody has touched anything and others wait: secs until the licence is gone, or null. */
   warn(secs) {

@@ -100,9 +100,9 @@ It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9
 
 In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the one with the music.
 
-- **Off by default. While off, nothing mentions it:** not the explainer, the help, the keys, or the privacy page. Its code is a separate file that is not even downloaded.
-- Hold `C`, or a button on a phone. **One speaks at a time**, for at most 15 seconds, like a real one. The server gives out the channel.
-- **Sound goes over the same WebSocket.** The microphone code already delivers 16 kHz in pieces of 100 ms. We bring it down to 8 kHz and 4 bits (ADPCM): 4 KB a second for each listener, about 30 lines, the same in every browser, and it sounds like a cab radio. No WebRTC, no extra server. Delay about 0.4 seconds.
+- **Off by default. While off, nothing mentions it:** not the explainer, the help, the keys, or the privacy page. Its code, texts and looks are one separate file (`src/game/wireless.js`) that is not even downloaded. `CITY_RADIO=1 npm run city` has it on at home.
+- Hold `C`, or a button on a phone; `X` closes and opens it. **One speaks at a time**, for at most 15 seconds, like a real one. The server gives out the channel.
+- **Sound goes over the same WebSocket.** The microphone code already delivers 16 kHz in pieces of 100 ms. `src/game/adpcm.js` brings it down to 8 kHz and 4 bits (ADPCM): 4 KB a second for each listener, the same in every browser, and it sounds like a cab radio. No WebRTC, no extra server. Delay about 0.4 seconds.
 - While somebody transmits, the game's own voices are silent, as they already are when talking to a passenger.
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
 - **Nothing is recorded.** If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
@@ -119,13 +119,21 @@ Shown before every first shift, and again whenever the radio has been switched o
 >
 > Όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά. Αλλιώς οδηγείτε όσο θέλετε.
 
-Only when the radio is on:
+Only when the radio is on, a second page, and the shift does not begin without an answer:
 
-> **Ο ασύρματος βγαίνει στον αέρα.**
+> **ΣΤΟΝ ΑΕΡΑ**
 >
-> Όσο κρατάτε το C σας ακούν ζωντανά όλοι οι οδηγοί, και όσοι περιμένουν στην ουρά. Δεν ηχογραφούμε. Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις.
+> **Στον ασύρματο σας ακούνε αληθινοί άνθρωποι.**
+>
+> Όσο κρατάτε το C, **η φωνή σας μεταδίδεται ζωντανά** σε όλους τους οδηγούς της πόλης και σε όσους περιμένουν στην ουρά.
+>
+> Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.
+>
+> Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε, με το X.
 >
 > [ Με ασύρματο ]  [ Χωρίς ασύρματο ]
+
+The answer is kept in the browser until the radio is switched on anew. Whoever is driving when it is switched on gets a small sign next to the steering, and this page when they press it. Until they answer they neither hear nor are heard.
 
 The waiting room is the same screen with the place, the ETA and a live map of the cabs. The radio can be listened to there, off until pressed. The 3D picture is not drawn behind it, to spare batteries, but it finishes loading.
 
@@ -170,7 +178,7 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 5. **Licences, queue, black screen, admin tab. Done.** *Done when the 21st player waits, gets in, and an idle one is replaced.*
 6. **The switch** to the droplet. Everything above has to be right first; what follows does not.
 7. **ETA. Done**, but silent until there are 200 past shifts: until then people see their place in the queue. *Done when it is right 6 times out of 10 in the simulation, with shifts drawn from our own data.*
-8. **The radio.** Last, because it is off by default. *Done when, switched off, a search of everything the browser receives finds no trace of it.*
+8. **The radio. Done**, and off. With it off, a search of everything the browser receives finds its name nowhere. Not tried yet: real microphones, phones, and more than two people.
 
 **Not now:** paying to move up, shared traffic, notifications when it is your turn, nicknames and a leaderboard.
 
@@ -180,5 +188,5 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 - **An empty city is sadder than no city.** With 3 players nobody meets. The menu keeps quiet about the others below 3, as now, and new drivers start near somebody.
 - **A full evening can mean a long wait.** With no limit on shifts, 20 people who play for an hour hold the city for an hour. The ETA says so honestly. If it happens often, raise the licences or start with paying to move up.
 - **Money.** 20 cabs at one answer a minute use up the 3000 answers of the day in two and a half hours. Look at the real rate after the first evening and set the licences by it.
-- **Strangers talking live**, some of them children. That is why the radio is off, unrecorded and easy to leave. Before it is ever switched on, the privacy page needs its part about it, shown only while it is on.
+- **Strangers talking live**, some of them children. That is why the radio is off, unrecorded and easy to leave. The privacy page has its part about it, shown only while it is on.
 - **We look after the server now.** Updates install themselves, and something outside checks every minute that the game answers.

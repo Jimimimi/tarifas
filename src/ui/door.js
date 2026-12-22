@@ -17,16 +17,17 @@ export class Door {
     this.e = document.createElement('div');
     this.e.className = 'door';
     this.e.setAttribute('role', 'dialog');
-    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="athens"></div><button class="go"></button><button class="back"></button></div>';
+    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="athens"></div><button class="go"></button><button class="also"></button><button class="back"></button></div>';
     root.append(this.e);
     const at = (s) => this.e.querySelector(s);
-    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), map: at('.athens'), go: at('.go'), back: at('.back') });
-    this.go.onclick = () => this.onGo?.();
+    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), map: at('.athens'), go: at('.go'), also: at('.also'), back: at('.back') });
+    this.go.onclick = () => this.onGo?.(false);
+    this.also.onclick = () => this.onGo?.(true);
     this.back.onclick = () => this.onBack?.();
     this.open = false;
   }
   /** look: which of the parts are there. */
-  show(look, { sign = '', head, says = [], go = '', back = '' }) {
+  show(look, { sign = '', head, says = [], go = '', also = '', back = '' }) {
     if (!this.open) this.title = document.title;
     this.open = true;
     this.e.dataset.look = look;
@@ -35,6 +36,8 @@ export class Door {
     if (this.head.textContent !== head) this.head.textContent = head;
     this.text.innerHTML = says.filter(Boolean).map((s) => `<p>${s}</p>`).join('');
     this.go.hidden = !go;
+    this.also.hidden = !also;
+    this.also.textContent = also;
     this.back.hidden = !back;
     this.label = go;
     this.back.textContent = back;
@@ -44,17 +47,20 @@ export class Door {
   close() {
     this.open = false;
     this.e.classList.remove('on');
+    setTimeout(() => {
+      if (!this.open) for (const e of [this.sign, this.head, this.text, this.go, this.also]) e.textContent = '';
+    }, 800); // nothing stays behind of what has been switched off
     this.call(false);
   }
   /** The street outside is still loading. */
   progress(p) {
     this.done = p;
-    this.go.disabled = true;
+    this.go.disabled = this.also.disabled = true;
     this.go.textContent = `Φορτώνει ο δρόμος… ${Math.round(p * 100)}%`;
     this.go.style.setProperty('--done', `${Math.round(p * 100)}%`);
   }
   ready(quiet) {
-    this.go.disabled = false;
+    this.go.disabled = this.also.disabled = false;
     this.go.textContent = this.label;
     if (!quiet && !document.body.classList.contains('touch')) this.go.focus({ preventScroll: true });
   }
@@ -62,18 +68,18 @@ export class Door {
   calling(late) {
     this.show('calling', { head: late ? 'Η πόλη δεν απαντάει.' : 'Μπαίνουμε στην πόλη…', says: [late && 'Ξαναδοκιμάζουμε μόνοι μας, μην κλείσετε τη σελίδα.'], back: late ? 'Πίσω στο μενού' : '' });
   }
-  waiting({ place, of, shut, soon, eta }, licences) {
+  waiting({ place, of, shut, soon, eta }, licences, extra) {
     if (soon) return this.show('calling', { head: 'Η πόλη μόλις ξανάνοιξε.', says: ['Όσοι οδηγούσαν παίρνουν πρώτοι πίσω τα ταξί τους. Μπαίνετε σε λίγα δευτερόλεπτα.'], back: 'Πίσω στο μενού' });
     const behind = of - place;
     this.show('waiting', {
       sign: place, head: place === 1 ? 'Είστε ο επόμενος στην ουρά.' : `Είστε στη θέση ${place} της ουράς.`,
       says: shut ? ['Οι κουβέντες της ημέρας τελείωσαν. Μόλις ανοίξουν οι καινούργιες, η ουρά συνεχίζει από εκεί που έμεινε.']
-        : [licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`],
-      back: 'Βγαίνω από την ουρά',
+        : [licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says],
+      also: extra?.button, back: 'Βγαίνω από την ουρά',
     });
   }
-  /** The licence, and what there is to know about the city. short: they have read it before. */
-  offer(licence, licences, short) {
+  /** The licence, and what there is to know about the city. short: they have read it before. more: another page follows. */
+  offer(licence, licences, short, more) {
     this.show('offer', {
       sign: licence, head: licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και είναι δική σας.' : `Η πόλη έχει ${licences} άδειες ταξί. Η δική σας είναι η ${licence}.`,
       says: short ? [] : [
@@ -81,8 +87,12 @@ export class Door {
         'Όσα λέτε στους πελάτες <b>δεν τα ακούν</b> οι άλλοι οδηγοί.',
         'Οδηγείτε όσο θέλετε. Μόνο όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά.',
       ],
-      go: 'Πάμε',
+      go: more ? 'Συνέχεια' : 'Πάμε',
     });
+  }
+  /** A page with a choice on it, of whatever has been switched on. */
+  choice(page) {
+    this.show('choice', page);
   }
   /** secs: until the licence goes to the next one, or null while nobody wants it. */
   hurry(secs) {

@@ -21,8 +21,8 @@ export class Licence {
     this.state = 'out'; // calling, wait, offer, drive
     this.licences = 20;
     this.said = this.alive = 0;
-    this.line = new Line((m) => this.hear(m));
-    door.onGo = () => (this.state === 'out' ? this.open() : this.take());
+    this.line = new Line((m) => this.hear(m), (b) => this.extra?.sound(b));
+    door.onGo = (also) => this.pressed(also);
     door.onBack = () => (this.line.leave(), location.reload());
   }
   /** From the menu. at: where an old shift stopped, or nothing: then the city says where to begin. */
@@ -33,6 +33,17 @@ export class Licence {
     this.door.calling();
     this.late();
     this.line.join();
+  }
+  /** also: the second of the two buttons. */
+  pressed(also) {
+    const { extra } = this;
+    if (this.state === 'out') return this.open();
+    if (this.state === 'wait') return extra?.tune(!extra.on);
+    if (this.state === 'offer' && extra?.asked && !this.page2) return (this.page2 = true), this.paint();
+    if (extra?.asked) extra.choose(!also);
+    if (this.state === 'offer') return this.take();
+    this.door.close(); // read in the middle of a shift
+    extra?.begin();
   }
   late() {
     clearTimeout(this.lateT);
@@ -50,24 +61,25 @@ export class Licence {
     this.loaded = true;
     if (this.state !== 'offer') return;
     this.door.ready();
-    if (this.quick) this.take();
+    if (!this.waited && read() && (!this.since || (this.extra && !this.extra.asked))) this.take(); // knows all this, and has just pressed the button
   }
   progress(p) {
     this.loaded = false;
-    if (this.state === 'offer') this.door.progress(p);
+    this.done = p;
+    if (this.state === 'offer' && !(this.extra?.asked && !this.page2)) this.door.progress(p);
   }
 
   hear(m) {
     const { door, g } = this;
     if (m.t === 'cabs') return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
-    if (m.t === 'set') return void (this.licences = m.licences);
-    if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false);
+    if (m.t === 'set') return (this.licences = m.licences), this.more(m.radio || 0);
+    if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.extra?.again();
     if (m.t === 'down') return this.down();
     if (m.t === 'warn') return g.hud.warn(m.secs);
     if (m.t === 'wait') {
       if (this.state === 'drive') this.stop();
-      (this.state = 'wait'), (this.waited ||= !m.soon);
-      return door.waiting(m, this.licences);
+      (this.state = 'wait'), (this.waited ||= !m.soon), (this.last = m);
+      return this.paint();
     }
     if (m.t === 'offer') return this.offer(m);
     if (m.t === 'seat' || m.t === 'back') {
@@ -79,14 +91,46 @@ export class Licence {
       this.state = 'out';
       return door.out(m.why);
     }
+    this.extra?.hear(m);
+  }
+  /** Something an admin can switch on while the city runs. Its code is only fetched then. since: when, or 0. */
+  async more(since) {
+    if (since === this.since) return;
+    this.since = since;
+    this.extra?.close();
+    this.extra = null;
+    if (since) {
+      const { default: Extra } = await import('./wireless.js').catch((e) => (console.warn('[city]', e.message), {}));
+      if (!Extra || this.since !== since) return;
+      this.extra = new Extra(this, since);
+      if (this.started) this.extra.begin();
+    } else if (this.started) this.door.close(); // they may have been reading about it
+    this.paint();
+    if (this.state === 'offer' && this.loaded) this.ready();
+  }
+  /** The black screen anew, with whatever there is to say now. */
+  paint() {
+    const { door, extra } = this;
+    if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting);
+    if (this.state !== 'offer') return;
+    if (extra?.asked && (this.page2 ||= !!read())) door.choice(extra.page);
+    else door.offer(this.offered, this.licences, !!read(), extra?.asked);
+    if (!this.loaded && !(extra?.asked && !this.page2)) door.progress(this.done || 0); // the first of two pages can be left at any time
+    door.hurry(this.left);
+  }
+  queued() {
+    if (this.state === 'wait') this.paint();
+  }
+  explain() {
+    this.door.choice(this.extra.page);
   }
   offer({ licence, secs, spawn }) {
     const again = this.state === 'offer', { door, g } = this;
     this.state = 'offer';
     this.until = secs === null ? null : performance.now() + secs * 1000;
     if (!again) {
-      this.quick = !this.waited && !!read(); // knows all this, and has just pressed the button
-      door.offer(licence, this.licences, !!read());
+      this.offered = licence;
+      this.paint();
       if (!this.moved) this.go(this.at || { road: spawn });
       if (this.waited) g.sound.toot(0), door.call(true);
       if (this.loaded) this.ready();
@@ -117,9 +161,11 @@ export class Licence {
     this.g.others.soft = Math.max(this.g.others.soft, 5);
     this.door.close();
     this.on();
+    this.extra?.begin();
   }
   stop() {
     this.started = false;
+    this.extra?.stop();
     this.g.hud.warn(null);
     this.off();
   }
@@ -137,6 +183,7 @@ export class Licence {
     if (this.state === 'drive' && !this.started && this.loaded) this.begin();
     if (this.state === 'offer' && this.until !== null && this.left !== this.shown) this.door.hurry((this.shown = this.left));
     this.horn ||= !!sound.h;
+    this.extra?.update();
     if (this.state !== 'drive' || !this.started || !this.line.up) return;
     if (record.input > this.alive && now - this.alive > ALIVE) (this.alive = now), this.line.say({ t: 'alive' });
     if (now - this.said < EVERY) return;

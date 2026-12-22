@@ -9,7 +9,7 @@ import { putOut } from '@/lib/city';
 import { db } from '@/lib/db';
 import { count } from '@/lib/guard';
 import { generate } from '@/lib/generate';
-import { MOST, settle } from '@/lib/settings';
+import { MOST, settle, settled } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
 
 export type Told = { ok?: string; error?: string } | null;
@@ -113,5 +113,19 @@ export async function license(_: Told, f: FormData): Promise<Told> {
 export async function expel(f: FormData) {
   await requireAdmin();
   await putOut(text(f, 'id')).catch((e) => console.warn('[admin] out:', (e as Error).message)); // gone already, or the city is down: the page shows which
+  revalidatePath('/admin/city');
+}
+/** The radio between drivers, for the whole city. */
+export async function wireless(f: FormData) {
+  await requireAdmin();
+  await settle({ radio: text(f, 'to') === 'on' ? Date.now() : 0 });
+  revalidatePath('/admin/city');
+}
+/** Takes one driver off the air for a day, or lets them speak again. */
+export async function silence(f: FormData) {
+  await requireAdmin();
+  const now = Date.now(), who = text(f, 'id'), quiet = Object.fromEntries(Object.entries((await settled()).quiet).filter(([id, until]) => until > now && id !== who));
+  if (text(f, 'to') === 'off') quiet[who] = now + 86400e3;
+  await settle({ quiet });
   revalidatePath('/admin/city');
 }

@@ -13,6 +13,10 @@ export const T = {
   idle: 180 * S, warning: 30 * S,
   guess: 15 * S,
   grace: 20 * S, // after a restart only those come in who were in before
+  speech: 15 * S, // on the radio, at a time
+  hush: 1.5 * S, // no sound for this long: they have let go
+  breath: 2 * S, // before the same one may speak again
+  quiet: 600 * S, // off the air, when three have had enough of somebody
   ticket: 180 * S, // how old a ticket may be. A new one goes out every minute
   still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
 };
@@ -20,6 +24,7 @@ export const T = {
 export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, idle: 128 };
 const FASTEST = 70, EDGE = 9000; // metres a second, metres from Syntagma
 const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
+const ENOUGH = 3; // people who have muted somebody
 const JUMPS = 9; // times in a row that we do not believe it
 
 /** x, z, heading, speed, flags */
@@ -35,10 +40,14 @@ export type ToPlayer =
   | { t: 'warn'; secs: number | null } // null: never mind
   | { t: 'out'; why: Out }
   | { t: 'ticket'; ticket: string }
-  | { t: 'set'; licences: number; radio?: true }; // while the radio is off, not even its name goes out
+  | { t: 'set'; licences: number; radio?: number } // since when. While the radio is off, not even its name goes out
+  | { t: 'air'; licence: number | null } // who speaks on it, or nobody any more
+  | { t: 'busy' } // somebody else does
+  | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin
 
 type Person = {
   id: string; state: 'wait' | 'offer' | 'drive';
+  radio: boolean; muted: Set<string>; spoke: number; // whether they want to hear it, whom not, and when they last finished speaking
   eta?: Eta | null; hope: { at: number; place: number; eta: Eta } | null; // hope: the first thing they were told
   free: boolean; // may talk to passengers also when the day's conversations are used up: a friend, or somebody with keys of their own
   since: number; // in the queue
@@ -59,6 +68,7 @@ type Io = {
   seal(what: string, id: string): string;
   open(ticket: string, id: string): string | null;
   chance?(): number;
+  sound?(ids: string[], what: Uint8Array): void; // from the radio, to these
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
@@ -67,6 +77,9 @@ export class City {
   shut = false;
   shifts: number[] = []; // how long past ones were, in minutes: for the ETA
   private guessed = 0;
+  private air: { id: string; licence: number; since: number; last: number } | null = null; // who has the radio
+  private quiet = new Map<string, number>(); // off the air, until when
+  private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who
   private born: number;
   private io: Io;
   settings: Settings;
@@ -95,7 +108,7 @@ export class City {
       Object.assign(old, { free, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p: Person = { id, state: 'wait', hope: null, free, since: now, priority: 0, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
+      const p: Person = { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, free, since: now, priority: 0, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
@@ -121,9 +134,11 @@ export class City {
     this.settle();
   }
   leave(id: string) {
+    this.over(id);
     if (this.people.delete(id)) this.io.close(id), this.settle();
   }
   out(id: string, why: Out) {
+    this.over(id);
     if (!this.people.delete(id)) return;
     this.io.send(id, { t: 'out', why });
     this.io.close(id);
@@ -131,7 +146,7 @@ export class City {
   }
   lost(id: string) {
     const p = this.people.get(id);
-    if (p && !p.lost) (p.lost = this.io.now()), this.settle();
+    if (p && !p.lost) (p.lost = this.io.now()), this.over(id), this.settle();
   }
   alive(id: string) {
     const p = this.people.get(id);
@@ -151,13 +166,15 @@ export class City {
   }
   change(settings: Settings, shut = this.shut) {
     const same = JSON.stringify(settings) === JSON.stringify(this.settings);
+    if (this.air && (!settings.radio || settings.quiet[this.air.id] > this.io.now())) this.over(this.air.id);
+    if (!settings.radio) for (const p of this.people.values()) p.radio = false;
     this.settings = settings;
     this.shut = shut;
     if (!same) for (const p of this.people.values()) this.io.send(p.id, this.set());
     this.settle();
   }
   private set(): ToPlayer {
-    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: true as const }) };
+    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio }) };
   }
 
   /** Hands out what is free, and tells those who wait where they stand. */
@@ -224,15 +241,71 @@ export class City {
       else if (p.warned) now - p.warned > T.warning && this.out(p.id, 'idle');
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
     }
+    if (this.air && (now - this.air.since > T.speech || now - this.air.last > T.hush)) this.over(this.air.id);
     this.settle();
   }
+
+  // ---- the radio. While it is off nothing in here ever answers
+  /** Whether they want to hear it. Until they say so they get nothing. */
+  radio(id: string, on: boolean) {
+    const p = this.people.get(id);
+    if (!p || !this.settings.radio) return;
+    if (!on) this.over(id);
+    p.radio = on;
+    if (on && this.air) this.io.send(id, { t: 'air', licence: this.air.licence });
+  }
+  /** Wants to speak: one at a time, and only those who drive. */
+  talk(id: string) {
+    const p = this.people.get(id), now = this.io.now();
+    if (!p?.radio || p.state !== 'drive' || this.air?.id === id) return;
+    const until = Math.max(this.quiet.get(id) || 0, this.settings.quiet[id] || 0);
+    if (until > now) return this.io.send(id, { t: 'quiet', secs: Math.ceil((until - now) / S) });
+    if (this.air || now - p.spoke < T.breath) return this.io.send(id, { t: 'busy' });
+    this.air = { id, licence: p.licence, since: now, last: now };
+    this.tune({ t: 'air', licence: p.licence });
+  }
+  /** A tenth of a second of it, for everybody who listens. */
+  sound(id: string, what: Uint8Array) {
+    if (this.air?.id !== id) return;
+    this.air.last = this.io.now();
+    this.io.sound?.(this.listeners().filter((o) => o.id !== id).map((o) => o.id), what);
+  }
+  /** Has finished, or had to. */
+  over(id: string) {
+    if (this.air?.id !== id) return;
+    const p = this.people.get(id);
+    if (p) p.spoke = this.io.now();
+    this.tune({ t: 'air', licence: null });
+    this.air = null;
+  }
+  /** Does not want to hear somebody. When three do not, that one is off the air for a while. */
+  mute(id: string, licence: number, on: boolean) {
+    const p = this.people.get(id), whom = this.all('drive').find((o) => o.licence === licence);
+    if (!p?.radio || !whom || whom === p) return;
+    const enough = this.enough.get(whom.id) || new Set();
+    this.enough.set(whom.id, enough);
+    if (!on) return void (p.muted.delete(whom.id), enough.delete(id));
+    p.muted.add(whom.id), enough.add(id);
+    if (enough.size < ENOUGH) return;
+    this.enough.delete(whom.id);
+    this.quiet.set(whom.id, this.io.now() + T.quiet);
+    this.over(whom.id);
+    this.io.send(whom.id, { t: 'quiet', secs: T.quiet / S });
+  }
+  private listeners() {
+    return [...this.people.values()].filter((o) => o.radio && !o.lost && !(this.air && o.muted.has(this.air.id)));
+  }
+  private tune(m: ToPlayer) {
+    for (const p of this.listeners()) this.io.send(p.id, m);
+  }
+
   private calm(p: Person) {
     if (p.warned) (p.warned = 0), this.io.send(p.id, { t: 'warn', secs: null });
   }
   /** Who drives, for /admin. */
   get drivers(): Driver[] {
     const now = this.io.now();
-    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, idle: now - p.touched > T.idle, away: !!p.lost }));
+    return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, idle: now - p.touched > T.idle, away: !!p.lost, radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
   }
   /** Every cab in the city, for everybody. */
   cabs(): Cab[] {

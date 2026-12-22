@@ -1,0 +1,69 @@
+// A tenth of a second of somebody's voice in 404 bytes: 8 kHz, 4 bits for each sample (IMA ADPCM). Every piece can be played without the one before.
+const STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767];
+const TURN = [-1, -1, -1, -1, 2, 4, 6, 8];
+export const RATE = 8000;
+const HEAD = 4; // bytes: where the voice was, how large the steps were, and whether the last byte is only half used
+
+/** One step of either side: the value that four bits stand for. */
+function next(s, bits) {
+  const step = STEP[s.k], d = (step >> 3) + (bits & 4 && step) + (bits & 2 && step >> 1) + (bits & 1 && step >> 2);
+  s.v = Math.max(-32768, Math.min(32767, bits & 8 ? s.v - d : s.v + d));
+  s.k = Math.max(0, Math.min(88, s.k + TURN[bits & 7]));
+  return s.v;
+}
+// what 8 kHz cannot hold has to go before every second sample is dropped
+const TAPS = 31, MID = (TAPS - 1) / 2, CUT = 3400 / 16000;
+const FIR = Float32Array.from({ length: TAPS }, (_, i) => (i === MID ? 2 * CUT : Math.sin(2 * Math.PI * CUT * (i - MID)) / (Math.PI * (i - MID))) * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (TAPS - 1))));
+
+export class Coder {
+  constructor() {
+    this.s = { v: 0, k: 0 };
+    this.old = new Float32Array(TAPS - 1);
+    this.peak = 0.05;
+  }
+  /** pcm: 16 kHz, 16 bits. Quiet microphones are made as loud as the others. */
+  code(pcm) {
+    const { s } = this, x = new Float32Array(this.old.length + pcm.length), n = pcm.length >> 1, out = new Uint8Array(HEAD + ((n + 1) >> 1));
+    x.set(this.old), x.set(pcm, this.old.length);
+    this.old = x.slice(-(TAPS - 1));
+    for (const v of pcm) this.peak = Math.max(this.peak, Math.abs(v) / 32768);
+    const gain = Math.min(6, 0.7 / this.peak);
+    this.peak = Math.max(0.05, this.peak * 0.97);
+    const head = new DataView(out.buffer);
+    head.setInt16(0, s.v), (out[2] = s.k), (out[3] = n & 1);
+    for (let i = 0; i < n; i++) {
+      let v = 0;
+      for (let j = 0; j < TAPS; j++) v += x[i * 2 + j] * FIR[j];
+      const d = Math.max(-32768, Math.min(32767, v * gain)) - s.v, step = STEP[s.k], a = Math.abs(d);
+      const bits = (d < 0 ? 8 : 0) | Math.min(7, Math.floor((a * 4) / step));
+      next(s, bits);
+      out[HEAD + (i >> 1)] |= i & 1 ? bits << 4 : bits;
+    }
+    return out;
+  }
+}
+/** Back to samples between -1 and 1. */
+export function decode(buffer) {
+  const b = new Uint8Array(buffer), s = { v: new DataView(b.buffer, b.byteOffset).getInt16(0), k: Math.min(88, b[2]) }, n = (b.length - HEAD) * 2 - (b[3] & 1), out = new Float32Array(Math.max(0, n));
+  for (let i = 0; i < n; i++) out[i] = next(s, i & 1 ? b[HEAD + (i >> 1)] >> 4 : b[HEAD + (i >> 1)] & 15) / 32768;
+  return out;
+}
+/** To the rate of the loudspeaker, without a seam between one piece and the next. */
+export class Stretch {
+  constructor(rate) {
+    this.by = RATE / rate;
+    this.at = 0;
+    this.last = 0;
+  }
+  more(x) {
+    const out = new Float32Array(Math.max(0, Math.ceil((x.length - this.at) / this.by)) + 1);
+    let n = 0;
+    for (; this.at < x.length; this.at += this.by) {
+      const i = Math.floor(this.at), a = i ? x[i - 1] : this.last;
+      out[n++] = a + (x[i] - a) * (this.at - i);
+    }
+    this.at -= x.length;
+    this.last = x[x.length - 1] ?? this.last;
+    return out.subarray(0, n);
+  }
+}

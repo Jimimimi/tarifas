@@ -10,8 +10,9 @@ import { remember, shifts } from './past';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
 const CROWD = 1000; // connections
-const RATE = 25, BURST = 60; // messages a second from one page: ten places, and whatever is pressed
+const RATE = 30, BURST = 60; // messages a second from one page: ten places, ten pieces of sound, and whatever is pressed
 const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
+const PIECE = 500; // bytes: a tenth of a second of the radio is 404
 const SILENCE = 20_000;
 
 if (!secret()) throw new Error('SESSION_SECRET is not set: the city could not tell who anybody is');
@@ -23,6 +24,12 @@ const post = (l: Line | undefined, text: string) => void (l?.ws.readyState === 1
 const city = new City({
   now: Date.now,
   send: (id, m) => post(here.get(id), JSON.stringify(m)),
+  sound: (ids, what) => {
+    for (const id of ids) {
+      const ws = here.get(id)?.ws;
+      if (ws?.readyState === 1 && ws.bufferedAmount < SLOW) ws.send(what);
+    }
+  },
   close: (id) => {
     const l = here.get(id);
     here.delete(id);
@@ -94,12 +101,13 @@ function connected(ws: WebSocket, id: string) {
   ws.on('message', (data, binary) => {
     l.heard = true;
     if (l.tokens-- < 1) return ws.close(1008, 'too much');
+    if (binary) return void (here.get(id) === l && (data as Buffer).length <= PIECE && city.sound(id, data as Buffer));
     let m: unknown;
     try {
-      m = binary ? null : JSON.parse(String(data));
+      m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, pass } = (m || {}) as { t?: string; ticket?: unknown; pass?: unknown };
+    const { t, ticket, pass, on, licence } = (m || {}) as { t?: string; ticket?: unknown; pass?: unknown; on?: unknown; licence?: unknown };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
@@ -111,6 +119,10 @@ function connected(ws: WebSocket, id: string) {
     if (t === 'take') city.take(id);
     else if (t === 'alive') city.alive(id);
     else if (t === 'leave') city.leave(id);
+    else if (t === 'radio') city.radio(id, on === true);
+    else if (t === 'talk') city.talk(id);
+    else if (t === 'over') city.over(id);
+    else if (t === 'mute' && typeof licence === 'number') city.mute(id, licence, on === true);
   });
 }
 
@@ -131,8 +143,9 @@ setInterval(() => {
   }
 }, SILENCE);
 
-// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone.
-if (+(process.env.CITY_LICENCES || 0)) city.change({ ...city.settings, licences: +process.env.CITY_LICENCES! });
+// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone. CITY_RADIO=1: with the radio.
+const { CITY_LICENCES, CITY_RADIO } = process.env;
+if (CITY_LICENCES || CITY_RADIO) city.change({ ...city.settings, licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0 });
 if (key('DATABASE_URL')) {
   let last = Promise.resolve();
   const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null, null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));
