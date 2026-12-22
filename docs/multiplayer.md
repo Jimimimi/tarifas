@@ -1,0 +1,180 @@
+# Multiplayer: the plan
+
+Up to 20 cab licences in one shared Athens. Every player holds one. When they run out, people wait in a queue. Drivers see each other and, if an admin turns it on, talk over a radio.
+
+Everything sits behind a switch in `/admin`. While it is off, or if the city server is down, the game is exactly what it is today.
+
+## What we measured first
+
+**Cabs only meet if we keep them close.** The map is about 10.5 by 10.5 km. A simulation put cabs at random on its main roads:
+
+| 20 cabs within | nearest other cab | others within 300 m |
+|---|---|---|
+| the whole map | 1.1 km | 0.1 |
+| 2 km of Syntagma | 415 m | 0.4 |
+| 1.2 km | 223 m | 1.2 |
+| 700 m | 115 m | 3.6 |
+
+With 5 cabs within 1.2 km the nearest is 500 m away. So:
+
+- all starting points are within 1.2 km of Syntagma
+- fares keep people in the centre. Today a good driver is sent up to 6.5 km away. In the shared city a ride goes at most 2.5 km, and from outside the centre the next one leads back in
+- the paper map shows the other cabs, so that people can look for each other
+
+**The wait can be predicted, as a range.** Simulated with 20 drivers and long-tailed shifts, in minutes (8 times out of 10):
+
+| | place 1 | place 5 | place 10 | place 20 |
+|---|---|---|---|---|
+| half the shifts over 15 min | 0–3 | 3–11 | 8–19 | 19–36 |
+| half over 30 min | 0–6 | 7–21 | 17–39 | 39–72 |
+| half over 30 min, none over 45 | 0–3 | 4–11 | 10–19 | 23–35 |
+
+These shift lengths are assumptions. The real one is in `/admin`, "Λεπτά ανά βάρδια".
+
+## Where it runs
+
+One droplet, Docker Compose, four containers:
+
+    Cloudflare ── caddy ─┬─ /city ── city   Node + ws: licences, queue, positions, radio
+                         └─ rest ─── web    Next.js as today: the page, /talk, /play, /admin
+                                      └──── db     Postgres
+
+- **`web` and `city` are two processes**, so that putting a new page online does not throw anybody out of the city.
+- **`city` keeps everything in memory.** It reads two things from Postgres: the settings, and how long past shifts lasted.
+- **Next.js stays.** It builds the game and runs `/admin` well. Replacing it would be a rewrite that brings players nothing.
+- **At home** Postgres runs in Docker too. PGlite allows one process only, and now there are two, so `lib/db.ts` loses its second driver.
+- **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB.
+
+## The city server
+
+`server/city.ts`, one WebSocket per player at `/city`. JSON for everything except voice.
+
+| from the player | from the city |
+|---|---|
+| `join`, `leave` | `wait {place, eta}` |
+| `at [x, z, heading, speed, flags]`, 10 a second | `seat {licence, spawn, until}` |
+| `alive` when somebody touches something | `cabs [[licence, x, z, heading, speed, flags], …]`, 10 a second; once a second to those who wait |
+| `talk`, `over`, voice | `air {licence}`, voice |
+| `radio on/off`, `mute licence` | `out {why}`, `settings` |
+
+- **Who is who:** the signed `tarifas` cookie we already have. `/play/join` gives one to new players before the socket opens. The server checks `Origin`, the size of messages and how many arrive.
+- **One licence per player.** A second tab takes over from the first.
+- **The page decides where its cab is.** The server only drops impossible jumps. There is nothing to win by cheating.
+- **Names:** drivers are known by licence number, on the roof and on the radio. No nicknames, so nothing to moderate.
+
+## Licences and the queue
+
+    menu ─ join ─┬─ licence free ─────────────── explainer ─ driving ─ out ─ menu
+                 └─ none free ── waiting room ──────┘
+
+- A licence offered to somebody is held for 45 seconds. The page plays a sound and changes its title. No answer: it goes to the next in line.
+- Connection lost: the licence, or the place in the queue, is kept for 60 seconds. A reload costs nothing.
+- **Somebody waiting and a driver idle for 3 minutes:** a warning, 30 seconds, then the licence moves on. A hidden tab counts as idle.
+- **Somebody waiting and a shift over 45 minutes:** the driver finishes the ride they are on, then the licence moves on. Nobody waiting: no limit.
+- If the city server restarts, everybody comes back with a signed ticket saying what they had. For the first 20 seconds only those are let in.
+- The queue is sorted by `priority`, then by time. `priority` is always 0 until people can pay.
+- Players with their own keys need a licence as well: it is about room in the city, not money.
+- The daily limit on conversations stays. When it is reached nobody new is let in, and the queue shows the countdown to 7.
+
+**ETA.** For each driver we know how long they have been playing. From the shifts of the last 30 days we know how likely somebody who has played that long is to stop within the next *t* minutes. Adding up the drivers gives the chance that at least *k* licences come free by *t*. We show the middle 60% as a range:
+
+- fewer than 200 past shifts, or a top more than 2.5 times the bottom: only the place in the queue
+- top under 5 minutes: «σε λιγότερο από 5 λεπτά»
+- otherwise «σε 10 με 20 λεπτά», in steps of 5, updated every 15 seconds
+
+It is a pure function, `server/eta.ts`, tested against the simulation. What was promised and what happened is written down, so that `/admin` can show how often it was right.
+
+## Seeing each other
+
+- **Drawing costs next to nothing.** Other cabs go into the instanced pools that already draw traffic, as taxis, with brake lights, indicators and the number. The roof light is on when they are free.
+- **Smooth movement:** they are drawn 150 ms in the past, between two known positions. Without news they roll on for half a second, then fade. Height comes from the terrain everybody has.
+- **Traffic must learn there is more than one cab.** `traffic.step`, `mayEnter` and `room` take a single `player`; they need the nearest of several. `people.js` needs them in the two places where walkers look before crossing.
+- **Collisions:** each page pushes its own cab out of the others. After 3 seconds of contact, in the first 5 seconds after starting, or when the other is idle, cabs pass through each other, so nobody can block a street.
+- **One clock and one weather for all**, from the server. A day lasts an hour, as now. Choosing the hour and the weather stays only in the game for one.
+- **Traffic lights** already depend only on the time (`lightState` in `nav.js`). They only need the city's clock instead of `traffic.time`.
+- **Starting points:** Σύνταγμα, Ζάππειο, Προπύλαια, Κλαυθμώνος, Ομόνοια, Βαρβάκειος, Κολωνάκι, Μουσείο Μπενάκη, Καλλιμάρμαρο, Ευαγγελισμός, Μουσείο Ακρόπολης. Each has a main road right there (checked against the map). A new driver gets the free one closest to somebody else, but at least 40 m away.
+
+**What will not be shared:** other traffic, pedestrians and passengers. Every page has its own. Now and then another cab will drive through a car that only you see, or stop for somebody you do not see. Sharing them is a project of its own; first we find out whether anybody minds.
+
+## The radio
+
+In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the one with the music.
+
+- **Off by default. While off, nothing mentions it:** not the explainer, the help, the keys, or the privacy page. Its code is a separate file that is not even downloaded.
+- Hold `C`, or a button on a phone. **One speaks at a time**, for at most 15 seconds, like a real one. The server gives out the channel.
+- **Sound goes over the same WebSocket.** The microphone code already delivers 16 kHz in pieces of 100 ms. We bring it down to 8 kHz and 4 bits (ADPCM): 4 KB a second for each listener, about 30 lines, the same in every browser, and it sounds like a cab radio. No WebRTC, no extra server. Delay about 0.4 seconds.
+- While somebody transmits, the game's own voices are silent, as they already are when talking to a passenger.
+- **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
+- **Nothing is recorded.** If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
+
+## The black screen
+
+Shown before every first shift, and again whenever the radio has been switched on since. Drafts:
+
+> **Η πόλη έχει 20 άδειες ταξί. Η δική σας είναι η 7.**
+>
+> Τα ταξί με αριθμό στην οροφή τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.
+>
+> Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.
+>
+> Όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά ή μετά από 45 λεπτά βάρδιας.
+
+Only when the radio is on:
+
+> **Ο ασύρματος βγαίνει στον αέρα.**
+>
+> Όσο κρατάτε το C σας ακούν ζωντανά όλοι οι οδηγοί, και όσοι περιμένουν στην ουρά. Δεν ηχογραφούμε. Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις.
+>
+> [ Με ασύρματο ]  [ Χωρίς ασύρματο ]
+
+The waiting room is the same screen with the place, the ETA and a live map of the cabs. The radio can be listened to there, off until pressed. The 3D picture is not drawn behind it, to spare batteries, but it finishes loading.
+
+## Admin
+
+A tab «Πόλη»: multiplayer on or off, licences (0 to 20; fewer than are driving throws nobody out), longest shift, radio on or off. Below, who is driving: licence, minutes, on the air or not, and buttons to take away the licence or the radio. How many wait, and how good the ETAs were.
+
+One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
+
+## Moving off Vercel
+
+What depends on Vercel today:
+
+| | |
+|---|---|
+| `lib/guard.ts` | secure cookies are decided by `VERCEL` |
+| `lib/guard.ts`, `where()` | trusts the first `x-forwarded-for`. On our own server anybody could fake that and get around the limits: Caddy must overwrite it |
+| `lib/keys.ts`, `lib/db.ts`, `tools/db.mjs` | `VERCEL` means "in production" |
+| `lib/site.ts` | the address comes from Vercel |
+| `app/play` | the country comes from `x-vercel-ip-country`; Cloudflare sends `cf-ipcountry` |
+
+1. The droplet runs next to Vercel, on the new domain, with its own empty database.
+2. Try it for real: voice, microphone, admin, phones.
+3. Set `DAILY_ANSWERS=0` on Vercel, `pg_dump` from Neon, restore, compare the row counts.
+4. `tarifas-theta.vercel.app` becomes a page that sends people on.
+
+- **Money, stars and rank live in the browser, under the old address.** The page that sends people on has to carry them along, or everybody starts from zero. `SESSION_SECRET` stays the same and the player's cookie is carried too.
+- **Going back** is possible until step 4: Vercel and Neon stay as they are for two weeks.
+- **Backups:** `pg_dump` every night to somewhere other than the droplet, and one restore tried before step 3.
+- **Deploying** stays "push to main": a GitHub Action builds and restarts `web`, and `city` only when its files changed.
+
+## Order of work
+
+Each step ends in something that works and can go to `main` with the switch off.
+
+1. **City server and robots.** `server/city.ts`, Postgres at home, and `tools/robots.mjs`: any number of pretend drivers who follow the roads, so that one person can test a full city. *Done when 20 robots drive, 100 wait, and restarting the server loses nobody.*
+2. **Seeing each other.** Shared clock, starting points, cabs in the traffic pools, collisions, the paper map. *Done when two real browsers meet at Syntagma and it looks right.*
+3. **Licences, queue, black screen, admin tab.** *Done when the 21st player waits, gets in, and an idle one is replaced.*
+4. **ETA.** *Done when it is right 6 times out of 10 in the simulation, with shifts drawn from our own data.*
+5. **The droplet.** Does not depend on 2 to 4 and can start as soon as there is a domain.
+6. **The radio.** Last, because it is off by default. *Done when, switched off, a search of everything the browser receives finds no trace of it.*
+
+If the day is too short, it is cut from the end.
+
+**Not now:** paying to move up, shared traffic, notifications when it is your turn, nicknames and a leaderboard.
+
+## What could go wrong
+
+- **An empty city is sadder than no city.** With 3 players nobody meets. The menu keeps quiet about the others below 3, as now, and new drivers start near somebody.
+- **Money.** 20 cabs at one answer a minute use up the 3000 answers of the day in two and a half hours. Look at the real rate after the first evening and set the licences by it.
+- **Strangers talking live**, some of them children. That is why the radio is off, unrecorded and easy to leave. Before it is ever switched on, the privacy page needs its part about it, shown only while it is on.
+- **We look after the server now.** Updates install themselves, and something outside checks every minute that the game answers.
