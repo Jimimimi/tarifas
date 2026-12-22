@@ -1,5 +1,6 @@
 import { dots } from './cabs.js';
 import { restarted } from '../level.js';
+import { CLOCK, show } from './led.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
 
@@ -91,20 +92,51 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** For the menu: whether anybody can talk now, why not, and with whose keys. */
-  talks({ think, full, own, opens }) {
+  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. */
+  talks({ think, full, own, opens, wait }) {
     const m = this.root.querySelector('.menu');
     if (!m) return;
+    clearInterval(this.waitT);
     m.classList.toggle('mute', !think && !full);
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
-    const at = opens > 12 ? `στις ${opens - 12} το απόγευμα` : `στις ${opens} το πρωί`;
-    if (full) m.querySelector('.shutter').textContent = {
-      you: `Για σήμερα τα είπατε όλα. Έχετε νέες κουβέντες ${at}.`,
-      dry: 'Τα credits μας για τις κουβέντες τελείωσαν. Δοκιμάστε ξανά αργότερα.',
-    }[full] || `Οι σημερινές κουβέντες τελείωσαν. Ανοίγουν ξανά για όλους ${at}.`;
-    if (full) m.querySelector('.own').open = true;
-    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
+    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
+    if (full) this.shut(m, full, opens, wait);
+  }
+  /** Closed: why, until when, and a clock that counts down to it. wait: in seconds, by the server's clock, or null if nobody knows. */
+  shut(m, full, opens, wait) {
+    const [head, why] = m.querySelectorAll('.shutter h2, .shutter p'), clock = m.querySelector('.clock'), known = wait != null;
+    clock.hidden = !known;
+    if (!known) {
+      head.textContent = full === 'dry' ? 'Κλείσαμε για λίγο' : 'Κλειστά προς το παρόν';
+      why.textContent = full === 'dry' ? 'Τα credits μας για τις κουβέντες τελείωσαν. Δοκιμάστε ξανά αργότερα.' : 'Οι κουβέντες με τους πελάτες είναι κλειστές.';
+      return;
+    }
+    const end = Date.now() + wait * 1000, hour = `στις ${opens > 12 ? opens - 12 : opens}`, part = opens > 12 ? 'το απόγευμα' : 'το πρωί';
+    const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Athens' });
+    const time = (timeZone) => new Date(end).toLocaleTimeString('el', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }), here = time();
+    why.textContent = {
+      you: `Για σήμερα τα είπατε όλα. ${hour[0].toUpperCase() + hour.slice(1)} έχετε νέες κουβέντες.`,
+    }[full] || `Οι δωρεάν κουβέντες της ημέρας είναι κοινές για όλους τους ταρίφες, και τελείωσαν. ${hour[0].toUpperCase() + hour.slice(1)} ανοίγουν καινούργιες.`;
+    if (here !== time('Europe/Athens')) why.textContent += ` Στη δική σας ώρα: ${here}.`;
+    const tick = () => {
+      const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+      const says = left ? `Ανοίγει ξανά ${day(Date.now()) === day(end) ? 'σήμερα' : 'αύριο'} ${hour} ${part}` : 'Ανοίγουμε…';
+      if (head.textContent !== says) head.textContent = says;
+      show(clock, left);
+      clock.setAttribute('aria-label', `Ανοίγει σε ${Math.floor(left / 3600)} ώρες και ${Math.floor((left / 60) % 60)} λεπτά`);
+      if (left) return;
+      clearInterval(this.waitT);
+      setTimeout(open, Math.random() * 3000); // not everybody in the same instant
+    };
+    const open = async () => {
+      if (!m.isConnected || !m.classList.contains('shut')) return; // with keys of their own they did not wait
+      const can = await this.onOpen?.();
+      if (can?.think || can?.full) this.talks(can);
+      else setTimeout(open, 15_000); // no answer: the page stays as it is and asks again
+    };
+    this.waitT = setInterval(tick, 1000);
+    tick();
   }
   /** The form for the driver's own keys. */
   own(m) {
@@ -119,7 +151,7 @@ export class Hud {
       says.textContent = wrong ? wrongKey(wrong) : '';
       if (wrong) return f.elements[wrong.error]?.focus();
       f.reset();
-      m.querySelector('.own').open = m.classList.contains('shut');
+      m.querySelector('.own').open = false;
     };
     f.onsubmit = (e) => {
       e.preventDefault();
@@ -243,16 +275,11 @@ export class Hud {
     const m = el('div', 'menu', `
       <div class="panel">
         <div class="about"><h1>ΤΑΡΙΦΑΣ</h1>
-        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας.</p>
-        <div class="how">
-          <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
-          <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</p>
-          <ul><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul>
-          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα.</p>
-          <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
-          <details class="for-keys"><summary>Όλα τα πλήκτρα <kbd>?</kbd></summary><p class="all">${keyList()}</p></details>
-        </div></div>
-        <div class="set">${was ? this.old(was) : ''}<fieldset><legend>Βάρδια</legend>
+        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</p>
+        <ul class="tales"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
+        <div class="set">
+        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${CLOCK}</div></section>
+        ${was ? this.old(was) : ''}<fieldset><legend>Βάρδια</legend>
           <label><input type="radio" name="t" value="10"><span>Πρωί</span></label>
           <label><input type="radio" name="t" value="17.3" checked><span>Απόγευμα</span></label>
           <label><input type="radio" name="t" value="21"><span>Νύχτα</span></label></fieldset>
@@ -260,10 +287,15 @@ export class Hud {
           <label><input type="radio" name="w" value="auto" checked><span>Άστατος</span></label>
           <label><input type="radio" name="w" value="clear"><span>Καθαρός</span></label>
           <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
-        <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
         ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
-        <p class="shutter" role="status"></p>
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
+        <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
+        <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
+        <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
+          <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
+          <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
+          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα.</p>
+          <p class="all for-keys">${keyList()}</p></details>
         <details class="own"><summary>Παίξτε με δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
           <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
           <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
@@ -273,7 +305,7 @@ export class Hud {
           <button class="save">Αποθήκευση</button></div>
           <button type="button" class="drop">Βγάλτε τα κλειδιά μου</button>
           <p role="status"></p>
-          <p class="small">Μένουν κρυπτογραφημένα στον browser σας για 30 μέρες. Εμείς δεν τα κρατάμε.</p></form></details>
+          <p class="small">Μένουν κρυπτογραφημένα στον browser σας για 30 μέρες. Εμείς δεν τα κρατάμε.</p></form></details></div>
         <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);

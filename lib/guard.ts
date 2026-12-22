@@ -77,6 +77,12 @@ export async function closed(player: string | null): Promise<'all' | 'you' | 'dr
   if ((r.one || 0) >= LIMITS.turn[0]) return 'you';
   return Date.now() / 60e3 - (r.dry || 0) < REST ? 'dry' : null;
 }
+/** Seconds until everybody gets new conversations. Null if they never open: the limit is 0. */
+export async function wait() {
+  if (!EVERYBODY()) return null;
+  const [r] = await rows<{ secs: number }>(sql`select ceil(extract(epoch from (${round} + ${OPENS} * interval '1 hour') at time zone 'Europe/Athens' - now()))::int as secs`);
+  return r.secs;
+}
 /** Too much from one address in a day to be people: shifts, and letters of notes. */
 const CROWD = { start: 300, log: 8e6, keys: 60 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {

@@ -108,6 +108,7 @@ const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, .
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
+hud.onOpen = () => fares.talk.look();
 hud.onKeys = async (keys) => {
   const wrong = await fares.talk.keys(keys);
   if (!wrong) hud.talks(fares.talk.can);

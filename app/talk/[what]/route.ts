@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { maybeDb } from '@/lib/db';
-import { OPENS, PLAYER, closed, count, crowded, dry, limited, ours, ranDry, signed } from '@/lib/guard';
+import { OPENS, PLAYER, closed, count, crowded, dry, limited, ours, ranDry, signed, wait } from '@/lib/guard';
 import { key, secret } from '@/lib/keys';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
@@ -57,7 +57,7 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     const jar = await cookies(), S = own(jar);
     if (S) return json({ ...S.can(), own: true, opens: OPENS });
     const full = await closed(signed(jar.get(PLAYER)?.value, 'player'));
-    return json({ ...(full ? { ...OFF, full } : HOUSE.can()), opens: OPENS });
+    return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait() } : HOUSE.can()), opens: OPENS });
   } catch (e) {
     console.warn('[talk] database:', (e as Error).message);
     return json(OFF);
