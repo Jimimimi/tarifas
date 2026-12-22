@@ -176,7 +176,7 @@ export class City {
       p.told = told;
       this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(this.shut && { shut: true as const }) });
     });
-    for (const p of this.people.values()) if (!p.lost && now - p.ticketAt > T.ticket / 3) (p.ticketAt = now), this.ticket(p);
+    for (const p of this.people.values()) if (!p.lost && (!p.ticketAt || now - p.ticketAt > T.ticket / 3)) (p.ticketAt = now), this.ticket(p);
   }
   /** What to show us if we are not here any more when they next call. */
   private ticket(p: Person) {
