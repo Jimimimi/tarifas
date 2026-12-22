@@ -1,6 +1,6 @@
 import { dots } from './cabs.js';
+import { DRUMS, show } from './drums.js';
 import { restarted } from '../level.js';
-import { CLOCK, show } from './led.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
 
@@ -274,11 +274,11 @@ export class Hud {
   menu(start, was) {
     const m = el('div', 'menu', `
       <div class="panel">
-        <div class="about"><h1>ΤΑΡΙΦΑΣ</h1>
+        <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
         <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</p>
         <ul class="tales"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
-        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${CLOCK}</div></section>
+        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div></section>
         ${was ? this.old(was) : ''}<fieldset><legend>Βάρδια</legend>
           <label><input type="radio" name="t" value="10"><span>Πρωί</span></label>
           <label><input type="radio" name="t" value="17.3" checked><span>Απόγευμα</span></label>
@@ -355,7 +355,11 @@ export class Hud {
       b.textContent = go;
       b.focus({ preventScroll: true });
     };
-    this.progress = (p) => b.disabled && (b.textContent = `Φορτώνει η Αθήνα… ${Math.round(p * 100)}%`);
+    this.progress = (p) => {
+      if (!b.disabled) return;
+      b.textContent = `Φορτώνει η Αθήνα… ${Math.round(p * 100)}%`;
+      b.style.setProperty('--done', `${Math.round(p * 100)}%`);
+    };
   }
   /** The machine cannot show the game, not even the lightest way. */
   broken() {

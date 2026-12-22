@@ -8,7 +8,6 @@ import { buildHands, FOREARM, WRIST } from './hands.js';
 import { curve, felt, frame, hide, lerp, oval, panel, puff, rbox, skin, sm, sweep, textured, tube, V, weave } from './kit.js';
 import { pack } from './pack.js';
 import { paintMaterial } from './paint.js';
-import { SEG } from '../ui/led.js';
 
 export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
 const DZ = -0.37; // the driver's centre line
@@ -38,6 +37,7 @@ const slats = () => {
   return t;
 };
 
+const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
 /** Slanted LED digits, unlit segments just visible. */
 function digits(g, text, right, y, h, color) {
   const w = h * 0.54, t = h * 0.115, step = w * 1.36;
