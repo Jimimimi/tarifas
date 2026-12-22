@@ -236,9 +236,8 @@ export class Fares {
 
   // ---------------------------------------------------------------- one tick
   update(dt) {
-    const { car, nav, people, hud, sound, weather, cabin, clock } = this.g, R = this.ride;
+    const { car, nav, people, hud, sound, weather, cabin, clock } = this.g;
     this.t += dt;
-    hud.arrow(this.state === 'ride' && R.arrow ? Math.atan2(R.dest.z - car.z, R.dest.x - car.x) - car.h : null);
     this.converse(dt);
     const speed = Math.abs(car.v);
     this.stopFor = speed < 0.6 ? this.stopFor + dt : 0;
@@ -478,6 +477,14 @@ export class Fares {
     R.arrow = true;
     this.g.hud.job(R.dest, false);
     this.g.hud.toast('Το βέλος δείχνει τον προορισμό. Η κούρσα πάει μισή.', 4);
+  }
+  /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
+  point(camera) {
+    const R = this.ride;
+    if (this.state !== 'ride' || !R.arrow) return this.g.hud.arrow(null);
+    const m = camera.matrixWorld.elements, x = R.dest.x - camera.position.x, z = R.dest.z - camera.position.z;
+    const right = x * m[0] + z * m[2], ahead = -x * m[8] - z * m[10];
+    this.g.hud.arrow(Math.atan2(right, ahead));
   }
   /** A question about the way. kind: place, turn, right (am I going right?), far or again. */
   ask(kind) {

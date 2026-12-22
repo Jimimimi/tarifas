@@ -291,6 +291,7 @@ function tick(dt, now) {
   camera.position.copy(eye).applyQuaternion(car.quat).add(car.pos);
   camera.quaternion.copy(car.quat).multiply(local);
   camera.updateMatrixWorld();
+  fares.point(camera);
   if (DEBUG && window.dbg?.eye) {
     // free camera for looking at things from outside
     camera.position.set(...dbg.eye.at);
