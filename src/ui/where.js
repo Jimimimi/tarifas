@@ -4,7 +4,7 @@ export const APP = ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|Linke
 const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
 /** On Android none of them has ever given it. */
 export const DEAF = /; wv\)/.test(ua);
-export const CHROME = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+export const CHROME = `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end`;
 
 /** What the menu says about the microphone before anybody presses the button. */
 export function beforehand() {

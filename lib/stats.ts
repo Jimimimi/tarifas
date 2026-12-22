@@ -47,7 +47,7 @@ export async function stats(days: number) {
     rows<{ country: string | null; players: number }>(sql`
       select country, count(distinct p.id)::int as players from players p join sessions s on s.player_id = p.id where ${recent('s.started_at')} group by country order by 2 desc limit 6`),
     questions(days),
-    rows<{ key: string; n: number }>(sql`select key, n from usage where (day = ${today} and key like 'used:%') or (day = ${round} and key like 'all:%')`),
+    rows<{ key: string; n: number }>(sql`select key, n from usage where (day = ${today} and key like 'used:%') or (day = ${round} and (key like 'all:%' or key like 'friend:%:turn'))`),
     rows<{ bin: number; n: number; median: number; long: number }>(sql`
       with p as (select sum(seconds) / 60.0 as m from sessions where ${recent('started_at')} group by player_id)
       select width_bucket(m, array[1, 2, 5, 10, 20, 40]::numeric[])::int as bin, count(*)::int as n,
@@ -58,7 +58,7 @@ export async function stats(days: number) {
   const u = Object.fromEntries(used.map((r) => [r.key, r.n]));
   return {
     now, before, daily, steps: steps[0], hours, machines, countries, asked, limit: EVERYBODY(), time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
-    today: { answers: u['all:turn'] || 0, own: u['all:own-turn'] || 0, claude: Object.entries(PRICE).reduce((sum, [what, price]) => sum + ((u['used:' + what] || 0) * price) / 1e6, 0), letters: u['used:voice-letters'] || 0 },
+    today: { answers: u['all:turn'] || 0, own: u['all:own-turn'] || 0, friends: used.reduce((sum, r) => sum + (r.key.startsWith('friend:') ? r.n : 0), 0), claude: Object.entries(PRICE).reduce((sum, [what, price]) => sum + ((u['used:' + what] || 0) * price) / 1e6, 0), letters: u['used:voice-letters'] || 0 },
   };
 }
 

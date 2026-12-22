@@ -2,7 +2,7 @@
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
-import { refused } from '../ui/where.js';
+import { APP, refused } from '../ui/where.js';
 import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } from './tales.js';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
@@ -188,12 +188,23 @@ export class Talk {
     this.openers = { greek: OPENERS, tourist: OPENERS_EN };
     ready = fares.g.record.ready;
     fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k].length) this.openers[k] = v[k]; }).catch(() => {}); // else the ones the game came with
-    this.ready = this.look();
+    this.ready = this.friend().then(() => this.look());
     ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
+  }
+  /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
+  async friend() {
+    const u = new URL(location), key = u.searchParams.get('k');
+    if (!key) return;
+    const r = await fetch('talk/friend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }).catch(() => null);
+    if (!r || r.status > 499) return; // no answer: the key stays where it is, for the next time
+    this.stale = !r.ok;
+    if (APP) return; // they may have to open the same address in a real browser
+    u.searchParams.delete('k');
+    history.replaceState(null, '', u);
   }
   /** Whether conversations are open, and with whose keys. */
   look() {
-    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = v));
+    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale }));
   }
   /** The driver's own keys, or null to take them out. Says what is wrong with them, if anything is. */
   async keys(keys) {

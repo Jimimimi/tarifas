@@ -50,16 +50,24 @@ const LIMITS = {
   turn: [150, 450, 1], ear: [250, 750, 2], speak: [150, 450, 1.5], judge: [100, 300, 1], ride: [400, 1200, 10],
 } as const;
 export type Kind = keyof typeof LIMITS;
+/** What a friend's key is good for in a day, in shares of one player: it may be used on two devices, but a link that got around must not cost much. */
+const FRIEND = 2;
+export const FRIENDLY = LIMITS.turn[0] * FRIEND;
 
 /** Counts one more, and says who has had enough: this player, or everybody. What is refused is not counted, or one player could use up everybody's day.
-    own: with keys of their own they may go on for ten times as long, and take nothing from the others. */
-export async function limited(kind: Kind, player: string, headers: Headers, own = false): Promise<'you' | 'all' | null> {
-  const [one, address, share] = LIMITS[kind].map((n) => (own ? n * 10 : n)), all = own ? 2e9 : Math.ceil(share * EVERYBODY()), what = own ? `own-${kind}` : kind;
+    own: with keys of their own they may go on for ten times as long, and take nothing from the others.
+    friend: the id of a friend's key. It has a share of its own, and what everybody else has used up does not matter. */
+export async function limited(kind: Kind, player: string, headers: Headers, { own = false, friend = null }: { own?: boolean; friend?: string | null }): Promise<'you' | 'all' | null> {
+  const [one, address, share] = LIMITS[kind].map((n) => (own ? n * 10 : n)), what = own ? `own-${kind}` : kind;
+  let pot = `all:${what}`, all = own ? 2e9 : Math.ceil(share * EVERYBODY());
+  if (friend) (pot = `friend:${friend}:${kind}`), (all = one * FRIEND);
   const add = (k: string, max: number, after = sql`true`) => sql`insert into usage (day, key, n) select ${round}, ${k}, 1 where ${max}::int > 0 and ${after} on conflict (day, key) do update set n = usage.n + 1 where usage.n < ${max}::int returning 1`;
   const [r] = await rows<{ you: number; all: number }>(sql`
-    with a as (${add(`player:${player}:${what}`, one)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(`all:${what}`, all, sql`exists (select from b)`)})
+    with a as (${add(`player:${player}:${what}`, one)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(pot, all, sql`exists (select from b)`)})
     select (select count(*) from b)::int as you, (select count(*) from c)::int as all`);
-  return !r.you ? 'you' : !r.all ? 'all' : null;
+  if (!r.you) return 'you';
+  if (r.all) return null;
+  return friend ? 'you' : 'all';
 }
 /** An account of ours has nothing left. Nobody asks it again for a while, and then somebody finds out whether it has been filled. */
 const REST = 10; // minutes
@@ -69,17 +77,18 @@ export async function ranDry(account: 'claude' | 'voice') {
   dryAt = Date.now();
   await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${Math.floor(dryAt / 60e3)}) on conflict (day, key) do update set n = excluded.n returning n`);
 }
-/** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, or an account of ours is empty. */
-export async function closed(player: string | null): Promise<'all' | 'you' | 'dry' | null> {
-  const [r] = await rows<{ used: number | null; one: number | null; dry: number | null }>(sql`
-    select (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
-  if ((r.used || 0) >= EVERYBODY()) return 'all';
-  if ((r.one || 0) >= LIMITS.turn[0]) return 'you';
+/** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, or an account of ours is empty. friend: as in limited(). */
+export async function closed(player: string | null, friend: string | null): Promise<'all' | 'you' | 'dry' | null> {
+  const [r] = await rows<{ used: number | null; one: number | null; key: number | null; dry: number | null }>(sql`
+    select (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one,
+           (select n from usage where day = ${round} and key = ${`friend:${friend}:turn`}) as key, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
+  if (!friend && (r.used || 0) >= EVERYBODY()) return 'all';
+  if ((r.one || 0) >= LIMITS.turn[0] || (r.key || 0) >= FRIENDLY) return 'you';
   return Date.now() / 60e3 - (r.dry || 0) < REST ? 'dry' : null;
 }
-/** Seconds until everybody gets new conversations. Null if they never open: the limit is 0. */
-export async function wait() {
-  if (!EVERYBODY()) return null;
+/** Seconds until everybody gets new conversations. Null if they never open: the limit is 0, which does not count for friends. */
+export async function wait(friend: string | null) {
+  if (!friend && !EVERYBODY()) return null;
   const [r] = await rows<{ secs: number }>(sql`select ceil(extract(epoch from (${round} + ${OPENS} * interval '1 hour') at time zone 'Europe/Athens' - now()))::int as secs`);
   return r.secs;
 }

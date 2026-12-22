@@ -35,7 +35,7 @@ export class Record {
     this.total = 0;
     quiet(send('open', {}));
     this.note('open', { build: process.env.BUILD, ...browser() });
-    addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('/').pop() || ''}:${e.lineno}:${e.colno}`));
+    addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('?')[0].split('/').pop() || ''}:${e.lineno}:${e.colno}`));
     addEventListener('unhandledrejection', (e) => this.fault('page', e.reason));
     for (const n of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(n, () => (this.input = performance.now()), { passive: true });
     // the last chance to say anything, also when a phone puts the page away

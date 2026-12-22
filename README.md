@@ -12,9 +12,9 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 ## Where things are
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
-- `app/(game)` the page it runs in, `app/admin` questions, stories and statistics, `app/(text)/aporrito` what is kept and how to delete it.
+- `app/(game)` the page it runs in, `app/admin` questions, stories, statistics and keys for friends, `app/(text)/aporrito` what is kept and how to delete it.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up.
-- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
+- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
 - `public/map`, `public/photo`, `public/voices` and `public/icons/athens.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 
@@ -24,4 +24,4 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 2. Add a Postgres database: Storage, then Neon. It must end up in `DATABASE_URL`. The tables are made during the build.
 3. Set `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD` and `SESSION_SECRET` (`openssl rand -hex 32`).
 
-Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). Set spending limits at Anthropic and ElevenLabs as well.
+Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/friends` you make links for friends, who can go on after that, up to 300 answers a day with each, and take them back. Set spending limits at Anthropic and ElevenLabs as well.

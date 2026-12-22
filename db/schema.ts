@@ -107,6 +107,14 @@ export const logs = pgTable('logs', {
   items: jsonb().$type<Note[]>().notNull(),
 }, (t) => [index('logs_visit').on(t.visit), index('logs_created').on(t.createdAt)]);
 
+/** Keys for friends, who may talk also when everybody's conversations are used up. See lib/friends.ts. */
+export const friends = pgTable('friends', {
+  id: text().primaryKey(),
+  name: text().notNull(), // whom it was given to
+  createdAt: now('created_at'),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+});
+
 /** Counts by day: what the conversations used, for the limits, and how often the page was opened. */
 export const usage = pgTable('usage', {
   day: date().notNull(),

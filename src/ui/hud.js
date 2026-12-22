@@ -93,13 +93,17 @@ export class Hud {
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
   /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. */
-  talks({ think, full, own, opens, wait }) {
+  talks({ think, full, own, friend, stale, opens, wait }) {
     const m = this.root.querySelector('.menu');
     if (!m) return;
     clearInterval(this.waitT);
     m.classList.toggle('mute', !think && !full);
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
+    let pal = '';
+    if (friend && think) pal = 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
+    else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
+    m.querySelector('.pal').textContent = pal;
     m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
     if (full) this.shut(m, full, opens, wait);
   }
@@ -278,6 +282,7 @@ export class Hud {
         <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</p>
         <ul class="tales"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
+        <p class="pal" role="status"></p>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div></section>
         ${was ? this.old(was) : ''}<fieldset><legend>Βάρδια</legend>
           <label><input type="radio" name="t" value="10"><span>Πρωί</span></label>

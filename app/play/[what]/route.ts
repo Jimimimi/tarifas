@@ -2,6 +2,7 @@
 import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { maybeDb } from '@/lib/db';
+import { friend, part } from '@/lib/friends';
 import { PLAYER, cookie, count, crowded, limited, ours, sweep, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
 import { Log, keep } from '@/lib/log';
@@ -29,14 +30,14 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
       return ok({ session: s.session });
     }
     if (!player) return Response.json({ error: 'who?' }, { status: 403 });
-    if ((what === 'board' || what === 'ride') && (await limited('ride', player, req.headers))) return Response.json({ error: 'enough' }, { status: 429 });
+    if ((what === 'board' || what === 'ride') && (await limited('ride', player, req.headers, { friend: await friend(jar) }))) return Response.json({ error: 'enough' }, { status: 429 });
     if (what === 'beat') {
       const b = Beat.parse(q);
       await Promise.all([beat(player, b), b.log && keep(b.log, req.headers)]);
     }
     else if (what === 'board') await board(player, Board.parse(q));
     else if (what === 'ride') await finish(player, Ride.parse(q));
-    else if (what === 'forget') await forget(player), jar.delete(PLAYER), drop(jar);
+    else if (what === 'forget') await forget(player), jar.delete(PLAYER), drop(jar), part(jar);
     else return Response.json({ error: 'no such thing' }, { status: 404 });
     return ok();
   } catch (e) {
