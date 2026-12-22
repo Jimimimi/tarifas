@@ -302,6 +302,8 @@ a.go { display: inline-block; text-decoration: none; }
 @media (max-width: 720px) and (min-height: 521px) {
   .menu, .touch .menu { padding: 0; align-content: start; grid-template-columns: minmax(0, 1fr); }
   .menu::before { display: none; }
+  #view { transition: transform .65s cubic-bezier(.6,0,.3,1); }
+  body:has(.menu:not(.off)) #view { transform: translateY(-21vh); } /* the street, and not the sun visor, in what the poster leaves free */
   .menu.off { transform: translateY(100vh); }
   .panel { width: 100%; min-height: 100vh; min-height: 100dvh; padding: 21vh 20px 18px; gap: 18px; }
   .panel::before { content: ''; position: absolute; inset: calc(21vh + 11vw) 0 0; background: var(--cab); clip-path: polygon(0 13vw, 100% 0, 100% 100%, 0 100%); }
@@ -336,6 +338,7 @@ a.go { display: inline-block; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .menu::before, .menu h1 span { animation: none; }
   .menu.off { transform: none; opacity: 0; transition: opacity .4s; }
+  #view { transition: none; }
 }
 
 /* who else is driving: a blue disc with Athens on it, or just the number where there is no room for one */
