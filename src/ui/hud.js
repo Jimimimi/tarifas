@@ -1,4 +1,7 @@
 import { dots } from './cabs.js';
+import { restarted } from '../level.js';
+import { hold } from './touch.js';
+import { CHROME, DEAF, beforehand } from './where.js';
 
 const el = (tag, cls, html = '') => {
   const e = document.createElement(tag);
@@ -216,14 +219,16 @@ export class Hud {
           <label><input type="radio" name="w" value="auto" checked><span>Άστατος</span></label>
           <label><input type="radio" name="w" value="clear"><span>Καθαρός</span></label>
           <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
-        <p class="need" role="status">Παίζεται με τη φωνή σας. Θα σας ζητηθεί το μικρόφωνο.</p>
-        <button class="go" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
+        <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
+        ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
+        <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
         <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
     this.root.append(m);
     this.others(m);
-    const b = m.querySelector('.go'), need = m.querySelector('.need'), other = m.querySelector('.other');
+    const b = m.querySelector('.start'), need = m.querySelector('.need'), other = m.querySelector('.other');
+    if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
     const value = (n) => m.querySelector(`[name=${n}]:checked`).value;
     let again = !!was, go = '';
     const choose = () => {
@@ -267,6 +272,12 @@ export class Hud {
     };
     this.progress = (p) => b.disabled && (b.textContent = `Φορτώνει η Αθήνα… ${Math.round(p * 100)}%`);
   }
+  /** The machine cannot show the game, not even the lightest way. */
+  broken() {
+    const b = el('div', 'broken', '<p>Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.</p><button class="go">Ξανά</button>');
+    b.lastChild.onclick = () => location.reload();
+    this.root.append(b);
+  }
   /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
   async others(m) {
     if (!document.hidden) {
@@ -291,7 +302,7 @@ export class PaperMap {
       const [a, b = a] = [...down.values()];
       return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])];
     };
-    this.c.addEventListener('pointerdown', (e) => (down.set(e.pointerId, [e.clientX, e.clientY]), this.c.setPointerCapture(e.pointerId)));
+    this.c.addEventListener('pointerdown', (e) => (down.set(e.pointerId, [e.clientX, e.clientY]), hold(this.c, e)));
     this.c.addEventListener('pointermove', (e) => {
       if (!down.has(e.pointerId)) return;
       const [x, y, far] = grip();

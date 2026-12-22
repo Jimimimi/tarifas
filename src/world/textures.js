@@ -1,5 +1,6 @@
 // All textures are painted at start-up: nothing is downloaded.
 import * as THREE from 'three';
+import { LIGHT, SMALL } from '../level.js';
 import { POSTERS, poster } from './posters.js';
 
 const N = 512;
@@ -478,8 +479,21 @@ function normalInto(hd, i, x, y, strength, out, o) {
   out[o + 1] = 128 + dy * l;
 }
 
-function arrayTex(data, layers, srgb) {
-  const t = new THREE.DataArrayTexture(data, N, N, layers);
+/** The same layers at half the size. */
+function halved(data, layers) {
+  const M = N / 2, out = new Uint8Array(layers * M * M * 4);
+  for (let l = 0, o = 0; l < layers; l++)
+    for (let y = 0; y < M; y++)
+      for (let x = 0; x < M; x++) {
+        const i = ((l * N + y * 2) * N + x * 2) * 4;
+        for (let k = i; k < i + 4; k++) out[o++] = (data[k] + data[k + 4] + data[k + N * 4] + data[k + N * 4 + 4]) / 4;
+      }
+  return out;
+}
+
+function arrayTex(data, layers, srgb, half = false) {
+  const size = half ? N / 2 : N;
+  const t = new THREE.DataArrayTexture(half ? halved(data, layers) : data, size, size, layers);
   t.format = THREE.RGBAFormat;
   t.type = THREE.UnsignedByteType;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -521,7 +535,7 @@ export async function facadeTextures() {
       }
   }
   pause.port1.close();
-  return { map: arrayTex(col, L, true), mat: arrayTex(mat, L, false) };
+  return { map: arrayTex(col, L, true, SMALL), mat: arrayTex(mat, L, false, SMALL) };
 }
 
 export const SURF = { asphalt: 0, walk: 1, ped: 2, grass: 3, forest: 4, pitch: 5, water: 6, rock: 7, ground: 8, kerb: 9 };
@@ -831,7 +845,7 @@ export function propTextures() {
     const d = g.getImageData(0, 0, N, N).data;
     for (let y = 0; y < N; y++) data.set(d.subarray(y * N * 4, (y + 1) * N * 4), l * S + (N - 1 - y) * N * 4);
   });
-  return arrayTex(data, make.length, true);
+  return arrayTex(data, make.length, true, LIGHT);
 }
 
 /** Leaf clusters for trees: 0 nerantzia (bitter orange), 1 broadleaf, 2 pine. A corner is kept white for bark-less bits such as fruit. */

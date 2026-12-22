@@ -3,6 +3,13 @@
 export const TOUCH = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
 if (TOUCH) document.body.classList.add('touch');
 
+/** Goes on hearing from a finger that slides off the button. Browsers refuse while the pointer is locked. */
+export function hold(button, { pointerId }) {
+  try {
+    button.setPointerCapture(pointerId);
+  } catch {}
+}
+
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const HORN = 'M3 10v4h4l6 5V5L7 10H3zm13.5 2a4 4 0 0 0-2-3.4v6.8a4 4 0 0 0 2-3.4zm-2-8v2.1a6.2 6.2 0 0 1 0 11.8V20a8.2 8.2 0 0 0 0-16z';
 const MAP = 'M9 4 3 6.2V20l6-2.2 6 2.2 6-2.2V4l-6 2.2L9 4zm.8 2.2 4.4 1.6v10l-4.4-1.6v-10z';
@@ -27,14 +34,22 @@ export class Touch {
       knob.style.translate = `${v * 62}px 0`;
     };
     const press = (e, down, move, up) => {
+      let finger = null;
       e.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
-        e.setPointerCapture(ev.pointerId);
+        hold(e, ev);
+        finger = ev.pointerId;
         e.classList.add('down');
         down(ev);
       });
-      if (move) e.addEventListener('pointermove', move);
-      for (const n of ['pointerup', 'pointercancel']) e.addEventListener(n, () => (e.classList.remove('down'), up()));
+      // on the page, not on the button: a finger that could not be held lets go somewhere else
+      if (move) addEventListener('pointermove', (ev) => ev.pointerId === finger && move(ev));
+      for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (ev) => {
+        if (ev.pointerId !== finger) return;
+        finger = null;
+        e.classList.remove('down');
+        up();
+      });
       e.addEventListener('contextmenu', (ev) => ev.preventDefault());
     };
     press(wheel, (e) => ((from = e.clientX), turn(from)), (e) => from !== null && turn(e.clientX), () => ((this.steer = 0), (from = null), (knob.style.translate = '')));

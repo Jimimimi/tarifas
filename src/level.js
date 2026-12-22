@@ -1,0 +1,60 @@
+// How much detail this machine gets. Decided once, before anything loads.
+import { TOUCH } from './ui/touch.js';
+
+export const LEVELS = {
+  // pixels: a small window is drawn finer than pixelRatio, up to this many. tile: photographed surfaces, and sheet: any other picture, in pixels across
+  high: { pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 46, people: 60 },
+  medium: { pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 36, people: 44 },
+  low: { pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 24, people: 26, near: 32, close: 46, skyline: 1500 },
+  phone: { pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 18, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
+  // for a phone that has already lost the picture once
+  light: { pixelRatio: 1, msaa: 0, shadow: 512, radius: 340, detail: 115, traffic: 12, people: 10, near: 20, close: 28, skyline: 700, slow: 34, tile: 256, sheet: 512 },
+};
+const BELOW = { high: 'medium', medium: 'low', phone: 'light' };
+const STORE = 'tarifas-level', KEEP = 14 * 86400e3;
+
+/** What this machine could take the last time, for two weeks. */
+function known() {
+  try {
+    const { level, at } = JSON.parse(localStorage.getItem(STORE));
+    return Date.now() - at < KEEP && LEVELS[level] ? level : null;
+  } catch {
+    return null;
+  }
+}
+const asked = new URLSearchParams(location.search).get('q');
+export const LEVEL = LEVELS[asked] ? asked : known() || (TOUCH ? 'phone' : 'high');
+
+/** Phones get smaller pictures: a third of the download and a quarter of the memory. */
+export const SMALL = LEVEL === 'phone' || LEVEL === 'light';
+export const LIGHT = LEVEL === 'light';
+
+const AGAIN = 'tarifas-again';
+/** Whether the page has just started over by itself. */
+export const restarted = (() => {
+  try {
+    const was = !!sessionStorage.getItem(AGAIN);
+    sessionStorage.removeItem(AGAIN);
+    return was;
+  } catch {
+    return false;
+  }
+})();
+export function restart() {
+  try {
+    sessionStorage.setItem(AGAIN, '1');
+  } catch {}
+  location.reload();
+}
+
+/** From the next time the page opens, one level less. False if there is none. */
+export function lower() {
+  const level = BELOW[LEVEL];
+  if (!level || asked) return false;
+  try {
+    localStorage.setItem(STORE, JSON.stringify({ level, at: Date.now() }));
+  } catch {
+    return false;
+  }
+  return true;
+}

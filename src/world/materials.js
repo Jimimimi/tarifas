@@ -4,7 +4,8 @@ import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight, LAMP_GLSL } from './lamplight.js';
 import { facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE } from './textures.js';
 import { NEW } from '../look.js';
-import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SIZE, SMALL } from './photo.js';
+import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SIZE } from './photo.js';
+import { SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
 

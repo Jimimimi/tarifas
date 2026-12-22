@@ -1,5 +1,7 @@
 // Tells our own server how a shift goes: how long, which rides, what was said. See app/play. The game never waits for it, except
 // that nobody can talk before the shift has been written down (`ready`), and nothing goes wrong here if it fails.
+import { APP } from '../ui/where.js';
+
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
 const send = async (what, data) => {
   const r = await fetch('play/' + what, { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
@@ -8,12 +10,12 @@ const send = async (what, data) => {
 };
 const quiet = (p) => void p.catch((e) => console.warn('[record]', e.message));
 const MOST = 3000, BATCH = 500, LETTERS = 14e3; // notes in a shift; notes and letters in a report
-/** Which browser, roughly: enough to see where the game does not work. An app that shows pages by itself, like Twitter's, may keep the microphone from them. */
+/** Which browser, roughly: enough to see where the game does not work. */
 function browser() {
   const ua = navigator.userAgent, name = ['Edg', 'OPR', 'SamsungBrowser', 'FxiOS', 'Firefox', 'CriOS', 'Chrome', 'Version'].find((n) => ua.includes(n + '/')) || '?';
   return {
     browser: `${name === 'Version' ? 'Safari' : name} ${ua.split(name + '/')[1]?.match(/^\d+/)?.[0] || ''}`.trim(), system: ua.match(/Windows|Android|iPhone|iPad|Macintosh|CrOS|Linux/)?.[0] || '?',
-    app: ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|LinkedInApp|GSA|; wv\)/)?.[0], size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
+    app: APP, size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
   };
 }
 
@@ -27,12 +29,13 @@ export class Record {
     this.log = []; // what happened and has not been sent yet
     this.uses = {};
     this.trail = [];
-    this.notes = this.faults = this.slow = this.trailAt = 0;
+    this.notes = this.slow = this.trailAt = 0;
+    this.known = new Set(); // what has gone wrong so far
     this.hitAt = -9;
     this.total = 0;
     quiet(send('open', {}));
     this.note('open', { build: process.env.BUILD, ...browser() });
-    addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('/').pop() || ''}:${e.lineno}`));
+    addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('/').pop() || ''}:${e.lineno}:${e.colno}`));
     addEventListener('unhandledrejection', (e) => this.fault('page', e.reason));
     for (const n of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(n, () => (this.input = performance.now()), { passive: true });
     // the last chance to say anything, also when a phone puts the page away
@@ -57,7 +60,9 @@ export class Record {
   fault(where, e) {
     const why = String(e?.message || e);
     if (where !== 'page') console.warn(`[${where}]`, why);
-    if (this.faults++ < 40) this.note('fault', { where, why: why.slice(0, 200) });
+    if (this.known.has(why)) return this.use('again: ' + why.slice(0, 60)); // sixty times a second is still one thing
+    this.known.add(why);
+    if (this.known.size <= 40) this.note('fault', { where, why: why.slice(0, 200) });
   }
   /** A button or key, counted. */
   use(id) {

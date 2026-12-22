@@ -1,12 +1,10 @@
 // Photographed surfaces (CC0, from ambientCG and Poly Haven), packed by tools/photo-pack.py into the same
 // layered layout as the painted ones: colour in one array; normal xy, roughness and height in the other.
 import * as THREE from 'three';
-import { TOUCH } from '../ui/touch.js';
+import { LEVEL, LEVELS, SMALL } from '../level.js';
 import { file } from '../files.js';
 
-/** Phones get the half-size set: a third of the download and a quarter of the memory. */
-export const SMALL = TOUCH || new URLSearchParams(location.search).get('q') === 'phone';
-const N = SMALL ? 512 : 1024;
+const { tile: N = 1024, sheet: MOST = Infinity } = LEVELS[LEVEL];
 const GROUND = ['asphalt', 'walk', 'ped', 'grass', 'forest', null, null, 'rock', 'plain', 'kerb', 'asphalt_cracked', 'asphalt_worn'];
 const WALL = ['roughcast', 'stucco', 'plaster_cracked', 'plaster_mottled', 'weathered', 'ruined', 'concrete', 'marble_slabs', 'marble', 'travertine', 'granite', 'shutter', 'wood', 'tiles', 'roof'];
 /** Metres covered by one photograph. */
@@ -21,6 +19,19 @@ async function pixels(name) {
   g.drawImage(b, 0, 0, N, N);
   b.close();
   return new Uint32Array(g.getImageData(0, 0, N, N).data.buffer);
+}
+
+/** A picture no wider than this machine should have to keep. */
+export function fit(image) {
+  if (image.width <= MOST) return image;
+  const c = document.createElement('canvas');
+  c.width = MOST;
+  c.height = Math.round((image.height * MOST) / image.width);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(image, 0, 0, c.width, c.height);
+  image.close?.();
+  return c;
 }
 
 /** Ground layers that come as photographs. */
@@ -72,7 +83,7 @@ export async function loadPhotos(painted) {
 
 async function picture(name, colour) {
   const b = await createImageBitmap(await (await fetch(file(`photo/${name}.avif`))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const t = new THREE.Texture(b);
+  const t = new THREE.Texture(fit(b));
   t.flipY = false;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.anisotropy = 8;

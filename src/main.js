@@ -19,7 +19,8 @@ import { paintOf, TAXI, Vehicles } from './actors/vehicles.js';
 import { Traffic } from './actors/traffic.js';
 import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
-import { TOUCH, Touch } from './ui/touch.js';
+import { LEVEL, LEVELS, lower, restart } from './level.js';
+import { TOUCH, Touch, hold } from './ui/touch.js';
 import { First } from './game/first.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
@@ -28,16 +29,9 @@ import { warmUp } from './warm.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
 
-const LEVELS = {
-  // pixels: a small window is drawn finer than pixelRatio, up to this many
-  high: { pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 46, people: 60 },
-  medium: { pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 36, people: 44 },
-  low: { pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 24, people: 26, near: 32, close: 46, skyline: 1500 },
-  phone: { pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 18, people: 18, near: 24, close: 36, skyline: 900, slow: 34 },
-};
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
-const Q = LEVELS[params.get('q')] || (TOUCH ? LEVELS.phone : LEVELS.high);
+const Q = LEVELS[LEVEL];
 
 const stats = { ms: 16 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
@@ -50,10 +44,19 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
-  record.note('picture', { level: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), card: String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90) });
+  record.note('picture', { level: LEVEL, card: String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90) });
 }
-// phones take the graphics away from a page left in the background (lost at once, starting over would not help)
-canvas.addEventListener('webglcontextlost', () => (record.fault('picture', 'context lost'), performance.now() > 30000 && location.reload()));
+// The graphics card can take everything back, and what it held cannot be sent to it twice: the page starts over, and the shift goes on from the menu.
+let front = 0; // since when the page is in sight
+document.addEventListener('visibilitychange', () => (front = performance.now()));
+canvas.addEventListener('webglcontextlost', () => {
+  const now = performance.now();
+  record.fault('picture', 'context lost');
+  // phones take it from a page left in the background. Otherwise this was too much for the machine.
+  if (document.hidden) document.addEventListener('visibilitychange', restart, { once: true });
+  else if ((front && now - front < 5000) || lower() || now > 30_000) restart();
+  else hud.broken();
+});
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = false;
@@ -101,7 +104,7 @@ scene.add(beam, beam.target);
 const game = { record, city, nav, car, traffic, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const fares = (game.fares = new Fares(game));
 record.look = () => fares.now;
-const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, Object.keys(LEVELS).find((k) => LEVELS[k] === Q)));
+const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.on));
@@ -113,7 +116,7 @@ hud.onAnswer = (i) => fares.answer(i);
   const b = hud.tk.querySelector('.hold');
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    b.setPointerCapture(e.pointerId);
+    hold(b, e);
     fares.talk.press(TOUCH);
   });
   for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => fares.talk.release(TOUCH));
@@ -201,10 +204,10 @@ const setLook = (on) => {
 document.addEventListener('pointerlockchange', () => !document.pointerLockElement && gaze.free && setLook(false));
 canvas.addEventListener('pointerdown', (e) => {
   drag = { x: e.clientX, y: e.clientY, far: 0 };
-  if (!gaze.free) canvas.setPointerCapture(e.pointerId);
+  if (!gaze.free) hold(canvas, e);
 });
-canvas.addEventListener('pointerup', () => {
-  if (playing && drag && drag.far < 6) setLook(!gaze.free);
+canvas.addEventListener('pointerup', (e) => {
+  if (playing && drag && drag.far < 6 && e.pointerType === 'mouse') setLook(!gaze.free);
   else if (!gaze.free) rest();
   drag = null;
 });
@@ -251,7 +254,7 @@ function begin(again, hour, mode) {
     if (mode !== 'auto') weather.snap();
   }
   if (touch) Touch.settle();
-  record.start({ touch: !!TOUCH, quality: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), hour, weather: mode, loadMs: hud.readyAt || 0 }, car);
+  record.start({ touch: !!TOUCH, quality: LEVEL, hour, weather: mode, loadMs: hud.readyAt || 0 }, car);
   playing = true;
   hud.keys();
   if (!again || !was.spot) return;

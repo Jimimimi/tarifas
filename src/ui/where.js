@@ -1,0 +1,22 @@
+// Where the page has been opened. An app that shows pages by itself, like Twitter's, may keep the microphone from them.
+const ua = navigator.userAgent;
+export const APP = ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|LinkedInApp|GSA|; wv\)/)?.[0];
+const ANDROID = /Android/.test(ua), APPLE = /iPhone|iPad/.test(ua);
+/** On Android none of them has ever given it. */
+export const DEAF = /; wv\)/.test(ua);
+export const CHROME = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+
+/** What the menu says about the microphone before anybody presses the button. */
+export function beforehand() {
+  if (DEAF) return 'Παίζεται με τη φωνή σας, αλλά αυτή η εφαρμογή δεν δίνει μικρόφωνο. Ανοίξτε το στον Chrome, με το κουμπί ή από το μενού ⋮.';
+  if (APP && APPLE) return 'Παίζεται με τη φωνή σας. Αν δεν σας ζητηθεί το μικρόφωνο, ανοίξτε τη σελίδα στο Safari από το μενού της εφαρμογής.';
+  return 'Παίζεται με τη φωνή σας. Θα σας ζητηθεί το μικρόφωνο.';
+}
+/** And when the browser has said no. */
+export function refused() {
+  if (APP && APPLE) return 'Αυτή η εφαρμογή δεν δίνει το μικρόφωνο. Ανοίξτε τη σελίδα στο Safari από το μενού της εφαρμογής.';
+  if (DEAF) return 'Αυτή η εφαρμογή δεν δίνει το μικρόφωνο. Ανοίξτε τη σελίδα στον Chrome.';
+  if (APPLE) return 'Χωρίς μικρόφωνο δεν παίζεται. Ανανεώστε τη σελίδα, πατήστε ξανά το κουμπί και μετά «Να επιτρέπεται».';
+  if (ANDROID) return 'Χωρίς μικρόφωνο δεν παίζεται. Πατήστε το εικονίδιο αριστερά από τη διεύθυνση της σελίδας, ανοίξτε το μικρόφωνο στις άδειες και πατήστε ξανά.';
+  return 'Χωρίς μικρόφωνο δεν παίζεται. Επιτρέψτε το από το εικονίδιο δίπλα στη διεύθυνση της σελίδας και πατήστε ξανά.';
+}

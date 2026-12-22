@@ -1,7 +1,7 @@
 // The road map: for every spot near the car, where it lies in the street. The street network is drawn from above into
 // one small picture, and the asphalt and the paint read them to put wear where wheels, oil and rain put it.
 import * as THREE from 'three';
-import { SMALL } from './photo.js';
+import { SMALL } from '../level.js';
 
 const N = SMALL ? 512 : 1024, TEXEL = 0.4, SPAN = N * TEXEL;
 const STEP = SMALL ? 20 : 45; // metres driven before it is drawn again

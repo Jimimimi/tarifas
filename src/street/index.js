@@ -13,7 +13,7 @@ import { Omens } from './omens.js';
 import { SHOUTS } from './lines.js';
 export { STREET_LINES } from './lines.js';
 
-const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4 };
+const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25 };
 const BELLS = [[-330, -110], [-190, 40], [560, -420], [-900, -330], [-60, -1050], [820, 1180], [1000, -500], [-450, -1900]]; // parish churches, near enough to hear one from anywhere in the centre
 
 export class Street {

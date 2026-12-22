@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import earcut from 'earcut';
 import { file } from '../files.js';
+import { fit } from './photo.js';
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
 
@@ -202,7 +203,7 @@ function lettering(signs, mats) {
     g.font = font(s[8]);
     g.fillText(s[0], u + w / 2, v + R / 2 + 4, W - 24);
   }
-  const map = new THREE.CanvasTexture(can);
+  const map = new THREE.CanvasTexture(fit(can));
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const p = [], n = [], uv = [], glow = [], idx = [];

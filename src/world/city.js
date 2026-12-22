@@ -9,6 +9,7 @@ import { Lod } from './lod.js';
 import { NEW } from '../look.js';
 import { ambient } from './ambient.js';
 import { file } from '../files.js';
+import { fit } from './photo.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
@@ -356,7 +357,7 @@ export class City {
       d.own.push(g);
     }
     if (r.signs) {
-      const t = new THREE.Texture(r.signs.image);
+      const t = new THREE.Texture(fit(r.signs.image));
       t.colorSpace = THREE.SRGBColorSpace;
       t.flipY = false;
       t.anisotropy = 8;
@@ -371,7 +372,7 @@ export class City {
       g.setIndex(attr(r.signs.idx, 1));
       const mat = this.m.sign(t);
       d.group.add(new THREE.Mesh(g, mat));
-      d.own.push(g, t, { dispose: () => (this.m.csm.shaders.delete(mat), mat.dispose(), r.signs.image.close()) });
+      d.own.push(g, t, { dispose: () => (this.m.csm.shaders.delete(mat), mat.dispose(), t.image.close?.()) });
     }
     if (r.scooters.length) {
       const n = r.scooters.length / 16, mesh = new THREE.InstancedMesh(this.scooter, this.m.gloss, 0), tint = new THREE.Color();
@@ -434,11 +435,13 @@ export class City {
   }
 
   /** Loaded chunks overlapping a circle. */
-  *around(x, z, r) {
+  around(x, z, r) {
+    const found = []; // a list and not a generator: Safari loses track of those while it compiles them
     for (let i = Math.floor((x - r - 20 - X0) / CHUNK); i <= Math.floor((x + r + 20 - X0) / CHUNK); i++)
       for (let j = Math.floor((z - r - 20 - Z0) / CHUNK); j <= Math.floor((z + r + 20 - Z0) / CHUNK); j++) {
         const c = this.chunks.get(i + '_' + j);
-        if (c?.base === 'on') yield c;
+        if (c?.base === 'on') found.push(c);
       }
+    return found;
   }
 }

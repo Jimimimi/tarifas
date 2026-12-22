@@ -2,6 +2,7 @@
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
+import { refused } from '../ui/where.js';
 import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } from './tales.js';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
@@ -46,7 +47,6 @@ const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
 });`;
 
 const NO_MIC = {
-  NotAllowedError: 'Χωρίς μικρόφωνο δεν παίζεται. Επιτρέψτε το από το εικονίδιο δίπλα στη διεύθυνση της σελίδας και πατήστε ξανά.',
   NotFoundError: 'Δεν βρέθηκε μικρόφωνο. Συνδέστε ένα και πατήστε ξανά.',
   NotReadableError: 'Το μικρόφωνο το κρατάει άλλο πρόγραμμα. Κλείστε το και πατήστε ξανά.',
 };
@@ -205,7 +205,7 @@ export class Talk {
     } catch (e) {
       this.g.record.note('mic', e.name);
       console.warn('[talk] microphone:', e.name, e.message);
-      return NO_MIC[e.name] || NO_MIC.NotAllowedError;
+      return NO_MIC[e.name] || refused();
     }
     this.g.record.note('mic', 'ok');
     this.mic.open(!!this.f.ride?.person);

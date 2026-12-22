@@ -63,6 +63,8 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .go:disabled { background: #4a4c52; color: #c9cbd0; cursor: default; }
 .other { margin: 12px 0 0 18px; border: 0; background: none; color: #fff; font: 600 15px var(--text); padding: 12px 4px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .other:disabled { opacity: .55; cursor: default; }
+a.go { display: inline-block; text-align: center; text-decoration: none; }
+a.go + .go { position: static; box-shadow: none; background: none; color: #fff; border: 1.5px solid rgba(255,255,255,.6); margin-left: 12px; }
 .again fieldset, .again .how, .again .wipe, .menu:not(.again) .old > :not(.wipe) { display: none; }
 .old { margin: 0 0 14px; }
 .old b { font: 700 22px/1.2 var(--cond); color: var(--cab); }
@@ -73,7 +75,10 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .kept a { color: #fff; }
 .need { margin: 14px 0 0; max-width: 44ch; line-height: 1.45; }
 .need.no { background: var(--paper); color: var(--ink); border-left: 5px solid #c8321f; border-radius: 3px; padding: 10px 14px; }
+.lead + .need { margin: 0 0 18px; font-weight: 600; }
 .mute .kept, .mute .need { display: none; }
+.broken { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; background: #0b0d12; text-align: center; }
+.broken p { margin: 0; max-width: 36ch; font-size: 18px; line-height: 1.5; text-wrap: balance; }
 .map { position: absolute; left: 7vw; top: 6vh; width: 86vw; height: 84vh; translate: 0 106vh; transition: translate .4s cubic-bezier(.2,.8,.2,1); box-shadow: 0 20px 70px rgba(0,0,0,.6); cursor: grab; }
 .map.on { translate: 0 0; }
 .error { position: absolute; inset: 0; display: grid; place-content: center; background: #0d1016; padding: 40px; max-width: none; text-align: center; }
@@ -239,6 +244,8 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
   .touch .menu label span { padding: 8px 12px; }
   .touch .go { width: 100%; }
   .touch .other { display: block; margin: 6px auto 0; }
+  .touch a.go + .go { margin-left: 0; }
+  .touch a.go { box-sizing: border-box; }
   .touch .sub { bottom: 236px !important; width: 90%; }
   .touch .choices { bottom: 320px; width: 92%; }
   .touch .advice { top: 178px; width: calc(100% - 28px); max-width: none; }
@@ -259,7 +266,7 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
   fieldset { margin-bottom: 8px; }
   .menu label span { padding: 7px 13px; }
 }
-.go { position: sticky; bottom: 0; box-shadow: 0 0 0 6px rgba(8,11,18,.35); }
+.go:not(a.go + .go) { position: sticky; bottom: 0; box-shadow: 0 0 0 6px rgba(8,11,18,.35); }
 
 /* who else is driving: a paper map on the seat, or just the number where there is no room for one */
 .others { margin: 18px 0 0; width: max-content; background: var(--paper); color: var(--ink); padding: 9px 14px; box-shadow: 0 5px 18px rgba(0,0,0,.42); text-shadow: none; }

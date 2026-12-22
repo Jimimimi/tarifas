@@ -1,5 +1,6 @@
 // The taxi seen from the driver's seat. Car space: x forward, y up, z right; origin on the road under the car.
 import * as THREE from 'three';
+import { SMALL } from '../level.js';
 import { U } from '../world/materials.js';
 import { buildBody } from './body.js';
 import { WIPE } from './glass.js';
@@ -147,7 +148,7 @@ export class Cabin {
     // ---------------------------------------------------------------- light
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.setScalar(SMALL ? 1024 : 2048);
     Object.assign(this.sun.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 0.5, far: 12 });
     this.sun.shadow.bias = -0.0016;
     this.sun.shadow.normalBias = 0.014;
