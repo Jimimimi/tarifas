@@ -1,15 +1,12 @@
 // The other players' cabs. The city says ten times a second where they are; here they are drawn a moment late, on their way between two places we know.
 
+import { delay, easing, heard, settle, where } from './track.js';
+
 export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, idle: 128 }; // as in server/city.ts
-const SPARE = 60; // milliseconds later than the latest place usually gets here
-const LATEST = 600;
-const BLIND = 500; // how long a cab rolls on without news
 const FADE = 0.6; // seconds
 const FAR = 30; // metres at once: put back on the road, not driven
 const SOFT = 5, LOCKED = 3, APART = 6; // seconds after starting, seconds of pushing each other, metres until they are solid again
 const NEAR = 650; // metres: beyond that nobody sees them
-
-const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Others {
   /** looks: { len, paint } of the car they all drive. */
@@ -43,7 +40,7 @@ export class Others {
     for (const [licence, x, z, h, v, flags, age] of cabs) {
       if (licence === this.mine) continue;
       here.add(licence);
-      const t = now - age, late = Math.min(LATEST, this.clock.now - t + SPARE);
+      const t = now - age, late = delay(this.clock, t);
       let c = this.all.get(licence);
       if (!c || c.gone) this.all.set(licence, (c = this.fresh(licence, late)));
       c.idle = !!(flags & FLAG.idle);
@@ -61,44 +58,23 @@ export class Others {
         c.ex = c.ez = c.eh = 0;
         continue;
       }
-      // the guess of a moment ago was a little off: what is left of the difference goes away slowly
-      const at = this.clock.frame - c.lag, was = this.where(c, at);
-      c.track.push(place);
-      while (c.track.length > 2 && c.track[1].t < at) c.track.shift();
-      const is = this.where(c, at);
-      c.ex += was.x - is.x;
-      c.ez += was.z - is.z;
-      c.eh = turn(c.eh + was.h - is.h);
+      heard(c, place, this.clock.frame - c.lag);
     }
     for (const c of this.all.values()) if (!here.has(c.licence)) c.gone ||= 1e-6;
-  }
-  /** On the way between two places, or straight on from the last one. */
-  where({ track }, t) {
-    const last = track.at(-1);
-    if (t >= last.t || track.length < 2) {
-      const s = (Math.max(0, Math.min(BLIND, t - last.t)) / 1000) * last.v;
-      return { x: last.x + Math.cos(last.h) * s, z: last.z + Math.sin(last.h) * s, h: last.h, v: t - last.t > BLIND ? 0 : last.v };
-    }
-    let i = track.length - 1;
-    while (i > 1 && track[i - 1].t > t) i--;
-    const a = track[i - 1], b = track[i], k = Math.max(0, (t - a.t) / (b.t - a.t));
-    return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, h: a.h + turn(b.h - a.h) * k, v: a.v + (b.v - a.v) * k };
   }
   /** away: nobody is at our own wheel, so nobody should be stuck behind us. */
   update(dt, car, away = false) {
     this.soft -= dt;
     this.near.length = this.solid.length = 0;
-    const rest = Math.exp(-dt / 0.12);
     for (const [licence, c] of this.all) {
       if (c.gone && (c.gone += dt) > FADE) {
         this.all.delete(licence);
         continue;
       }
-      // the delay follows the connection, a little at a time: it is time itself that runs slower or faster meanwhile
-      c.lag += Math.max(-dt * 80, Math.min(dt * 160, c.late - c.lag));
-      const p = this.where(c, this.clock.frame - c.lag), v = p.v;
-      (c.ex *= rest), (c.ez *= rest), (c.eh *= rest);
-      Object.assign(c, { x: p.x + c.ex, z: p.z + c.ez, h: p.h + c.eh, v, vx: Math.cos(p.h) * v, vz: Math.sin(p.h) * v });
+      c.lag = easing(c.lag, c.late, dt);
+      const p = where(c.track, this.clock.frame - c.lag), v = p.v;
+      settle(c, p, dt);
+      Object.assign(c, { vx: Math.cos(p.h) * v, vz: Math.sin(p.h) * v });
       c.spin -= (v * dt) / 0.32;
       c.age += dt;
       // two who cannot get past each other drive through each other in the end

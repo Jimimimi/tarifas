@@ -1,6 +1,6 @@
 # Multiplayer: the plan
 
-Up to 20 cab licences in one shared Athens. Every player holds one. When they run out, people wait in a queue. Drivers see each other and, if an admin turns it on, talk over a radio.
+Up to 20 cab licences in one shared Athens. Every player holds one. When they run out, people wait in a queue. Drivers see each other, drive in the same traffic and, if an admin turns it on, talk over a radio.
 
 This is the game from then on: there is no other mode and no switch for it. The only thing an admin switches on and off is the radio.
 
@@ -42,17 +42,19 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 - **`city` keeps everything in memory.** It reads two things from Postgres: the settings, and how long past shifts lasted.
 - **Next.js stays.** It builds the game and runs `/admin` well. Replacing it would be a rewrite that brings players nothing.
 - **At home** Postgres runs in Docker too. PGlite allows one process only, and now there are two, so `lib/db.ts` loses its second driver.
-- **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB.
+- **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB; the traffic around them makes it about 0.4 TB.
 
 ## The city server
 
-`server/city.ts`, one WebSocket per player at `/city`. JSON for everything except voice.
+`server/city.ts`, one WebSocket per player at `/city`. JSON for everything except voice and traffic: those are binary, and their first byte says which (`src/game/wire.js`).
 
 | from the player | from the city |
 |---|---|
 | `join`, `leave` | `wait {place, eta}` |
-| `at [x, z, heading, speed, flags]`, 10 a second | `seat {licence, spawn}` |
+| `at [x, z, heading, speed, flags, when, gaze]`, 10 a second | `seat {licence, spawn}` |
 | `alive` when somebody touches something | `cabs [[licence, x, z, heading, speed, flags], …]`, 10 a second; once a second to those who wait |
+| `bump {licence, way, force}` | `bump`, to the one who was hit |
+| `hit car`, `walk [[x, z, heading, speed], …]`, `tail` | the cars around, 10 a second; `tail` |
 | `talk`, `over`, voice | `air {licence}`, voice |
 | `radio on/off`, `mute licence` | `out {why}`, `settings` |
 
@@ -88,13 +90,23 @@ It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9
 
 - **Drawing costs next to nothing.** Other cabs go into the instanced pools that already draw traffic, as taxis, with brake lights, indicators and the number. The roof light is on when they are free.
 - **Smooth movement:** every position comes with the moment it was taken, and they are drawn about 0.1 s in the past: more when the connection is uneven, less when it is not. Without news they roll on for half a second. Height comes from the terrain everybody has.
-- **Traffic must learn there is more than one cab.** `traffic.step`, `mayEnter` and `room` take a single `player`; they need the nearest of several. `people.js` needs them in the two places where walkers look before crossing.
-- **Collisions:** each page pushes its own cab out of the others. After 3 seconds of contact, in the first 5 seconds after starting, or when the other is idle, cabs pass through each other, so nobody can block a street.
+- **Collisions:** each page pushes its own cab out of the others. Whoever hits stops at the other cab, so the other page would see nothing: it is told about the blow (`bump`), and takes its half. After 3 seconds of contact, in the first 5 seconds after starting, or when the other is idle, cabs pass through each other, so nobody can block a street.
 - **One clock and one weather for all**, from the server. A day lasts an hour, as now. The weather is not that of the real Athens: it is worked out from the city's clock, by two slow waves of 17 and 7 minutes that never meet the same way twice, so every page has the same rain without being told. Over a simulated month it rains 22% of the time, in showers of 2 to 4 minutes with 4 to 17 dry minutes between them, at any hour of the day alike. Choosing the hour and the weather goes from the menu, and a shift that is picked up again (`last.js`) takes the city's.
-- **Traffic lights** already depend only on the time (`lightState` in `nav.js`). They only need the city's clock instead of `traffic.time`.
+- **Traffic lights** depend only on the time (`lightState` in `nav.js`), and the time is the city's.
 - **Starting points:** Σύνταγμα, Ζάππειο, Προπύλαια, Κλαυθμώνος, Ομόνοια, Βαρβάκειος, Κολωνάκι, Μουσείο Μπενάκη, Καλλιμάρμαρο, Ευαγγελισμός, Μουσείο Ακρόπολης. Each has a main road right there (checked against the map). A new driver gets the free one closest to somebody else, but at least 40 m away.
 
-**What will not be shared:** other traffic, pedestrians and passengers. Every page has its own. Now and then another cab will drive through a car that only you see, or stop for somebody you do not see. Sharing them is a project of its own; first we find out whether anybody minds.
+## The same traffic for everybody
+
+At first every page had its own traffic, and other cabs crashed into cars that only they could see. Now the city drives it.
+
+- **One simulation, two places.** `src/game/flow.js` is the traffic without the drawing, for any number of drivers. The city runs it ten times a second (`server/traffic.ts`). A page runs the same code for itself in the menu, and when the city has not answered for 2.5 seconds: then it takes over the cars it can see and they drive on.
+- **Cars exist only near drivers.** Each driver is worth about 70 cars at a busy hour, and drivers who are close share them. None appears or goes where any of the drivers could see it.
+- **A page hears about the cars within 400 m**, ten bytes for each that has moved: every tenth of a second when it is near, three times a second further away. That is about 8 KB a second. It draws the nearest 36 to 130, as many as the computer can take.
+- **Whoever runs into a car tells the city**, and it stops for everybody. The city only believes it from less than 14 m away.
+- **The scrap collector and the black saloon** are ordinary cars of the city (`src/game/errands.js`), so others see them too.
+- **Pedestrians and passengers stay with each page.** But a page tells the city who is on a crossing, and cars stop for them. So another driver may see a car stop at an empty crossing.
+
+Measured between two browsers on one computer: the same cars at both, within 5 cm of each other 99% of the time while the computer keeps up, and back together a few tenths of a second after it stutters. With 20 drivers far apart there are about 1,300 cars, and the server needs 22% of one processor and 280 MB.
 
 ## The radio
 
@@ -180,7 +192,9 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 7. **ETA. Done**, but silent until there are 200 past shifts: until then people see their place in the queue. *Done when it is right 6 times out of 10 in the simulation, with shifts drawn from our own data.*
 8. **The radio. Done**, and off. With it off, a search of everything the browser receives finds its name nowhere. Not tried yet: real microphones, phones, and more than two people.
 
-**Not now:** paying to move up, shared traffic, notifications when it is your turn, nicknames and a leaderboard.
+9. **The same traffic for everybody. Done.** Not tried yet: a slow mobile connection, and more than two real pages at once.
+
+**Not now:** paying to move up, shared pedestrians, notifications when it is your turn, nicknames and a leaderboard.
 
 ## What could go wrong
 

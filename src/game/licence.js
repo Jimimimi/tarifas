@@ -1,6 +1,7 @@
 // How somebody gets from the menu to the street: a licence from the city server, or a place in its queue until one is free. And how they lose it.
 import { FLAG } from '../actors/others.js';
 import { Line } from './line.js';
+import { CARS, unpack } from './wire.js';
 
 const EVERY = 95; // milliseconds: how often the city hears where the cab is
 const ALIVE = 10_000; // and that somebody is at the wheel
@@ -20,10 +21,30 @@ export class Licence {
     Object.assign(this, { g: game, door, move, on, off });
     this.state = 'out'; // calling, wait, offer, drive
     this.licences = 20;
-    this.said = this.alive = 0;
-    this.line = new Line((m) => this.hear(m), (b) => this.extra?.sound(b));
+    this.said = this.alive = this.struck = 0;
+    this.felt = new Map(); // other cabs, and when we last felt them
+    this.line = new Line((m) => this.hear(m), (b) => this.bytes(b));
+    game.traffic.tell = (m) => this.line.say(m);
     door.onGo = (also) => this.pressed(also);
     door.onBack = () => (this.line.leave(), location.reload());
+  }
+  /** We have run into another cab, or it into us: its driver should feel it as well. */
+  ran({ by, way, force }) {
+    const now = performance.now();
+    this.felt.set(by.licence, now);
+    if (now - this.struck < 300) return;
+    this.struck = now;
+    this.line.say({ t: 'bump', licence: by.licence, way: way.map((w) => +w.toFixed(2)), force: +force.toFixed(1) });
+  }
+  bumped({ licence, way, force }) {
+    const { others, car } = this.g, now = performance.now();
+    if (!this.started || others.all.get(licence)?.ghost !== false || now - (this.felt.get(licence) || -1e9) < 500) return; // we drive through each other, or have felt this one already
+    this.felt.set(licence, now);
+    car.bumped(way, force);
+  }
+  bytes(b) {
+    if (new Uint8Array(b, 0, 1)[0] !== CARS) return this.extra?.sound(b.slice(1));
+    if (this.state === 'offer' || this.state === 'drive') this.g.traffic.hear(unpack(b));
   }
   /** From the menu. at: where an old shift stopped, or nothing: then the city says where to begin. */
   open(at = this.at) {
@@ -91,6 +112,8 @@ export class Licence {
       this.state = 'out';
       return door.out(m.why);
     }
+    if (m.t === 'tail') return g.street.wheels.hear(m);
+    if (m.t === 'bump') return this.bumped(m);
     this.extra?.hear(m);
   }
   /** Something an admin can switch on while the city runs. Its code is only fetched then. since: when, or 0. */
@@ -143,7 +166,7 @@ export class Licence {
   /** Once only: whoever loses the licence and gets another one goes on from where the cab stands. */
   go(spot) {
     this.moved = true;
-    if (spot) (this.loaded = false), this.move(spot);
+    if (spot) this.progress(0), this.move(spot); // the button waits from this moment on, or a press would be lost
   }
   drive(licence) {
     const { door, g } = this;
@@ -165,6 +188,7 @@ export class Licence {
   }
   stop() {
     this.started = false;
+    this.g.traffic.alone();
     this.extra?.stop();
     this.g.hud.warn(null);
     this.off();
@@ -189,7 +213,7 @@ export class Licence {
     if (now - this.said < EVERY) return;
     this.said = now;
     const turn = Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0;
-    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn), Math.round(clock.frame)]);
+    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
     this.horn = false;
   }
   get away() {

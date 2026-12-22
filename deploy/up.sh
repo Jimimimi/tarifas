@@ -13,7 +13,8 @@ if [ ! -f "$SRV/env" ]; then
 fi
 SITE_URL=$(sed -n 's/^SITE_URL=//p' "$SRV/env")
 WEB=$(git rev-parse --short=7 HEAD)
-CITY=$(git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile | sha1sum | cut -c1-12)
+CITY=$(git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile \
+  src/files.js src/game/{clock,errands,flow,nav,wire}.js tools/geo.mjs public/map/{graph,places}.json | sha1sum | cut -c1-12)
 export WEB CITY SITE_HOST="${SITE_URL#https://}"
 
 say "building $WEB"

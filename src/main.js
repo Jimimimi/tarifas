@@ -87,7 +87,7 @@ if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
 city.parked = (...a) => vehicles.parked(...a);
 city.lods.push(...vehicles.parkedLods(scene, Q.near));
-const traffic = new Traffic(scene, city, nav, vehicles, Q.traffic, 20);
+const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 20);
 const others = new Others(clock, { len: vehicles.len[0], paint: TAXI });
 const people = new People(scene, mats, city, nav, Q.people);
 people.traffic = traffic; // they look before they cross ...
@@ -327,7 +327,7 @@ function tick(dt, now) {
   else input.gas = input.brake = input.steer = 0;
 
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid]);
-  if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v);
+  if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
   if (!wasReady) {

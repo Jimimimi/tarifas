@@ -2,13 +2,13 @@
 import { TOUCH } from './ui/touch.js';
 
 export const LEVELS = {
-  // pixels: a small window is drawn finer than pixelRatio, up to this many. tile: photographed surfaces, and sheet: any other picture, in pixels across
-  high: { pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 46, people: 60 },
-  medium: { pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 36, people: 44 },
-  low: { pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 24, people: 26, near: 32, close: 46, skyline: 1500 },
-  phone: { pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 18, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
+  // pixels: a small window is drawn finer than pixelRatio, up to this many. traffic: cars in the menu, where they are our own, and cars: how many of the city's are drawn at once. tile: photographed surfaces, and sheet: any other picture, in pixels across
+  high: { pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 46, cars: 130, people: 60 },
+  medium: { pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 36, cars: 110, people: 44 },
+  low: { pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 24, cars: 80, people: 26, near: 32, close: 46, skyline: 1500 },
+  phone: { pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 18, cars: 48, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
   // for a phone that has already lost the picture once
-  light: { pixelRatio: 1, msaa: 0, shadow: 512, radius: 340, detail: 115, traffic: 12, people: 10, near: 20, close: 28, skyline: 700, slow: 34, tile: 256, sheet: 512 },
+  light: { pixelRatio: 1, msaa: 0, shadow: 512, radius: 340, detail: 115, traffic: 12, cars: 36, people: 10, near: 20, close: 28, skyline: 700, slow: 34, tile: 256, sheet: 512 },
 };
 const BELOW = { high: 'medium', medium: 'low', phone: 'light' };
 const STORE = 'tarifas-level', KEEP = 14 * 86400e3;

@@ -7,6 +7,8 @@ import { key, secret } from '../lib/keys';
 import { settled } from '../lib/settings';
 import { City, type ToPlayer } from './city';
 import { remember, shifts } from './past';
+import { Streets, streets } from './traffic';
+import { SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
 const CROWD = 1000; // connections
@@ -14,6 +16,7 @@ const RATE = 30, BURST = 60; // messages a second from one page: ten places, ten
 const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
 const PIECE = 500; // bytes: a tenth of a second of the radio is 404
 const SILENCE = 20_000;
+const VOICE = Buffer.from([SOUND]);
 
 if (!secret()) throw new Error('SESSION_SECRET is not set: the city could not tell who anybody is');
 type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; heard: boolean };
@@ -24,7 +27,8 @@ const post = (l: Line | undefined, text: string) => void (l?.ws.readyState === 1
 const city = new City({
   now: Date.now,
   send: (id, m) => post(here.get(id), JSON.stringify(m)),
-  sound: (ids, what) => {
+  sound: (ids, bytes) => {
+    const what = Buffer.concat([VOICE, bytes]);
     for (const id of ids) {
       const ws = here.get(id)?.ws;
       if (ws?.readyState === 1 && ws.bufferedAmount < SLOW) ws.send(what);
@@ -39,6 +43,8 @@ const city = new City({
   open: (ticket, id) => signed(ticket, `city ${id} `),
   waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', e.message))),
 });
+
+const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.stringify(m)));
 
 function player(req: IncomingMessage) {
   const jar = Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
@@ -107,11 +113,12 @@ function connected(ws: WebSocket, id: string) {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, pass, on, licence } = (m || {}) as { t?: string; ticket?: unknown; pass?: unknown; on?: unknown; licence?: unknown };
+    const { t, ticket, pass, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'pass' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
       here.set(id, l);
+      traffic.forget(id);
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
       return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id));
     }
@@ -123,6 +130,10 @@ function connected(ws: WebSocket, id: string) {
     else if (t === 'talk') city.talk(id);
     else if (t === 'over') city.over(id);
     else if (t === 'mute' && typeof licence === 'number') city.mute(id, licence, on === true);
+    else if (t === 'hit' && typeof car === 'number') traffic.hit(id, car);
+    else if (t === 'bump' && typeof licence === 'number' && typeof force === 'number') city.bump(id, licence, way, force);
+    else if (t === 'walk') traffic.walk(id, at);
+    else if (t === 'tail') Number.isFinite(back) && Number.isFinite(n) ? traffic.tail(id, n as number, back as number) : traffic.dismiss(id);
   });
 }
 
@@ -131,8 +142,14 @@ let beat = 0;
 setInterval(() => {
   beat++;
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
+  traffic.tick(Date.now(), city.wheels());
   const text = JSON.stringify({ t: 'cabs', now: Date.now(), cabs: city.cabs() });
-  for (const [id, l] of here) if ((city.people.get(id)?.state === 'drive' || beat % 10 === 0) && l.ws.bufferedAmount < SLOW) post(l, text);
+  for (const [id, l] of here) {
+    if (l.ws.readyState !== 1 || l.ws.bufferedAmount > SLOW) continue;
+    if (city.people.get(id)?.state === 'drive' || beat % 10 === 0) post(l, text);
+    const cars = traffic.frame(id);
+    if (cars) l.ws.send(cars);
+  }
 }, 100);
 setInterval(() => city.tick(), 1000);
 setInterval(() => {

@@ -282,6 +282,19 @@ test('nobody keeps the radio: not by speaking on, by letting go without a word, 
   c.city.talk('b'), c.city.leave('b');
   assert.equal(c.air('d'), null);
 });
+test('a blow is passed on to the cab that was hit, if it stands right there', () => {
+  const c = open();
+  c.drive('a', 'b');
+  const at = (id: string, x: number) => c.city.at(id, [x, 0, 0, 0, 0, c.t]);
+  at('a', 0), at('b', 4.7);
+  c.city.bump('a', 2, [3, 0], 99);
+  assert.deepEqual(c.last('b', 'bump'), { t: 'bump', licence: 1, way: [1, 0], force: 30 });
+  c.city.bump('a', 2, [1, 0], 5); // too soon
+  c.wait(1), at('a', 0), at('b', 14);
+  c.city.bump('a', 2, [1, 0], 5), c.city.bump('a', 1, [1, 0], 5), c.city.bump('a', 2, 'x', 5), c.city.bump('a', 2, [0, 0], 5), c.city.bump('zz', 2, [1, 0], 5);
+  assert.equal(c.got.b.filter((m) => m.t === 'bump').length, 1);
+  assert.equal(c.last('a', 'bump'), undefined);
+});
 test('whoever is muted by one is not heard by that one, and by three is off the air for ten minutes', () => {
   const c = radio();
   c.city.radio('c', true);

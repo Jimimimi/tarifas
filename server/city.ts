@@ -4,6 +4,7 @@ import type { Driver } from '../lib/city';
 import { DEFAULTS, type Settings } from '../lib/settings';
 import { type Eta, etas } from './eta';
 import { type Spawn, spawn } from './spawns';
+import type { Driver as AtWheel } from './traffic';
 
 const S = 1000;
 export const T = {
@@ -26,6 +27,7 @@ const FASTEST = 70, EDGE = 9000; // metres a second, metres from Syntagma
 const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
 const ENOUGH = 3; // people who have muted somebody
 const JUMPS = 9; // times in a row that we do not believe it
+const BESIDE = 9, BUMPS = 300, HARDEST = 30; // one cab hits another: metres between them at most, milliseconds between two blows, metres a second
 
 /** x, z, heading, speed, flags */
 export type Spot = [x: number, z: number, h: number, v: number, flags: number];
@@ -41,6 +43,7 @@ export type ToPlayer =
   | { t: 'out'; why: Out }
   | { t: 'ticket'; ticket: string }
   | { t: 'set'; licences: number; radio?: number } // since when. While the radio is off, not even its name goes out
+  | { t: 'bump'; licence: number; way: [number, number]; force: number } // that cab has run into yours: which way you are pushed, and how fast it came, in metres a second
   | { t: 'air'; licence: number | null } // who speaks on it, or nobody any more
   | { t: 'busy' } // somebody else does
   | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin
@@ -57,7 +60,7 @@ type Person = {
   offered: number; hurry: number; // when the offer was made, and since when somebody else wants it
   started: number; touched: number; warned: number;
   lost: number; // when the connection dropped, or 0
-  at: Spot | null; atTime: number; jumps: number;
+  at: Spot | null; atTime: number; jumps: number; bumped: number; gaze?: number; // gaze: where they have turned to look
   told: string; ticketAt: number;
 };
 type Io = {
@@ -108,7 +111,7 @@ export class City {
       Object.assign(old, { free, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p: Person = { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, free, since: now, priority: 0, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
+      const p: Person = { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, free, since: now, priority: 0, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', ticketAt: 0 };
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
@@ -157,12 +160,22 @@ export class City {
   /** Where the page says its cab is, and when it was there by the city's clock. A jump nobody could drive is not passed on, unless the page insists: it also puts a stuck cab back on the road. */
   at(id: string, spot: unknown) {
     const p = this.people.get(id), now = this.io.now();
-    if (p?.state !== 'drive' || !Array.isArray(spot) || spot.length !== 6 || !spot.every(Number.isFinite) || Math.abs(spot[0]) > EDGE || Math.abs(spot[1]) > EDGE) return;
-    const [x, z, h, v, f, when] = spot as [...Spot, number], far = p.at ? Math.hypot(x - p.at[0], z - p.at[1]) : 0;
+    if (p?.state !== 'drive' || !Array.isArray(spot) || spot.length < 6 || spot.length > 7 || !spot.every(Number.isFinite) || Math.abs(spot[0]) > EDGE || Math.abs(spot[1]) > EDGE) return;
+    const [x, z, h, v, f, when, gaze] = spot as [...Spot, number, number?], far = p.at ? Math.hypot(x - p.at[0], z - p.at[1]) : 0;
     if (far > 5 + (FASTEST * Math.min(now - p.atTime, 5 * S)) / S && ++p.jumps <= JUMPS) return;
     p.jumps = 0;
     p.at = [round(x, 100), round(z, 100), round(Math.atan2(Math.sin(h), Math.cos(h)), 1000), round(Math.max(-FASTEST, Math.min(FASTEST, v)), 10), f & (FLAG.idle - 1)];
+    p.gaze = gaze;
     p.atTime = Math.max(now - LATE, Math.min(now, when)); // as the page saw it: what the road here adds to it is never twice the same
+  }
+  /** One cab has run into another. The page of whoever hits stops at the other cab, so the other page sees nothing of it unless it is told. */
+  bump(id: string, licence: number, way: unknown, force: number) {
+    const p = this.people.get(id), whom = this.all('drive').find((o) => o.licence === licence), now = this.io.now();
+    if (p?.state !== 'drive' || !p.at || !whom?.at || whom === p || !Array.isArray(way) || way.length !== 2 || !way.every(Number.isFinite) || !(force > 0)) return;
+    const long = Math.hypot(way[0], way[1]);
+    if (!long || now - p.bumped < BUMPS || Math.hypot(p.at[0] - whom.at[0], p.at[1] - whom.at[1]) > BESIDE || this.asleep(whom, now)) return;
+    p.bumped = now;
+    this.io.send(whom.id, { t: 'bump', licence: p.licence, way: [round(way[0] / long, 100), round(way[1] / long, 100)], force: round(Math.min(force, HARDEST), 10) });
   }
   change(settings: Settings, shut = this.shut) {
     const same = JSON.stringify(settings) === JSON.stringify(this.settings);
@@ -307,10 +320,24 @@ export class City {
     const now = this.io.now();
     return this.all('drive').sort((a, b) => a.licence - b.licence).map((p) => ({ id: p.id, licence: p.licence, since: p.started, idle: now - p.touched > T.idle, away: !!p.lost, radio: p.radio, quiet: (this.settings.quiet[p.id] || 0) > now }));
   }
+  /** For whom there has to be traffic, and where each cab is by now. Who has a licence but no place yet is about to start. */
+  wheels(): AtWheel[] {
+    const now = this.io.now();
+    return this.all('drive', 'offer').flatMap((p): AtWheel[] => {
+      if (p.lost) return [];
+      if (!p.at || p.state === 'offer') return p.spawn ? [{ id: p.id, x: p.spawn[1], z: p.spawn[2], h: 0, v: 0, here: false }] : [];
+      const [x, z, h, v] = p.at, on = (v * Math.min(400, now - p.atTime)) / 1000;
+      return [{ id: p.id, x: x + Math.cos(h) * on, z: z + Math.sin(h) * on, h, v, gaze: p.gaze, here: !this.asleep(p, now) }];
+    });
+  }
+  /** Nobody at the wheel: others drive through this one. */
+  private asleep(p: Person, now: number) {
+    return now - p.atTime > T.still || now - p.touched > T.idle;
+  }
   /** Every cab in the city, for everybody. */
   cabs(): Cab[] {
     const now = this.io.now();
-    return this.all('drive').flatMap((p): Cab[] => (p.lost || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (now - p.atTime > T.still || now - p.touched > T.idle ? FLAG.idle : 0), Math.min(9999, Math.round(now - p.atTime))]]));
+    return this.all('drive').flatMap((p): Cab[] => (p.lost || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (this.asleep(p, now) ? FLAG.idle : 0), Math.min(9999, Math.round(now - p.atTime))]]));
   }
 }
 const round = (n: number, by: number) => Math.round(n * by) / by;

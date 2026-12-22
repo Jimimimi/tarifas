@@ -38,6 +38,7 @@ export class Car {
   update(dt, input, wet, movers) {
     const n = Math.max(1, Math.ceil(dt / 0.012));
     this.hits.length = 0;
+    if (this.blow) this.hits.push(this.blow), (this.blow = null);
     for (let i = 0; i < n; i++) this.step(dt / n, input, wet, movers);
     this.settle(dt);
   }
@@ -113,7 +114,7 @@ export class Car {
     this.rpm += (Math.min(target, 6.2) - this.rpm) * Math.min(1, dt * 5);
   }
 
-  /** by: whoever we hit, if somebody drives it. Then each of the two takes half of the blow, on their own page, also the one who stood still. */
+  /** by: whoever we hit, if somebody drives it. Then each of the two takes half of the blow, on their own page. Who did not run into anybody only makes room here, and hears of the blow from the other page (`bumped`): or a cab that brushes past would drag this one along. */
   hit(nx, nz, depth, kind, bounce = 0.25, by = null) {
     const half = by ? 0.5 : 1;
     this.x += nx * depth * half;
@@ -121,14 +122,21 @@ export class Car {
     const c = Math.cos(this.h), s = Math.sin(this.h);
     let vx = c * this.v - s * this.side, vz = s * this.v + c * this.side;
     const own = -(vx * nx + vz * nz), into = own + (by ? by.vx * nx + by.vz * nz : 0);
-    if (into <= 0) return;
+    if (into <= 0 || (by && own < 0.6)) return;
     vx += nx * into * (1 + bounce) * half;
     vz += nz * into * (1 + bounce) * half;
     // scraping along costs speed too
     const k = 1 - Math.min(0.25, into * 0.03);
     this.v = (vx * c + vz * s) * k;
     this.side = (-vx * s + vz * c) * 0.4;
-    if (into > 0.6) this.hits.push({ force: into, own, kind });
+    if (into > 0.6) this.hits.push({ force: into, own, kind, by, way: [-nx, -nz] });
+  }
+  /** Another cab has run into us, says its driver's page. way: where to. force: how fast it came. */
+  bumped([x, z], force) {
+    const c = Math.cos(this.h), s = Math.sin(this.h), v = force * 0.55;
+    this.v += (x * c + z * s) * v;
+    this.side += (z * c - x * s) * v * 0.4;
+    this.blow = { force, own: 0, kind: 'car' };
   }
 
   collide(movers) {
