@@ -40,7 +40,7 @@ export async function count(entries: Record<string, number>) {
 // per day: one player, one address (a family, a café), everybody together
 export const EVERYBODY = () => {
   const n = key('DAILY_ANSWERS').trim();
-  return n && +n >= 0 ? +n : 1500; // 0 closes the conversations
+  return n && +n >= 0 ? +n : 3000; // 0 closes the conversations
 };
 const LIMITS = {
   turn: [150, 450, 1], ear: [250, 750, 2], speak: [150, 450, 1.5], judge: [100, 300, 1], ride: [400, 1200, 10],

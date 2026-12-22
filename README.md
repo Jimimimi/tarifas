@@ -24,4 +24,4 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 2. Add a Postgres database: Storage, then Neon. It must end up in `DATABASE_URL`. The tables are made during the build.
 3. Set `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD` and `SESSION_SECRET` (`openssl rand -hex 32`).
 
-Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (1500 when not set). Set spending limits at Anthropic and ElevenLabs as well.
+Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). Set spending limits at Anthropic and ElevenLabs as well.
