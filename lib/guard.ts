@@ -61,10 +61,11 @@ export async function full() {
   const [r] = await rows<{ n: number }>(sql`select n from usage where day = ${today} and key = 'all:turn'`);
   return (r?.n || 0) >= EVERYBODY();
 }
-/** Too many shifts from one address in a day to be people. */
-export async function crowded(headers: Headers) {
-  const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:start`}, 1) on conflict (day, key) do update set n = usage.n + 1 returning n`);
-  return r.n > 300;
+/** Too much from one address in a day to be people: shifts, and letters of notes. */
+const CROWD = { start: 300, log: 8e6 };
+export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
+  const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
+  return r.n > CROWD[what];
 }
 /** Drops what was only counted for the limits. */
 export const sweep = () => rows(sql`delete from usage where day < ${today} - 2 and (key like 'player:%' or key like 'ip:%' or key like 'login:%')`).then(() => {}, () => {});

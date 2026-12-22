@@ -38,6 +38,11 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
           <div><dt>Μέση ιστορία</dt><dd>{now.score === null ? '–' : '×' + n1(now.score)}</dd><small>με άριστα το ×3</small></div>
         </dl>
       </div>
+      <section>
+        <h2>Κατεβάστε τα πάντα</h2>
+        <p className="soft">Ένα αρχείο με όλες τις βάρδιες: τι είπαν, πού οδήγησαν, πού κόλλησαν, τι χάλασε. Δώστε το στο Claude για να βελτιώσει το παιχνίδι. Έχει μέσα όσα είπαν οι παίκτες, γι’ αυτό μην το δημοσιεύσετε.</p>
+        <p className="take">{([[1, 'Σήμερα'], [7, '7 μέρες'], [30, '30 μέρες'], [0, 'Όλα']] as const).map(([d, name]) => <a key={d} href={`/admin/export?days=${d}`}>{name}</a>)}</p>
+      </section>
       <div className="two">
         <Columns title="Παίκτες την ημέρα" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.players }))} unit={['παίκτης', 'παίκτες']} ends={ends} />
         <Columns title="Λεπτά παιχνιδιού την ημέρα" sub="Μετράει μόνο όσο κάποιος οδηγεί" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.minutes }))} unit={['λεπτό', 'λεπτά']} ends={ends} />

@@ -51,6 +51,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 40px 48px; }
 .two > * { min-width: 0; }
 
+.take { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.take a { padding: 8px 16px; border: 1.5px solid var(--ink); border-radius: 3px; text-decoration: none; font-weight: 600; }
+.take a:hover { background: var(--ink); color: #fff; }
+
 figure { margin: 0; }
 figcaption { margin-bottom: 14px; }
 .plot { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; }

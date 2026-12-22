@@ -30,7 +30,9 @@ export class Tips {
   /** The driver did this, by key or otherwise: no need to explain it. */
   used(what) {
     const id = KEYS[what] || what;
-    if (this.seen[id] >= TIMES || !TIPS.some((t) => t.id === id)) return;
+    if (!TIPS.some((t) => t.id === id)) return;
+    this.g.record.use(id);
+    if (this.seen[id] >= TIMES) return;
     this.seen[id] = TIMES;
     this.save();
   }
@@ -40,6 +42,7 @@ export class Tips {
     const tip = this.list.find((t) => !this.told.has(t.id) && !(this.seen[t.id] >= TIMES) && (!t.when || t.when(this.g)));
     if (!tip) return (this.wait = 5);
     this.told.add(tip.id);
+    this.g.record.note('tip', tip.id);
     this.seen[tip.id] = (this.seen[tip.id] || 0) + 1;
     this.save();
     this.wait = EVERY + Math.random() * 40;

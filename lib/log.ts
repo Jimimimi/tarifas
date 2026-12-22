@@ -1,0 +1,86 @@
+// Notes on how the game goes for people, taken by src/game/record.js, and everything we keep in one file for whoever tunes it.
+import { and, asc, eq, gt, gte, inArray, notExists, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { answers, logs, players, prompts, rides, sessions, usage, type Note } from '../db/schema';
+import { db } from './db';
+import { crowded, today } from './guard';
+
+export const Log = z.object({ visit: z.uuid(), items: z.array(z.tuple([z.number(), z.string().max(20), z.unknown()])).min(1).max(600) });
+const LONGEST = 24_000; // letters, for one report
+
+/** Keeps a report. Never a reason for anything else to fail. */
+export async function keep({ visit, items }: z.infer<typeof Log>, headers: Headers): Promise<void> {
+  try {
+    const text = JSON.stringify(items).replace(/\\u(0000|d[89a-f][0-9a-f]{2})/gi, ''); // letters that Postgres does not take
+    if (text.length > LONGEST || (await crowded(headers, 'log', text.length))) return;
+    await (await db()).insert(logs).values({ visit, items: JSON.parse(text) as Note[] });
+  } catch (e) {
+    console.warn('[log]', (e as Error).message);
+  }
+}
+
+/** The first line of the file, for whoever reads it without this code at hand. */
+const GUIDE = {
+  file: 'One JSON object on every line. Times are UTC. Places are metres east (x) and south (z) of Syntagma in the game, never where a person is.',
+  lines: {
+    shift: 'One game, from the start button until the page was closed, with its rides (what was said, and the marks and money for it) and its notes.',
+    visit: 'The page was opened but no shift was started: only notes.',
+    questions: 'What passengers may bring up; `prompt` and `asks` point here.',
+    counts: 'By day: pages opened, and what the conversations used.',
+  },
+  ride: 'metres: the way as planned. transcript: d driver, p passenger. answers: each thing the driver said as the server heard it, with quick marks 0-10. absurd, real, taxi, funny: final marks. score: 0-3 from the marks. times: how many times the fare it paid. cut: euros lost by asking the way and by the arrow.',
+  notes: {
+    form: '[seconds since the page was opened, what, more]',
+    open: 'build, browser, system, app (opened inside another app), size of the window, site they came from',
+    picture: 'level of detail and graphics card', ready: 'loaded, the start button works', start: 'pressed start', mic: 'ok, or why the browser refused it',
+    trail: 'every 5 seconds: [seconds, x, z, km/h]', speed: 'half a minute: ms for a picture, how many took over 50 ms', used: 'keys and buttons, counted', hit: 'ran into something',
+    board: 'passenger got in. alone: seconds without one before that', arrow: 'paid for the arrow', way: 'asked the way by voice', missed: 'missed a turn the passenger had given', astray: 'passenger complained of the way',
+    asks: 'passenger brought up a question', silence: 'and got no answer', said: 'let go of the talk key. held: seconds, letters: understood, 0 is nothing; heard: ms until the words were clear; loudest: 0.02 means the microphone gave no sound',
+    answer: 'ms until a recorded reaction, the first word, the live voice, the end. cut: the driver spoke over it', enough: 'conversations used up for the day, for you or all',
+    paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', radio: 'station', fault: 'something broke',
+    away: 'the page was hidden, and in the middle of what', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
+  },
+};
+const PAGE = 40;
+const short = (id: string) => id.slice(0, 8); // enough to tell people apart
+
+/** Everything of the last days, today included, line by line. 0 for all there is. */
+export async function* everything(days: number): AsyncGenerator<string> {
+  const d = await db(), line = (kind: string, o: object) => JSON.stringify({ kind, ...o }) + '\n';
+  const from = days ? sql`((${today} - ${days - 1}::int)::timestamp at time zone 'Europe/Athens')` : sql`'-infinity'::timestamptz`;
+  yield line('about', { made: new Date(), days: days || 'all', ...GUIDE });
+  yield line('questions', { list: await d.select({ id: prompts.id, el: prompts.el, en: prompts.en, moment: prompts.moment, tourist: prompts.tourist, status: prompts.status, source: prompts.source }).from(prompts) });
+  yield line('counts', { list: await d.select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day)) });
+
+  for (let last: { at: string; id: string } | undefined; ; ) {
+    const at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place
+    const page = await d.select({ s: sessions, country: players.country, at }).from(sessions).innerJoin(players, eq(players.id, sessions.playerId))
+      .where(and(gte(sessions.startedAt, from), last && sql`(${sessions.startedAt}, ${sessions.id}) > (${last.at}::timestamptz, ${last.id}::uuid)`)).orderBy(asc(sessions.startedAt), asc(sessions.id)).limit(PAGE);
+    if (!page.length) break;
+    const ids = page.map(({ s }) => s.id), visits = page.flatMap(({ s }) => s.visit || []);
+    const [trips, told, notes] = await Promise.all([
+      d.select().from(rides).where(inArray(rides.sessionId, ids)).orderBy(asc(rides.startedAt)),
+      d.select({ a: answers }).from(answers).innerJoin(rides, eq(rides.id, answers.rideId)).where(inArray(rides.sessionId, ids)).orderBy(asc(answers.createdAt)),
+      visits.length ? d.select().from(logs).where(inArray(logs.visit, visits)).orderBy(asc(logs.createdAt)) : [],
+    ]);
+    for (const { s: { playerId, visit, ...s }, country } of page)
+      yield line('shift', {
+        ...s, player: short(playerId), country,
+        rides: trips.filter((r) => r.sessionId === s.id).map(({ playerId: _, sessionId: __, ...r }) => ({ ...r, answers: told.filter(({ a }) => a.rideId === r.id).map(({ a: { id: _, rideId: __, playerId: ___, ...a } }) => a) })),
+        notes: notes.filter((l) => l.visit === visit).flatMap((l) => l.items),
+      });
+    last = { at: page.at(-1)!.at, id: page.at(-1)!.s.id };
+  }
+
+  const alone = notExists(d.select({ one: sql`1` }).from(sessions).where(eq(sessions.visit, logs.visit)));
+  for (let last: string | undefined; ; ) {
+    const page = await d.selectDistinct({ visit: logs.visit }).from(logs).where(and(gte(logs.createdAt, from), alone, last ? gt(logs.visit, last) : undefined)).orderBy(asc(logs.visit)).limit(PAGE * 5);
+    if (!page.length) break;
+    const notes = await d.select().from(logs).where(inArray(logs.visit, page.map((v) => v.visit))).orderBy(asc(logs.createdAt));
+    for (const { visit } of page) {
+      const mine = notes.filter((l) => l.visit === visit);
+      yield line('visit', { at: mine[0].createdAt, notes: mine.flatMap((l) => l.items) });
+    }
+    last = page.at(-1)!.visit;
+  }
+}

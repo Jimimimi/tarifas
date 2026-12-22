@@ -14,7 +14,7 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
 - `app/(game)` the page it runs in, `app/admin` questions, stories and statistics, `app/(text)/aporrito` what is kept and how to delete it.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up.
-- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up).
+- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
 - `public/map`, `public/photo`, `public/voices` and `public/icons/athens.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 

@@ -4,6 +4,7 @@ import { after } from 'next/server';
 import { maybeDb } from '@/lib/db';
 import { PLAYER, cookie, count, crowded, limited, ours, sweep, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
+import { Log, keep } from '@/lib/log';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start } from '@/lib/play';
 
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });
@@ -18,6 +19,7 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     if (raw.length > 60_000) return Response.json({ error: 'too long' }, { status: 413 });
     const q = raw ? JSON.parse(raw) : {};
     if (what === 'open') return await count({ open: 1 }), ok();
+    if (what === 'log') return await keep(Log.parse(q), req.headers), ok(); // from people who have no cookie yet
     if (what === 'start') {
       if (await crowded(req.headers)) return Response.json({ error: 'enough' }, { status: 429 });
       const s = await start(player, req.headers.get('x-vercel-ip-country'), Start.parse(q));
@@ -27,7 +29,10 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     }
     if (!player) return Response.json({ error: 'who?' }, { status: 403 });
     if ((what === 'board' || what === 'ride') && (await limited('ride', player, req.headers))) return Response.json({ error: 'enough' }, { status: 429 });
-    if (what === 'beat') await beat(player, Beat.parse(q));
+    if (what === 'beat') {
+      const b = Beat.parse(q);
+      await Promise.all([beat(player, b), b.log && keep(b.log, req.headers)]);
+    }
     else if (what === 'board') await board(player, Board.parse(q));
     else if (what === 'ride') await finish(player, Ride.parse(q));
     else if (what === 'forget') await forget(player), jar.delete(PLAYER);

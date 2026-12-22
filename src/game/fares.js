@@ -55,6 +55,7 @@ export class Fares {
     this.hush = 0;
     this.heard = [];
     this.empty = 0;
+    this.freeAt = this.shift = 0; // since when there is no passenger, and how many rides on this shift
     this.known = [...game.nav.places.famous.map((f) => [f[0].split(',')[0], f[1], f[2] / 10, f[3] / 10]), ...EXTRA];
     this.ways = new Way(game.nav, this.known);
     this.talk = new Talk(this);
@@ -70,6 +71,18 @@ export class Fares {
   }
   get rating() {
     return this.stars.length ? this.stars.reduce((a, b) => a + b, 0) / this.stars.length : 5;
+  }
+
+  /** How a ride is going, for the record. */
+  progress(R) {
+    const n = (v) => Math.round(v || 0);
+    return {
+      ride: R.key, t: n(R.t), stuck: n(R.held), expected: n(R.expect), km: +R.km.toFixed(2), metres: n(R.dist), left: n(R.left), astray: R.lost || 0, hits: R.hits, asked: R.asks, arrow: !!R.arrow, stories: R.turns || 0,
+    };
+  }
+  /** What the driver is in the middle of. */
+  get now() {
+    return { state: this.state, rides: this.shift, alone: Math.round(this.t - this.freeAt), ...(this.ride && this.progress(this.ride)) };
   }
 
   /** Says something at once. who: 'me' is the driver, 'base' the dispatcher, otherwise the passenger. aside: not part of the conversation. */
@@ -364,6 +377,7 @@ export class Fares {
     this.g.map.mark = this.rank ? null : { x: dest.px, z: dest.pz }; // later on it takes a question
     this.talk.board(this.ride);
     this.g.record.board(this.ride);
+    this.g.record.note('board', { ride: this.ride.key, metres: Math.round(dist), rank: this.rank, tourist: !!p.tourist, alone: Math.round(this.t - this.freeAt) });
   }
 
   riding(dt, speed) {
@@ -406,6 +420,7 @@ export class Fares {
       R.moan = 45;
       R.best = R.left;
       R.lost = (R.lost || 0) + 1;
+      this.g.record.note('astray', { left: Math.round(R.left) });
       this.cut(...pick([['Μα πού πάμε; Απομακρυνόμαστε.', "Where are we going? We're getting further away."], ['Μήπως πήρατε λάθος δρόμο;', 'Did you take a wrong turn?'], ['Από εδώ πάτε εσείς;', 'This is the way you go?']]));
     }
     if (speed < 1 && this.stuck()) R.held += dt;
@@ -475,6 +490,7 @@ export class Fares {
     const R = this.ride;
     if (this.state !== 'ride' || R.arrow) return;
     R.arrow = true;
+    this.g.record.note('arrow', { t: Math.round(R.t), left: Math.round(R.left) });
     this.g.hud.job(R.dest, false);
     this.g.hud.toast('Το βέλος δείχνει τον προορισμό. Η κούρσα πάει μισή.', 4);
   }
@@ -491,6 +507,7 @@ export class Fares {
     const R = this.ride;
     if (this.state !== 'ride') return;
     R.ask = null;
+    this.g.record.note('way', { kind, cost: kind === 'far' || kind === 'again' ? 0 : this.price(R) });
     if (kind === 'again') return this.repeat();
     if (kind !== 'far') this.charge(R);
     if (kind === 'place') this.g.map.mark = { x: R.dest.px, z: R.dest.pz };
@@ -574,6 +591,7 @@ export class Fares {
     } else if (other) {
       // another street than the one that was meant: just as good, or a small detour
       const longer = w.back || w.dist > N.left + 30;
+      if (longer) this.g.record.note('missed');
       this.follow(R, w);
       this.guideTo(R, w, longer && ['Δεν πειράζει, την περάσαμε.', 'Never mind, we missed it.']);
     } else if (!N.told && Math.abs(car.v) > 0.5 && t.at < 22 + speed * 3.4) t.at > 8 ? this.nudge(R, w) : (N.told = true);
@@ -619,6 +637,9 @@ export class Fares {
     this.money += fare + tip + story - cut - half;
     this.done++;
     if (stars >= 3) this.good++;
+    this.g.record.note('paid', { ...this.progress(R), fare, tip, story, cut, half, tour, stars, times, ...(R.turns && !verdict && { unmarked: true }) });
+    this.shift++;
+    this.freeAt = this.t;
     this.g.record.end(R, 'paid', { fare, tip, story, cut: cut + half, stars, times });
     this.stars.push(stars);
     this.save();

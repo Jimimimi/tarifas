@@ -203,9 +203,11 @@ export class Talk {
     try {
       await this.mic.allow(this.g.sound.ctx);
     } catch (e) {
+      this.g.record.note('mic', e.name);
       console.warn('[talk] microphone:', e.name, e.message);
       return NO_MIC[e.name] || NO_MIC.NotAllowedError;
     }
+    this.g.record.note('mic', 'ok');
     this.mic.open(!!this.f.ride?.person);
     if (!this.next) this.pass();
     return '';
@@ -220,6 +222,7 @@ export class Talk {
   /** Everybody has a share of the conversations each day. When it is used up the game goes on without. */
   enough(e) {
     if (e.message !== 'enough' || !this.on) return;
+    this.g.record.note('enough', e.who);
     this.leave();
     this.can = {};
     this.g.hud.toast(e.who === 'you' ? 'Για σήμερα τα είπατε όλα. Από αύριο ακούμε ξανά.' : 'Η Αθήνα τα άκουσε όλα για σήμερα. Από αύριο πάλι.', 7);
@@ -270,6 +273,7 @@ export class Talk {
     if (R.waiting) {
       // no answer is an answer. The passenger rounds the thought off alone and looks out of the window.
       if (R.still < 14) return;
+      this.g.record.note('silence', R.waiting.id);
       R.waiting = null;
       R.run = 0;
       R.openAt = R.t + 50 + ++R.shy * 40;
@@ -302,6 +306,7 @@ export class Talk {
     const now = this.begun ? fits.filter(suits) : [], o = pick(now.length && Math.random() < 0.4 ? now : fits.length ? fits : pool);
     this.opened = [...this.opened, o.id].slice(-Math.max(1, Math.min(26, pool.length - 2)));
     this.begun = true;
+    this.g.record.note('asks', o.id);
     localStorage.setItem('tarifas-opened', JSON.stringify(this.opened));
     R.waiting = o;
     R.still = R.run = 0;
@@ -317,7 +322,7 @@ export class Talk {
     const { hud, sound } = this.g, R = this.f.ride;
     if (this.state === 'listening') return this.latched && this.release();
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
-    if (!R?.person) return hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
+    if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));
     const just = sound.speaking ? [] : this.mic.just; // not the end of what the passenger was saying
     this.stop();
@@ -360,7 +365,8 @@ export class Talk {
     this.ear = null;
     this.pass();
     const heard = Math.round(performance.now() - t0);
-    if (ear.error) console.warn('[talk] ear:', ear.error);
+    this.g.record.note('said', { held: +held.toFixed(1), letters: text.length, heard, by: this.finger ? 'finger' : 'key', loudest: +this.peak.toFixed(3) });
+    if (ear.error) this.g.record.fault('talk ear', ear.error);
     if (text.length < 2) {
       this.state = 'idle';
       if (held < 0.35) return this.g.hud.toast(this.finger ? 'Πείτε και κάτι' : 'Κρατήστε το Space όσο μιλάτε');
@@ -391,7 +397,10 @@ export class Talk {
     // ask, tell something, ask... and after a few rounds let the subject go
     const asks = /[;?]\s*$/.test(text), rhythm = R.run > 4 && !asks ? 'rest' : R.questioned ? 'give' : 'ask';
     R.questioned = rhythm !== 'give';
-    await this.answer(R, rhythm, { heard, words: text.length, asks }, my);
+    const log = { heard, words: text.length, asks }, t0 = performance.now();
+    await this.answer(R, rhythm, log, my);
+    const { react, first, voice } = log; // milliseconds after the words were clear
+    this.g.record.note('answer', { rhythm, react, first, voice, over: Math.round(performance.now() - t0), ...(my.signal.aborted && { cut: true }) });
     if (rhythm === 'rest') R.run = 0;
     R.openAt = R.t + (rhythm === 'rest' ? 45 : 32) + Math.random() * 20; // the next subject, if this one is over
   }
@@ -427,7 +436,7 @@ export class Talk {
         if (my.signal.aborted) return;
         alive();
         if (m.t === 'quick') {
-          if (m.error) console.warn('[talk] quick:', m.error);
+          if (m.error) this.g.record.fault('talk quick', m.error);
           if (m.way) {
             // «από πού πάμε;» is a question for the passenger, not a story, unless there was one in it as well
             if (m.marks?.absurd > 3.5) this.mark(m.marks);
@@ -460,13 +469,13 @@ export class Talk {
           this.state = 'answering';
           voice.push(m.a);
         } else if (m.t === 'end') {
-          if (m.error) console.warn('[talk]', m.error);
+          if (m.error) this.g.record.fault('talk', m.error);
           break; // the server still has things to write down
         }
       }
     } catch (e) {
       if (my.signal.aborted) return;
-      console.warn('[talk]', e.message);
+      this.g.record.fault('talk', e);
     } finally {
       clearTimeout(quiet);
     }
@@ -516,7 +525,7 @@ export class Talk {
       for await (const m of rows(res)) if (m.t === 'pcm') (voice ??= sound.stream(RATE, captions)).push(m.a);
       if (voice) voice.end(), await voice.done;
     } catch (e) {
-      if (!my.signal.aborted) console.warn('[talk]', e.message);
+      if (!my.signal.aborted) this.g.record.fault('talk speak', e);
     }
     clearTimeout(slow);
     if (this.abort !== my) return; // the driver has started to talk
@@ -543,7 +552,7 @@ export class Talk {
     if (R.weighed === R.turns) return R.verdict;
     R.weighed = R.turns;
     const talk = R.talk.slice(-40);
-    return (R.verdict = json('judge', { ride: R.key, talk }).then((v) => (this.f.ride === R && !this.can.quick && this.mark(v), v)).catch((e) => (console.warn('[talk] judge:', e.message), null)));
+    return (R.verdict = json('judge', { ride: R.key, talk }).then((v) => (this.f.ride === R && !this.can.quick && this.mark(v), v)).catch((e) => (this.g.record.fault('talk judge', e), null)));
   }
   /** Remembers a good one: word gets around. */
   keep(v, w) {

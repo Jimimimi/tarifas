@@ -27,7 +27,8 @@ export const sessions = pgTable('sessions', {
   weather: text(),
   x: integer(), // where the cab is in the game's Athens, in metres east and south of Syntagma
   z: integer(),
-}, (t) => [index('sessions_player').on(t.playerId), index('sessions_started').on(t.startedAt), index('sessions_seen').on(t.seenAt)]);
+  visit: uuid(), // finds its notes in `logs`
+}, (t) => [index('sessions_player').on(t.playerId), index('sessions_started').on(t.startedAt), index('sessions_seen').on(t.seenAt), index('sessions_visit').on(t.visit)]);
 
 export type Line = { who: 'd' | 'p'; text: string; prompt?: string };
 
@@ -95,6 +96,16 @@ export const answers = pgTable('answers', {
   taxi: real(),
   createdAt: now('created_at'),
 }, (t) => [index('answers_ride').on(t.rideId), index('answers_player').on(t.playerId), index('answers_prompt').on(t.promptId)]);
+
+export type Note = [at: number, what: string, more: unknown];
+
+/** What happened while the page was open, a few notes at a time, to tune the game by. See lib/log.ts. Also from people who never started a shift: those belong to nobody. */
+export const logs = pgTable('logs', {
+  id: uuid().primaryKey().defaultRandom(),
+  visit: uuid().notNull(),
+  createdAt: now('created_at'),
+  items: jsonb().$type<Note[]>().notNull(),
+}, (t) => [index('logs_visit').on(t.visit), index('logs_created').on(t.createdAt)]);
 
 /** Counts by day: what the conversations used, for the limits, and how often the page was opened. */
 export const usage = pgTable('usage', {

@@ -15,6 +15,13 @@
       "when": 1797955793848,
       "tag": "0001_place",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797957021207,
+      "tag": "0002_logs",
+      "breakpoints": true
     }
   ]
 }

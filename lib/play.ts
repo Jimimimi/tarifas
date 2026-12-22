@@ -1,10 +1,11 @@
 // What a game leaves behind: players, shifts, rides and what was said in them.
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { answers, players, prompts, rides, sessions } from '../db/schema';
+import { answers, logs, players, prompts, rides, sessions } from '../db/schema';
 import { worth } from '../src/game/tales.js';
 import { db } from './db';
+import { Log } from './log';
 import type { Question } from './talk/ask';
 import type { Quick, Verdict } from './talk/services';
 
@@ -16,8 +17,8 @@ const place = { x: metres, z: metres };
 export const line = z.object({ who: z.enum(['d', 'p']), text: words(1200), prompt: words(40).optional() });
 const ride = { session: z.uuid(), ride: z.uuid() };
 
-export const Start = z.object({ touch: z.boolean(), quality: words(10), hour: num(24), weather: words(10), loadMs: num(600_000), ...place });
-export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000), ...place });
+export const Start = z.object({ touch: z.boolean(), quality: words(10), hour: num(24), weather: words(10), loadMs: num(600_000), visit: z.uuid().optional(), ...place });
+export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000), log: Log.optional().catch(undefined), ...place });
 export const Board = z.object({ ...ride, passenger: words(60), voice: words(20), tourist: z.boolean(), destination: words(120) });
 export const Ride = z.object({
   ...ride, outcome: z.enum(['paid', 'left']), seconds: num(20_000), km: num(200), talk: z.array(line).max(200),
@@ -95,5 +96,7 @@ export async function judged(player: string, ride: string, v: Verdict) {
   await (await db()).update(rides).set({ ...v, score: worth(v) }).where(mine(player, ride));
 }
 export async function forget(player: string) {
-  await (await db()).delete(players).where(eq(players.id, player));
+  const d = await db();
+  await d.delete(logs).where(inArray(logs.visit, d.select({ visit: sql<string>`${sessions.visit}` }).from(sessions).where(and(eq(sessions.playerId, player), isNotNull(sessions.visit)))));
+  await d.delete(players).where(eq(players.id, player));
 }

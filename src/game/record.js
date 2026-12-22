@@ -7,6 +7,15 @@ const send = async (what, data) => {
   return r.json();
 };
 const quiet = (p) => void p.catch((e) => console.warn('[record]', e.message));
+const MOST = 3000, BATCH = 500, LETTERS = 14e3; // notes in a shift; notes and letters in a report
+/** Which browser, roughly: enough to see where the game does not work. An app that shows pages by itself, like Twitter's, may keep the microphone from them. */
+function browser() {
+  const ua = navigator.userAgent, name = ['Edg', 'OPR', 'SamsungBrowser', 'FxiOS', 'Firefox', 'CriOS', 'Chrome', 'Version'].find((n) => ua.includes(n + '/')) || '?';
+  return {
+    browser: `${name === 'Version' ? 'Safari' : name} ${ua.split(name + '/')[1]?.match(/^\d+/)?.[0] || ''}`.trim(), system: ua.match(/Windows|Android|iPhone|iPad|Macintosh|CrOS|Linux/)?.[0] || '?',
+    app: ua.match(/Twitter|FBAN|FBAV|Instagram|TikTok|musical_ly|LinkedInApp|GSA|; wv\)/)?.[0], size: [innerWidth, innerHeight, +devicePixelRatio.toFixed(2)], from: document.referrer && new URL(document.referrer).host,
+  };
+}
 
 export class Record {
   constructor(stats) {
@@ -14,18 +23,69 @@ export class Record {
     this.ready = new Promise((ok) => (this.go = ok));
     this.secs = this.km = this.at = 0;
     this.input = performance.now(); // when somebody last touched anything
+    this.visit = uuid(); // this one time that the page is open
+    this.log = []; // what happened and has not been sent yet
+    this.uses = {};
+    this.trail = [];
+    this.notes = this.faults = this.slow = this.trailAt = 0;
+    this.hitAt = -9;
+    this.total = 0;
     quiet(send('open', {}));
+    this.note('open', { build: process.env.BUILD, ...browser() });
+    addEventListener('error', (e) => this.fault('page', `${e.message} ${e.filename?.split('/').pop() || ''}:${e.lineno}`));
+    addEventListener('unhandledrejection', (e) => this.fault('page', e.reason));
     for (const n of ['pointerdown', 'pointermove', 'keydown', 'touchstart']) addEventListener(n, () => (this.input = performance.now()), { passive: true });
     // the last chance to say anything, also when a phone puts the page away
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.beat(true));
-    addEventListener('pagehide', () => (this.beat(true), this.ride && this.end(this.ride, 'left', null, true)));
+    document.addEventListener('visibilitychange', () => {
+      const away = document.visibilityState === 'hidden';
+      this.note(away ? 'away' : 'back', away ? this.look?.() : undefined);
+      if (away) this.beat(true);
+    });
+    addEventListener('pagehide', () => {
+      this.note('gone', this.look?.());
+      this.beat(true);
+      if (this.ride) this.end(this.ride, 'left', null, true);
+    });
+  }
+
+  // ---- notes for whoever tunes the game. lib/log.ts says what each one means. Never what somebody said: that has its own place.
+  /** Something happened. */
+  note(what, more = null) {
+    if (this.notes++ < MOST) this.log.push([Math.round(performance.now() / 100) / 10, what, more]);
+  }
+  /** Something went wrong. */
+  fault(where, e) {
+    const why = String(e?.message || e);
+    if (where !== 'page') console.warn(`[${where}]`, why);
+    if (this.faults++ < 40) this.note('fault', { where, why: why.slice(0, 200) });
+  }
+  /** A button or key, counted. */
+  use(id) {
+    this.uses[id] = (this.uses[id] || 0) + 1;
+  }
+  /** A bump, once however long it scrapes. */
+  hit({ force, kind }, v) {
+    const now = this.total + this.secs;
+    if (force < 1.6 || now - this.hitAt < 3) return;
+    this.hitAt = now;
+    this.note('hit', { kind, force: +force.toFixed(1), kmh: Math.round(Math.abs(v) * 3.6) });
+  }
+  /** The next report: as many of the notes as fit. */
+  pack() {
+    if (this.trail.length) this.note('trail', this.trail.splice(0));
+    if (Object.keys(this.uses).length) this.note('used', this.uses), (this.uses = {});
+    if (this.secs > 5) this.note('speed', { ms: Math.round(this.stats.ms * 10) / 10, slow: this.slow }), (this.slow = 0);
+    let size = 0, n = 0;
+    while (n < Math.min(this.log.length, BATCH) && size < LETTERS) size += JSON.stringify(this.log[n++]).length;
+    return n ? { visit: this.visit, items: this.log.splice(0, n) } : undefined;
   }
   /** car: where it is goes along with every word about the shift. */
   async start(data, car) {
     this.car = car;
+    this.note('start', { hour: data.hour, weather: data.weather });
     for (const pause of [1000, 3000, 0]) {
       try {
-        this.session = (await send('start', { ...data, ...this.place })).session;
+        this.session = (await send('start', { ...data, ...this.place, visit: this.visit })).session;
         break;
       } catch (e) {
         console.warn('[record]', e.message);
@@ -41,12 +101,18 @@ export class Record {
     if (now - this.input > 180e3) return;
     this.secs += dt;
     this.km += metres / 1000;
+    if (dt > 0.05) this.slow++;
+    if (now - this.trailAt > 5e3) (this.trailAt = now), this.trail.push([Math.round(now / 1000), Math.round(this.car.x), Math.round(this.car.z), Math.round(Math.abs(this.car.v) * 3.6)]);
     if (now - this.at > 30e3) this.beat();
   }
   beat(last) {
     this.at = performance.now();
-    if (!this.session || (last && this.secs < 1)) return;
-    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: this.stats.ms, ...this.place };
+    if (!this.session && !last) return;
+    const log = this.pack();
+    if (!this.session) return void (log && this.pass('log', log, last)); // somebody who never got to play
+    if (last && this.secs < 1 && !log) return;
+    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: this.stats.ms, ...this.place, log };
+    this.total += this.secs;
     this.secs = this.km = 0;
     this.pass('beat', data, last);
   }

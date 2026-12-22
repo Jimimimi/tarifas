@@ -37,6 +37,7 @@ const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.
 const params = new URLSearchParams(location.search);
 const Q = LEVELS[params.get('q')] || (TOUCH ? LEVELS.phone : LEVELS.high);
 
+const stats = { ms: 16 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
 const hud = new Hud(root);
 hud.menu((...choice) => begin(...choice));
@@ -44,8 +45,12 @@ hud.menu((...choice) => begin(...choice));
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.AgXToneMapping;
+{
+  const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
+  record.note('picture', { level: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), card: String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90) });
+}
 // phones take the graphics away from a page left in the background (lost at once, starting over would not help)
-canvas.addEventListener('webglcontextlost', () => performance.now() > 30000 && location.reload());
+canvas.addEventListener('webglcontextlost', () => (record.fault('picture', 'context lost'), performance.now() > 30000 && location.reload()));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = false;
@@ -89,9 +94,9 @@ const clock = { hour: 17.3 };
 const beam = new THREE.SpotLight(0xffecd0, 0, 70, 0.52, 0.7, 0.9);
 scene.add(beam, beam.target);
 
-const stats = { ms: 16 }, record = new Record(stats);
 const game = { record, city, nav, car, traffic, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const fares = (game.fares = new Fares(game));
+record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, Object.keys(LEVELS).find((k) => LEVELS[k] === Q)));
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 hud.stats(fares);
@@ -124,6 +129,7 @@ people.onScare = (p) => sound.say('Έι! Πρόσεχε!', castFor(p), true);
 // ---- controls
 const keys = new Set();
 const nextStation = () => sound.dial((st, state) => {
+  if (state !== 'tuning') record.note('radio', st ? st.name : 'off');
   cabin.drawRadio(st, state);
   hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
 });
@@ -138,7 +144,7 @@ addEventListener('keydown', (e) => {
   if (/^(Arrow|Space)/.test(e.code) && playing) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
-  if (e.key === '?' || e.code === 'Slash') return hud.help();
+  if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();
   if (!playing) return;
   tips.used(e.code);
   if (e.code === 'KeyH') sound.horn(true);
@@ -146,7 +152,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') fares.repeat();
   if (e.code === 'KeyT') fares.arrow();
   if (e.code === 'Digit1' || e.code === 'Digit2') fares.answer(+e.code[5] - 1);
-  if (e.code === 'KeyV') sound.quiet(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές');
+  if (e.code === 'KeyV') record.use('voices'), sound.quiet(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές');
   if (e.code === 'KeyM') map.toggle();
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
@@ -256,14 +262,14 @@ function tick(dt, now) {
   } else input.gas = input.brake = input.steer = 0;
 
   car.update(dt, input, weather.wet, traffic.cars);
-  if (playing) for (const h of car.hits) sound.crash(h.force);
+  if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
   if (!wasReady) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
     city.most = Math.max(city.most || 1, city.pending);
     hud.progress(Math.min(0.99, 1 - city.pending / city.most));
-    if (warm && near > Q.detail / 80 && city.pending < 3) (wasReady = true), hud.ready();
+    if (warm && near > Q.detail / 80 && city.pending < 3) (wasReady = true), hud.ready(), record.note('ready');
   }
   car.gaze = car.h - gaze.yaw;
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour);
