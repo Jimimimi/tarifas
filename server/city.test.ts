@@ -219,3 +219,20 @@ test('an admin sees who drives and can take a licence away, which goes to the ne
   c.city.out('nobody', 'admin'); // gone already
   assert.equal(c.city.drivers.length, 1);
 });
+test('the queue is told how long it will take, and afterwards we know whether it was true', () => {
+  const c = open(1), waited: unknown[] = [];
+  (c.city as unknown as { io: { waited: unknown } }).io.waited = (...a: unknown[]) => waited.push(a);
+  c.drive('a');
+  c.city.join('b');
+  assert.equal(c.last('b', 'wait')?.eta, undefined); // no past shifts to go by
+  c.city.leave('b');
+  c.city.shifts = Array.from({ length: 300 }, () => 8);
+  c.city.join('b');
+  assert.deepEqual(c.last('b', 'wait')?.eta, [5, 10]);
+  for (let i = 0; i < 7; i++) c.wait(60), c.city.alive('a');
+  assert.deepEqual(c.last('b', 'wait')?.eta, [0, 5]);
+  c.city.leave('a');
+  assert.deepEqual(waited, [[1, [5, 10], 7]]);
+  c.city.take('b'), c.city.leave('b'), c.city.join('e');
+  assert.equal(waited.length, 1); // walked straight in
+});

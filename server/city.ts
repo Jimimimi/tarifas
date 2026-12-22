@@ -2,6 +2,7 @@
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
 import type { Driver } from '../lib/city';
 import { DEFAULTS, type Settings } from '../lib/settings';
+import { type Eta, etas } from './eta';
 import { type Spawn, spawn } from './spawns';
 
 const S = 1000;
@@ -10,6 +11,7 @@ export const T = {
   patience: 300 * S, // the same while nobody is
   lost: 60 * S, // a place is kept this long after the connection drops
   idle: 180 * S, warning: 30 * S,
+  guess: 15 * S,
   grace: 20 * S, // after a restart only those come in who were in before
   ticket: 180 * S, // how old a ticket may be. A new one goes out every minute
   still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
@@ -26,7 +28,7 @@ export type Spot = [x: number, z: number, h: number, v: number, flags: number];
 export type Cab = [licence: number, ...Spot, age: number];
 export type Out = 'idle' | 'late' | 'elsewhere' | 'admin';
 export type ToPlayer =
-  | { t: 'wait'; place: number; of: number; shut?: true; soon?: true } // shut: the day's conversations are used up, and nobody new comes in. soon: the city was just restarted and does not know yet how many are free
+  | { t: 'wait'; place: number; of: number; shut?: true; soon?: true; eta?: Eta } // shut: the day's conversations are used up, and nobody new comes in. soon: the city was just restarted and does not know yet how many are free
   | { t: 'offer'; licence: number; secs: number | null; spawn: Spawn } // null: nobody is waiting, take your time. spawn: so that the page can load the place meanwhile
   | { t: 'seat'; licence: number }
   | { t: 'back'; licence: number; at: Spot | null } // in the cab you had, where we last saw it, if we did
@@ -37,6 +39,7 @@ export type ToPlayer =
 
 type Person = {
   id: string; state: 'wait' | 'offer' | 'drive';
+  eta?: Eta | null; hope: { at: number; place: number; eta: Eta } | null; // hope: the first thing they were told
   free: boolean; // may talk to passengers also when the day's conversations are used up: a friend, or somebody with keys of their own
   since: number; // in the queue
   priority: number; // always 0, until people can pay
@@ -56,11 +59,14 @@ type Io = {
   seal(what: string, id: string): string;
   open(ticket: string, id: string): string | null;
   chance?(): number;
+  waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
 export class City {
   people = new Map<string, Person>();
   shut = false;
+  shifts: number[] = []; // how long past ones were, in minutes: for the ETA
+  private guessed = 0;
   private born: number;
   private io: Io;
   settings: Settings;
@@ -89,7 +95,7 @@ export class City {
       Object.assign(old, { free, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p: Person = { id, state: 'wait', free, since: now, priority: 0, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
+      const p: Person = { id, state: 'wait', hope: null, free, since: now, priority: 0, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
@@ -167,8 +173,10 @@ export class City {
         while (held.has(licence)) licence++;
         held.add(licence);
         Object.assign(p, { state: 'offer', licence, offered: now, hurry: 0, told: '', ticketAt: 0, spawn: null });
+        if (p.hope) this.io.waited?.(p.hope.place, p.hope.eta, (now - p.hope.at) / 60_000), (p.hope = null);
       }
     }
+    if (open) this.guess(now, queue);
     // an offer runs out only while somebody else wants the licence
     const wanted = queue.some(this.ready);
     for (const p of this.all('offer')) {
@@ -179,12 +187,24 @@ export class City {
       this.io.send(p.id, { t: 'offer', licence: p.licence, spawn: p.spawn, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null });
     }
     queue.forEach((p, i) => {
-      const shut = this.shut && !p.free, told = `${i + 1} ${queue.length} ${shut} ${open}`;
+      const shut = this.shut && !p.free, told = `${i + 1} ${queue.length} ${shut} ${open} ${p.eta}`;
       if (p.lost || told === p.told) return;
       p.told = told;
-      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(shut && { shut: true as const }), ...(!open && { soon: true as const }) });
+      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(shut && { shut: true as const }), ...(!open && { soon: true as const }), ...(p.eta && { eta: p.eta }) });
     });
     for (const p of this.people.values()) if (!p.lost && (!p.ticketAt || now - p.ticketAt > T.ticket / 3)) (p.ticketAt = now), this.ticket(p);
+  }
+  /** Every fifteen seconds: how long everybody in the queue will wait. */
+  private guess(now: number, queue: Person[]) {
+    const due = now - this.guessed >= T.guess;
+    if (!queue.some((p) => due || p.eta === undefined)) return; // whoever is new does not wait for it
+    if (due) this.guessed = now;
+    const told = this.shut ? [] : etas(this.all('drive', 'offer').map((p) => (p.state === 'drive' ? (now - p.started) / 60_000 : 0)), queue.length, this.settings.licences, this.shifts, this.io.chance);
+    queue.forEach((p, i) => {
+      if (!due && p.eta !== undefined) return;
+      p.eta = told[i] || null;
+      if (p.eta) p.hope ||= { at: now, place: i + 1, eta: p.eta };
+    });
   }
   /** What to show us if we are not here any more when they next call. */
   private ticket(p: Person) {

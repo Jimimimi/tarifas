@@ -128,3 +128,13 @@ export const settings = pgTable('settings', {
   value: jsonb().$type<unknown>().notNull(),
   updatedAt: now('updated_at'),
 });
+
+/** Everybody who was told how long the queue would take, and then got in: how long it took. See server/eta.ts. */
+export const waits = pgTable('waits', {
+  id: uuid().primaryKey().defaultRandom(),
+  createdAt: now('created_at'),
+  place: integer().notNull(), // in the queue, when they were told
+  from: integer('told_from').notNull(), // minutes
+  to: integer('told_to').notNull(),
+  minutes: real().notNull(),
+});

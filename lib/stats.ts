@@ -69,3 +69,9 @@ export const questions = (days: number) => rows<Asked>(sql`
        b as (select a.prompt_id as id, count(distinct a.ride_id)::int as answered, avg(a.score)::float as score
              from (select distinct a.prompt_id, a.ride_id, r.score from answers a join rides r on r.id = a.ride_id where a.prompt_id is not null and a.theme is distinct from 'way' and ${day('a.created_at')} > ${today} - ${days}::int) a group by 1)
   select coalesce(a.id, b.id) as id, greatest(coalesce(a.asked, 0), coalesce(b.answered, 0)) as asked, coalesce(b.answered, 0) as answered, b.score from a full join b on a.id = b.id order by b.score desc nulls last, asked desc`);
+
+/** How often the waiting time that the queue was told came true, in the last 30 days (server/eta.ts). */
+export async function guesses() {
+  const [r] = await rows<{ n: number; right: number }>(sql`select count(*)::int as n, count(*) filter (where minutes between told_from and told_to)::int as right from waits where created_at > now() - interval '30 days'`);
+  return r;
+}

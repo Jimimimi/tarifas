@@ -36,6 +36,13 @@
       "when": 1797976438914,
       "tag": "0004_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797981032655,
+      "tag": "0005_waits",
+      "breakpoints": true
     }
   ]
 }

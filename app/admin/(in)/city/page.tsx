@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { requireAdmin } from '@/lib/admin';
 import { state, type Driver } from '@/lib/city';
 import { MOST, settled } from '@/lib/settings';
+import { guesses } from '@/lib/stats';
 import { expel } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Fresh, Licences } from './forms';
@@ -30,7 +31,7 @@ function Item({ d }: { d: Driver }) {
 
 export default async function Page() {
   await requireAdmin();
-  const [{ licences }, city] = await Promise.all([settled(), state()]);
+  const [{ licences }, city, eta] = await Promise.all([settled(), state(), guesses()]);
   return (
     <>
       <div className="head">
@@ -38,6 +39,7 @@ export default async function Page() {
         <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν ${city.drivers.length} από ${city.licences}, περιμένουν ${city.waiting}`}</p>
       </div>
       <Licences now={licences} most={MOST} />
+      {eta.n > 0 && <p style={{ maxWidth: '60ch' }}>Όσοι περίμεναν βλέπουν σε πόση ώρα θα έχουν ταξί. Τις τελευταίες 30 μέρες βγήκε σωστό {eta.right} {eta.right === 1 ? 'φορά' : 'φορές'} στις {eta.n}.</p>}
       {city && city.drivers.length > 0 && (
         <section>
           <h2>Στον δρόμο <span className="soft">{city.drivers.length}</span></h2>

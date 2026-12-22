@@ -6,6 +6,7 @@ import { FRESH, WEB } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { settled } from '../lib/settings';
 import { City, type ToPlayer } from './city';
+import { remember, shifts } from './past';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
 const CROWD = 1000; // connections
@@ -29,6 +30,7 @@ const city = new City({
   },
   seal: (what, id) => seal(what, `city ${id} `),
   open: (ticket, id) => signed(ticket, `city ${id} `),
+  waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', e.message))),
 });
 
 function player(req: IncomingMessage) {
@@ -136,6 +138,9 @@ if (key('DATABASE_URL')) {
   const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null, null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');
   await look();
+  const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));
+  void past();
+  setInterval(past, 600_000);
   setInterval(look, 30_000); // the day's conversations run out, and come back, without anybody telling us
   postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', (e as Error).message));
 }

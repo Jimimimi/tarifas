@@ -76,13 +76,13 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 - Players with their own keys need a licence as well: it is about room in the city, not money.
 - The daily limit on conversations stays. When it is reached nobody new is let in, and the queue shows the countdown to 7. Friends with a key, and players with keys of their own, still get in: the web gives them a signed pass.
 
-**ETA.** For each driver we know how long they have been playing. From the shifts of the last 30 days we know how likely somebody who has played that long is to stop within the next *t* minutes. Adding up the drivers gives the chance that at least *k* licences come free by *t*. We show the middle 60% as a range:
+**ETA.** For each driver we know how long they have been playing. From the shifts of the last 30 days we know how much longer somebody who has played that long usually goes on. The evening is played out 400 times from there, with those who come in from the queue stopping again as well, and we show the middle 60% as a range:
 
 - fewer than 200 past shifts, or a top more than 2.5 times the bottom: only the place in the queue
-- top under 5 minutes: «σε λιγότερο από 5 λεπτά»
+- top under 5 or 10 minutes: «σε λιγότερο από 5 λεπτά»
 - otherwise «σε 10 με 20 λεπτά», in steps of 5, updated every 15 seconds
 
-It is a pure function, `server/eta.ts`, tested against the simulation. What was promised and what happened is written down, so that `/admin` can show how often it was right.
+It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9 times out of 10, because the range is rounded outwards. What was promised and what happened goes into the table `waits`, and `/admin` shows how often it was right.
 
 ## Seeing each other
 
@@ -169,7 +169,7 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
    - *Not tried yet:* real phones, a slow mobile connection, two cars that ram each other at speed.
 5. **Licences, queue, black screen, admin tab. Done.** *Done when the 21st player waits, gets in, and an idle one is replaced.*
 6. **The switch** to the droplet. Everything above has to be right first; what follows does not.
-7. **ETA.** Until then people see their place in the queue. *Done when it is right 6 times out of 10 in the simulation, with shifts drawn from our own data.*
+7. **ETA. Done**, but silent until there are 200 past shifts: until then people see their place in the queue. *Done when it is right 6 times out of 10 in the simulation, with shifts drawn from our own data.*
 8. **The radio.** Last, because it is off by default. *Done when, switched off, a search of everything the browser receives finds no trace of it.*
 
 **Not now:** paying to move up, shared traffic, notifications when it is your turn, nicknames and a leaderboard.
