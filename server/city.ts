@@ -1,0 +1,210 @@
+// The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
+// a test can run a whole evening in a moment. server/index.ts connects it to the world.
+import { DEFAULTS, type Settings } from '../lib/settings';
+import { spawn } from './spawns';
+
+const S = 1000;
+export const T = {
+  offer: 45 * S, // to take a licence, once somebody else is waiting
+  patience: 300 * S, // the same while nobody is
+  lost: 60 * S, // a place is kept this long after the connection drops
+  idle: 180 * S, warning: 30 * S,
+  grace: 20 * S, // after a restart only those come in who were in before
+  ticket: 180 * S, // how old a ticket may be. A new one goes out every minute
+  still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
+};
+/** What a cab says about itself besides where it is: bits of the last number. */
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, idle: 128 };
+const FASTEST = 70, EDGE = 9000; // metres a second, metres from Syntagma
+const JUMPS = 9; // times in a row that we do not believe it
+
+/** x, z, heading, speed, flags */
+export type Spot = [x: number, z: number, h: number, v: number, flags: number];
+export type Out = 'idle' | 'late' | 'elsewhere' | 'admin';
+export type ToPlayer =
+  | { t: 'wait'; place: number; of: number; shut?: true } // shut: the day's conversations are used up, and nobody new comes in
+  | { t: 'offer'; licence: number; secs: number | null } // null: nobody is waiting, take your time
+  | { t: 'seat'; licence: number; spawn: [string, number, number] }
+  | { t: 'back'; licence: number; at: Spot | null } // in the cab you had, where we last saw it, if we did
+  | { t: 'warn'; secs: number | null } // null: never mind
+  | { t: 'out'; why: Out }
+  | { t: 'ticket'; ticket: string }
+  | { t: 'set'; licences: number; radio?: true }; // while the radio is off, not even its name goes out
+
+type Person = {
+  id: string; state: 'wait' | 'offer' | 'drive';
+  since: number; // in the queue
+  priority: number; // always 0, until people can pay
+  licence: number;
+  offered: number; hurry: number; // when the offer was made, and since when somebody else wants it
+  started: number; touched: number; warned: number;
+  lost: number; // when the connection dropped, or 0
+  at: Spot | null; atTime: number; jumps: number;
+  told: string; ticketAt: number;
+};
+type Io = {
+  now(): number;
+  send(id: string, m: ToPlayer): void;
+  /** Hangs up, after everything that was sent has gone. */
+  close(id: string): void;
+  seal(what: string, id: string): string;
+  open(ticket: string, id: string): string | null;
+  chance?(): number;
+};
+
+export class City {
+  people = new Map<string, Person>();
+  shut = false;
+  private born: number;
+  private io: Io;
+  settings: Settings;
+  constructor(io: Io, settings: Settings = DEFAULTS) {
+    this.io = io;
+    this.settings = settings;
+    this.born = io.now();
+  }
+
+  private all(...states: Person['state'][]) {
+    return [...this.people.values()].filter((p) => states.includes(p.state));
+  }
+  /** Those still on the line, first in line first. Whoever has just lost the connection keeps the place but cannot be offered anything. */
+  private queue() {
+    return this.all('wait').sort((a, b) => b.priority - a.priority || a.since - b.since);
+  }
+  get counts() {
+    return { licences: this.settings.licences, driving: this.all('drive').length, offered: this.all('offer').length, waiting: this.all('wait').length };
+  }
+
+  join(id: string, ticket?: string) {
+    const now = this.io.now(), old = this.people.get(id);
+    if (old) {
+      Object.assign(old, { lost: 0, told: '', ticketAt: 0 });
+      if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
+    } else {
+      const p: Person = { id, state: 'wait', since: now, priority: 0, licence: 0, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
+      this.restore(p, ticket);
+      this.people.set(id, p);
+      if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
+    }
+    this.io.send(id, this.set());
+    this.settle();
+  }
+  /** After a restart people come back with what they had, signed by us. Later a ticket is worth nothing, or it would be a way past the queue. */
+  private restore(p: Person, ticket?: string) {
+    const now = this.io.now(), said = ticket && now - this.born < T.grace && this.io.open(ticket, p.id);
+    if (!said) return;
+    const [state, licence, since, issued] = said.split(' ');
+    if (+issued > this.born || now - +issued > T.ticket) return;
+    p.since = +since;
+    if (state === 'wait' || this.all('drive', 'offer').some((o) => o.licence === +licence)) return;
+    Object.assign(p, { state, licence: +licence, ...(state === 'drive' ? { started: +since } : { offered: now }) });
+  }
+  take(id: string) {
+    const p = this.people.get(id), now = this.io.now();
+    if (p?.state !== 'offer') return;
+    const s = spawn([...this.people.values()].flatMap((o) => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]] as [number, number]] : [])), this.io.chance);
+    Object.assign(p, { state: 'drive', started: now, touched: now, warned: 0, at: [s[1], s[2], 0, 0, 0], atTime: now, jumps: JUMPS, ticketAt: 0 }); // the first word from the page puts it on the road next to there
+    this.io.send(id, { t: 'seat', licence: p.licence, spawn: s });
+    this.settle();
+  }
+  leave(id: string) {
+    if (this.people.delete(id)) this.io.close(id), this.settle();
+  }
+  out(id: string, why: Out) {
+    if (!this.people.delete(id)) return;
+    this.io.send(id, { t: 'out', why });
+    this.io.close(id);
+    this.settle();
+  }
+  lost(id: string) {
+    const p = this.people.get(id);
+    if (p && !p.lost) (p.lost = this.io.now()), this.settle();
+  }
+  alive(id: string) {
+    const p = this.people.get(id);
+    if (!p) return;
+    p.touched = this.io.now();
+    if (p.warned) (p.warned = 0), this.io.send(id, { t: 'warn', secs: null });
+  }
+  /** Where the page says its cab is. A jump nobody could drive is not passed on, unless the page insists: it also puts a stuck cab back on the road. */
+  at(id: string, spot: unknown) {
+    const p = this.people.get(id), now = this.io.now();
+    if (p?.state !== 'drive' || !Array.isArray(spot) || spot.length !== 5 || !spot.every(Number.isFinite) || Math.abs(spot[0]) > EDGE || Math.abs(spot[1]) > EDGE) return;
+    const [x, z, h, v, f] = spot as Spot, far = p.at ? Math.hypot(x - p.at[0], z - p.at[1]) : 0;
+    if (far > 5 + (FASTEST * Math.min(now - p.atTime, 5 * S)) / S && ++p.jumps <= JUMPS) return;
+    p.jumps = 0;
+    p.at = [round(x, 100), round(z, 100), round(Math.atan2(Math.sin(h), Math.cos(h)), 1000), round(Math.max(-FASTEST, Math.min(FASTEST, v)), 10), f & (FLAG.idle - 1)];
+    p.atTime = now;
+  }
+  change(settings: Settings, shut = this.shut) {
+    const same = JSON.stringify(settings) === JSON.stringify(this.settings);
+    this.settings = settings;
+    this.shut = shut;
+    if (!same) for (const p of this.people.values()) this.io.send(p.id, this.set());
+    this.settle();
+  }
+  private set(): ToPlayer {
+    return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: true as const }) };
+  }
+
+  /** Hands out what is free, and tells those who wait where they stand. */
+  private settle() {
+    const now = this.io.now(), queue = this.queue();
+    if (!this.shut && now - this.born >= T.grace) {
+      const held = new Set(this.all('drive', 'offer').map((p) => p.licence));
+      for (let free = this.settings.licences - held.size; free > 0; free--) {
+        const i = queue.findIndex((p) => !p.lost);
+        if (i < 0) break;
+        const [p] = queue.splice(i, 1);
+        let licence = 1;
+        while (held.has(licence)) licence++;
+        held.add(licence);
+        Object.assign(p, { state: 'offer', licence, offered: now, hurry: 0, told: '', ticketAt: 0 });
+      }
+    }
+    // an offer runs out only while somebody else wants the licence
+    const wanted = !this.shut && queue.some((p) => !p.lost);
+    for (const p of this.all('offer')) {
+      p.hurry = wanted ? p.hurry || now : 0;
+      if (p.lost || p.told === `offer ${p.hurry}`) continue;
+      p.told = `offer ${p.hurry}`;
+      this.io.send(p.id, { t: 'offer', licence: p.licence, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null });
+    }
+    queue.forEach((p, i) => {
+      const told = `${i + 1} ${queue.length} ${this.shut}`;
+      if (p.lost || told === p.told) return;
+      p.told = told;
+      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(this.shut && { shut: true as const }) });
+    });
+    for (const p of this.people.values()) if (!p.lost && now - p.ticketAt > T.ticket / 3) (p.ticketAt = now), this.ticket(p);
+  }
+  /** What to show us if we are not here any more when they next call. */
+  private ticket(p: Person) {
+    const drive = p.state === 'drive';
+    this.io.send(p.id, { t: 'ticket', ticket: this.io.seal([p.state, p.licence, drive ? p.started : p.since, this.io.now()].join(' '), p.id) });
+  }
+
+  /** Once a second. */
+  tick() {
+    const now = this.io.now();
+    for (const p of [...this.people.values()]) if (p.lost && now - p.lost > T.lost) this.people.delete(p.id);
+    for (const p of this.all('offer')) if (p.hurry ? now - p.hurry > T.offer : now - p.offered > T.patience) this.out(p.id, 'late');
+    const wanted = this.all('wait').some((p) => !p.lost) && !this.shut;
+    for (const p of this.all('drive')) {
+      if (p.lost) continue;
+      if (!wanted) this.calm(p);
+      else if (p.warned) now - p.warned > T.warning && this.out(p.id, 'idle');
+      else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
+    }
+    this.settle();
+  }
+  private calm(p: Person) {
+    if (p.warned) (p.warned = 0), this.io.send(p.id, { t: 'warn', secs: null });
+  }
+  /** Every cab in the city, for everybody: licence, then its Spot. */
+  cabs(): [number, ...Spot][] {
+    const now = this.io.now();
+    return this.all('drive').flatMap((p): [number, ...Spot][] => (p.lost || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (now - p.atTime > T.still || now - p.touched > T.idle ? FLAG.idle : 0)]]));
+  }
+}
+const round = (n: number, by: number) => Math.round(n * by) / by;

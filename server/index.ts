@@ -1,0 +1,127 @@
+// The city server: one WebSocket for each player at /city. Next to it, not in it, runs the web: `npm run city`, port 5181.
+import { createServer, type IncomingMessage } from 'node:http';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { PLAYER, closed, seal, signed } from '../lib/guard';
+import { key, secret } from '../lib/keys';
+import { settled } from '../lib/settings';
+import { City, type ToPlayer } from './city';
+
+const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
+const CROWD = 1000; // connections
+const RATE = 25, BURST = 60; // messages a second from one page: ten places, and whatever is pressed
+const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
+const SILENCE = 20_000;
+
+if (!secret()) throw new Error('SESSION_SECRET is not set: the city could not tell who anybody is');
+type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; heard: boolean };
+let closing = false;
+const lines = new Map<WebSocket, Line>(), here = new Map<string, Line>(); // every connection, and the one each player is in the city with
+const post = (l: Line | undefined, text: string) => void (l?.ws.readyState === 1 && l.ws.send(text));
+
+const city = new City({
+  now: Date.now,
+  send: (id, m) => post(here.get(id), JSON.stringify(m)),
+  close: (id) => {
+    const l = here.get(id);
+    here.delete(id);
+    l?.ws.close(1000);
+  },
+  seal: (what, id) => seal(what, `city ${id} `),
+  open: (ticket, id) => signed(ticket, `city ${id} `),
+});
+
+function player(req: IncomingMessage) {
+  const jar = Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
+  return signed(jar[PLAYER], 'player');
+}
+/** Only our own pages. The port may differ: at home the page is on another one. */
+function ours(req: IncomingMessage) {
+  const from = req.headers.origin || '', host = `http://${req.headers.host}`;
+  return URL.canParse(from) && URL.canParse(host) && new URL(from).hostname === new URL(host).hostname;
+}
+
+const server = createServer((req, res) => {
+  const known = req.url === '/city';
+  res.writeHead(known ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(known ? JSON.stringify(city.counts) : '{}');
+});
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
+server.on('upgrade', (req, socket, head) => {
+  socket.on('error', () => socket.destroy());
+  const refuse = (why: string) => socket.end(`HTTP/1.1 ${why}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  let id: string | null = null;
+  try {
+    id = player(req);
+  } catch {} // a cookie that cannot be read is none
+  if (req.url !== '/city') return refuse('404 Not Found');
+  if (!ours(req) || !id) return refuse('403 Forbidden');
+  if (closing || lines.size >= CROWD) return refuse('503 Service Unavailable');
+  sockets.handleUpgrade(req, socket, head, (ws) => connected(ws, id));
+});
+
+function connected(ws: WebSocket, id: string) {
+  const l: Line = { ws, player: id, joined: false, tokens: BURST, heard: true };
+  lines.set(ws, l);
+  ws.on('pong', () => (l.heard = true));
+  ws.on('error', () => {});
+  ws.on('close', () => {
+    lines.delete(ws);
+    if (here.get(id) !== l) return; // they are in from another page by now, or not at all
+    here.delete(id);
+    city.lost(id);
+  });
+  ws.on('message', (data, binary) => {
+    l.heard = true;
+    if (l.tokens-- < 1) return ws.close(1008, 'too much');
+    let m: unknown;
+    try {
+      m = binary ? null : JSON.parse(String(data));
+    } catch {}
+    if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
+    const { t, ticket } = (m || {}) as { t?: string; ticket?: unknown };
+    if (t === 'join' && !l.joined) {
+      const other = here.get(id);
+      l.joined = true;
+      here.set(id, l);
+      if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
+      return city.join(id, typeof ticket === 'string' ? ticket : undefined);
+    }
+    if (here.get(id) !== l) return;
+    if (t === 'take') city.take(id);
+    else if (t === 'alive') city.alive(id);
+    else if (t === 'leave') city.leave(id);
+  });
+}
+
+// ten times a second to those who drive, once a second to those who wait
+let beat = 0;
+setInterval(() => {
+  beat++;
+  for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
+  const text = JSON.stringify({ t: 'cabs', now: Date.now(), cabs: city.cabs() });
+  for (const [id, l] of here) if ((city.people.get(id)?.state === 'drive' || beat % 10 === 0) && l.ws.bufferedAmount < SLOW) post(l, text);
+}, 100);
+setInterval(() => city.tick(), 1000);
+setInterval(() => {
+  for (const l of lines.values()) {
+    if (!l.heard) l.ws.terminate();
+    l.heard = false;
+    l.ws.ping();
+  }
+}, SILENCE);
+
+// Without a database, at home, the city runs as if nobody had ever changed anything.
+if (key('DATABASE_URL')) {
+  let last = Promise.resolve();
+  const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));
+  const { default: postgres } = await import('postgres');
+  await look();
+  setInterval(look, 30_000); // the day's conversations run out, and come back, without anybody telling us
+  postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', (e as Error).message));
+}
+
+server.listen(PORT, HOST, () => console.log(`The city is open at ${HOST}:${PORT}, with ${city.settings.licences} licences.`));
+for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => {
+  closing = true;
+  for (const l of lines.values()) l.ws.close(1012); // «back in a moment»: the pages call again, with their tickets
+  setTimeout(() => process.exit(0), 300);
+});

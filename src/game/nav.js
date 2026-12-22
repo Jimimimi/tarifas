@@ -8,6 +8,11 @@ export class Nav {
       if (!r.ok) throw new Error(`${f}.json: HTTP ${r.status}`);
       return r.json();
     })));
+    return this.read(g, p);
+  }
+
+  /** graph.json and places.json, already read: tools/robots.mts has no page to fetch them from. */
+  read(g, p) {
     this.names = g.names;
     this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
     this.hash = new Hash(40);

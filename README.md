@@ -9,6 +9,8 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 
 `npm run phone`, next to `npm run dev`, opens the game to phones on the same Wi-Fi.
 
+`npm run city` is the server of the shared city (`docs/multiplayer.md`), and `npm run robots -- --n 120` fills it with pretend drivers. The game does not use it yet. `npm test` runs its tests.
+
 ## Where things are
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.

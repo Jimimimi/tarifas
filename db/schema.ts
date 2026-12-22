@@ -113,3 +113,10 @@ export const usage = pgTable('usage', {
   key: text().notNull(),
   n: integer().notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.day, t.key] })]);
+
+/** What an admin can change about the city while it runs. See lib/settings.ts. */
+export const settings = pgTable('settings', {
+  key: text().primaryKey(),
+  value: jsonb().$type<unknown>().notNull(),
+  updatedAt: now('updated_at'),
+});
