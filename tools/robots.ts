@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { WebSocket } from 'ws';
 import { PLAYER, seal } from '../lib/guard';
-import type { ToPlayer } from '../server/city';
+import type { Cab, ToPlayer } from '../server/city';
+import type { Spawn } from '../server/spawns';
 import { Nav } from '../src/game/nav.js';
 
 const { values: o } = parseArgs({ options: {
@@ -27,12 +28,14 @@ class Robot {
   state = 'away';
   licence = 0;
   ticket?: string;
+  spawn: Spawn = ['', 0, 0];
   leg?: Leg;
   s = 0;
   v = 0;
   asked = 0;
   until = 0;
   heard = 0;
+  ahead = -1e12;
   pos: number[] = [0, 0, 0];
   tries = 0;
   place = 0;
@@ -54,8 +57,9 @@ class Robot {
   }
   hear(text: string) {
     seen.in++, (seen.bytes += text.length);
-    const m = JSON.parse(text) as ToPlayer | { t: 'cabs'; now: number; cabs: number[][] };
+    const m = JSON.parse(text) as ToPlayer | { t: 'cabs'; now: number; cabs: Cab[] };
     if (m.t === 'cabs') {
+      this.ahead = Math.max(this.ahead, m.now - Date.now()); // the city's clock is that much ahead of ours
       if (this.state === 'drive') this.heard && seen.gaps.push(Date.now() - this.heard), (this.heard = Date.now());
       if (new Set(m.cabs.map((c) => c[0])).size !== m.cabs.length) seen.twice++;
     }
@@ -65,12 +69,13 @@ class Robot {
       if (this.before && m.place > this.before) seen.behind++, (this.before = 0);
       (this.state = 'wait'), (this.place = m.place);
     }
+    if (m.t === 'offer') this.spawn = m.spawn;
     if (m.t === 'offer' && this.state !== 'offer') (this.state = 'offer'), setTimeout(() => this.say({ t: 'take' }), 1000 + Math.random() * 6000); // reads the black screen
     if (m.t === 'back') seen.back++, (this.state = 'drive'), (this.licence = m.licence);
     if (m.t === 'seat') {
       seen.seats++, seen.waits.push((Date.now() - this.asked) / 1000);
       (this.state = 'drive'), (this.licence = m.licence), (this.v = 0);
-      const near = nav.nearest(m.spawn[1], m.spawn[2], 150, (e) => e.main);
+      const near = nav.nearest(this.spawn[1], this.spawn[2], 150, (e) => e.main);
       if (near) (this.leg = { e: near.e, dir: 1, to: near.e.b }), (this.s = near.s);
       const long = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283 * Math.random());
       this.until = Date.now() + +o.shift! * 60_000 * Math.exp(1.1 * long);
@@ -97,7 +102,7 @@ class Robot {
     }
     const [x, z, dx, dz] = nav.at(e, this.s, dir), side = (dir > 0 ? e.fwd : e.bwd).at(-1) ?? 0;
     this.pos = [x - dz * side, z + dx * side, Math.atan2(dz, dx)];
-    this.say([...this.pos.map((n) => +n.toFixed(3)), +this.v.toFixed(1), want < this.v ? 2 : 0]);
+    this.say([...this.pos.map((n) => +n.toFixed(3)), +this.v.toFixed(1), want < this.v ? 2 : 0, Date.now() + this.ahead]);
   }
 }
 

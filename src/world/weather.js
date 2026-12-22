@@ -2,17 +2,17 @@
 import * as THREE from 'three';
 import { U } from './materials.js';
 import { roads } from './roads.js';
+import { skyAt } from '../game/clock.js';
 
 export class Weather {
-  constructor(scene, city, nav) {
+  constructor(scene, city, nav, clock) {
     this.city = city;
+    this.clock = clock;
     this.nav = roads.nav = nav; // wet and dry, the asphalt is worn along the lanes
-    this.mode = 'auto';
-    this.cover = 0.1;
-    this.rain = 0;
-    this.wet = 0;
-    this.target = { cover: 0.1, rain: 0 };
-    this.timer = 100 + Math.random() * 90;
+    this.mode = 'auto'; // the city's. The others, 'clear' and 'rain', are for tests
+    this.cover = this.rain = this.wet = 0;
+    this.target = { cover: 0, rain: 0 };
+    this.snap();
 
     const N = 3200;
     const g = new THREE.InstancedBufferGeometry();
@@ -68,26 +68,24 @@ export class Weather {
     this.mode = mode;
     if (mode === 'clear') Object.assign(this.target, { cover: 0.05, rain: 0 });
     if (mode === 'rain') Object.assign(this.target, { cover: 1, rain: 0.85 });
-    if (mode === 'auto') this.timer = 60;
   }
-  /** Jump straight to the current target. */
+  /** As it is now, for somebody who was not here: the last minutes in a moment. The streets take that long to dry. */
   snap() {
-    Object.assign(this, { cover: this.target.cover, rain: this.target.rain, wet: this.target.rain > 0 ? 1 : this.wet });
+    if (this.mode !== 'auto') return void Object.assign(this, { cover: this.target.cover, rain: this.target.rain, wet: this.target.rain > 0 ? 1 : this.wet });
+    this.wet = 0;
+    for (let s = 360; s >= 0; s--) this.follow(1, this.clock.frame - s * 1000);
   }
-
-  update(dt, car, sky) {
-    if (this.mode === 'auto' && (this.timer -= dt) < 0) {
-      const r = Math.random();
-      if (this.target.rain > 0) Object.assign(this.target, r < 0.6 ? { cover: 0.55, rain: 0 } : { cover: 0.1, rain: 0 });
-      else if (r < 0.45) Object.assign(this.target, { cover: 1, rain: 0.35 + Math.random() * 0.65 });
-      else Object.assign(this.target, { cover: Math.random() * 0.5, rain: 0 });
-      this.timer = 110 + Math.random() * 130;
-    }
+  follow(dt, now) {
+    if (this.mode === 'auto') this.target = skyAt(now);
     const go = (a, b, r) => a + Math.max(-r * dt, Math.min(r * dt, b - a));
     this.cover = go(this.cover, this.target.cover, 1 / 28);
     // rain waits for the clouds
     this.rain = go(this.rain, this.cover > 0.8 ? this.target.rain : 0, 1 / 14);
     this.wet = go(this.wet, this.rain > 0.03 ? 1 : 0, this.rain > 0.03 ? this.rain / 22 : 1 / 150);
+  }
+
+  update(dt, car, sky) {
+    this.follow(dt, this.clock.frame);
     U.rain.value = this.rain;
     U.wet.value = this.wet;
     this.drops.visible = this.splash.visible = this.rain > 0.01;

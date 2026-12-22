@@ -1,0 +1,106 @@
+// The black screen between the menu and the street: who else is out there, the place in the queue, and why somebody was put out.
+import { dots } from './cabs.js';
+
+const OUT = {
+  idle: ['Η άδειά σας πέρασε στον επόμενο.', 'Λείπατε, και περίμενε κόσμος.'],
+  late: ['Η σειρά σας πέρασε.', 'Η άδεια σάς περίμενε, αλλά δεν την πήρατε.'],
+  elsewhere: ['Συνεχίζετε σε άλλη καρτέλα.', 'Κάθε παίκτης έχει μία άδεια, και την πήρατε εκεί.'],
+  admin: ['Σας πήραν την άδεια.', 'Το αποφάσισε ο διαχειριστής του παιχνιδιού.'],
+  lost: ['Χάθηκε η σύνδεση.', 'Λείψατε πάνω από ένα λεπτό και η άδειά σας δόθηκε αλλού.'],
+};
+
+export class Door {
+  constructor(root) {
+    this.e = document.createElement('div');
+    this.e.className = 'door';
+    this.e.setAttribute('role', 'dialog');
+    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="athens"></div><button class="go"></button><button class="back"></button></div>';
+    root.append(this.e);
+    const at = (s) => this.e.querySelector(s);
+    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), map: at('.athens'), go: at('.go'), back: at('.back') });
+    this.go.onclick = () => this.onGo?.();
+    this.back.onclick = () => this.onBack?.();
+    this.open = false;
+  }
+  /** look: which of the parts are there. */
+  show(look, { sign = '', head, says = [], go = '', back = '' }) {
+    if (!this.open) this.title = document.title;
+    this.open = true;
+    this.e.dataset.look = look;
+    this.e.classList.add('on');
+    this.sign.textContent = sign;
+    if (this.head.textContent !== head) this.head.textContent = head;
+    this.text.innerHTML = says.filter(Boolean).map((s) => `<p>${s}</p>`).join('');
+    this.go.hidden = !go;
+    this.back.hidden = !back;
+    this.label = go;
+    this.back.textContent = back;
+    this.done = undefined;
+    this.ready(true);
+  }
+  close() {
+    this.open = false;
+    this.e.classList.remove('on');
+    this.call(false);
+  }
+  /** The street outside is still loading. */
+  progress(p) {
+    this.done = p;
+    this.go.disabled = true;
+    this.go.textContent = `Φορτώνει ο δρόμος… ${Math.round(p * 100)}%`;
+    this.go.style.setProperty('--done', `${Math.round(p * 100)}%`);
+  }
+  ready(quiet) {
+    this.go.disabled = false;
+    this.go.textContent = this.label;
+    if (!quiet && !document.body.classList.contains('touch')) this.go.focus({ preventScroll: true });
+  }
+
+  calling(late) {
+    this.show('calling', { head: late ? 'Η πόλη δεν απαντάει.' : 'Μπαίνουμε στην πόλη…', says: [late && 'Ξαναδοκιμάζουμε μόνοι μας, μην κλείσετε τη σελίδα.'], back: late ? 'Πίσω στο μενού' : '' });
+  }
+  waiting({ place, of, shut, soon }, licences) {
+    if (soon) return this.show('calling', { head: 'Η πόλη μόλις ξανάνοιξε.', says: ['Όσοι οδηγούσαν παίρνουν πρώτοι πίσω τα ταξί τους. Μπαίνετε σε λίγα δευτερόλεπτα.'], back: 'Πίσω στο μενού' });
+    const behind = of - place;
+    this.show('waiting', {
+      sign: place, head: place === 1 ? 'Είστε ο επόμενος στην ουρά.' : `Είστε στη θέση ${place} της ουράς.`,
+      says: shut ? ['Οι κουβέντες της ημέρας τελείωσαν. Μόλις ανοίξουν οι καινούργιες, η ουρά συνεχίζει από εκεί που έμεινε.']
+        : [licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} άδειες ταξί, και τις έχουν όλες άλλοι.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`],
+      back: 'Βγαίνω από την ουρά',
+    });
+  }
+  /** The licence, and what there is to know about the city. short: they have read it before. */
+  offer(licence, licences, short) {
+    this.show('offer', {
+      sign: licence, head: licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και είναι δική σας.' : `Η πόλη έχει ${licences} άδειες ταξί. Η δική σας είναι η ${licence}.`,
+      says: short ? [] : [
+        'Τα ταξί με <b>αριθμό στην οροφή</b> τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.',
+        'Όσα λέτε στους πελάτες <b>δεν τα ακούν</b> οι άλλοι οδηγοί.',
+        'Οδηγείτε όσο θέλετε. Μόνο όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά.',
+      ],
+      go: 'Πάμε',
+    });
+  }
+  /** secs: until the licence goes to the next one, or null while nobody wants it. */
+  hurry(secs) {
+    const e = this.text.querySelector('.hurry') || this.text.appendChild(Object.assign(document.createElement('p'), { className: 'hurry' }));
+    e.textContent = secs === null ? '' : `Περιμένει κόσμος. Η άδεια μένει δική σας για ${secs}″ ακόμη.`;
+  }
+  out(why) {
+    const [head, says] = OUT[why];
+    this.show('out', { head, says: [says], go: why === 'elsewhere' ? 'Να συνεχίσω εδώ' : 'Ξανά στην πόλη', back: 'Πίσω στο μενού' });
+  }
+  /** The other cabs, while somebody waits. */
+  cabs(list) {
+    if (this.e.dataset.look !== 'waiting') return;
+    this.map.innerHTML = dots(list.map(([, x, z]) => [x, z])).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
+  }
+  /** It is their turn, and they may be looking at something else. */
+  call(on) {
+    clearInterval(this.blink);
+    if (this.title) document.title = this.title;
+    if (!on) return;
+    let k = 0;
+    this.blink = setInterval(() => (document.title = k++ % 2 ? this.title : 'Η σειρά σας!'), 900);
+  }
+}

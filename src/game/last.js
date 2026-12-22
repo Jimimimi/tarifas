@@ -1,4 +1,4 @@
-// Where the last shift stopped, kept in the browser: the cab, the hour, the weather, the radio and whoever was in the back.
+// Where the last shift stopped, kept in the browser: the cab, the radio and whoever was in the back. The hour and the weather are the city's.
 import * as THREE from 'three';
 import { RANKS } from './fares.js';
 
@@ -18,7 +18,7 @@ function read(key) {
 
 /** The shift to go back to, or null. money, done, good and stars are the earnings, spot is where the cab was. */
 export function recall() {
-  const earned = read('tarifas'), spot = read(STORE), there = [spot?.x, spot?.z, spot?.h, spot?.hour].every(Number.isFinite);
+  const earned = read('tarifas'), spot = read(STORE), there = [spot?.x, spot?.z, spot?.h].every(Number.isFinite);
   if (!earned?.done && !there) return null;
   const { money = 0, done = 0, good = done, stars = [] } = earned || {};
   return { money, stars, rank: RANKS.filter((r) => good >= r.from).at(-1).el, spot: there ? spot : null };
@@ -48,11 +48,11 @@ export class Last {
     this.keep();
   }
   keep() {
-    const { car, clock, fares, nav, sound, weather } = this.g, { mode, cover, rain, wet } = weather;
+    const { car, fares, nav, sound } = this.g;
     this.kept ||= fares.t > SHORT || !!fares.ride;
     if (!this.kept) return;
     const road = nav.nearest(car.x, car.z, 40, (e) => e.name);
-    const spot = { x: car.x, z: car.z, h: car.h, hour: clock.hour, mode, cover, rain, wet, dial: sound.dialAt, street: road && nav.names[road.e.name][0], ride: this.ride(fares.ride) };
+    const spot = { x: car.x, z: car.z, h: car.h, dial: sound.dialAt, street: road && nav.names[road.e.name][0], ride: this.ride(fares.ride) };
     try {
       localStorage.setItem(STORE, JSON.stringify(spot));
     } catch {}

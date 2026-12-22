@@ -13,7 +13,7 @@
     "start": "next start -H localhost -p 5180",
     "city": "tsx server/index.ts",
     "robots": "tsx tools/robots.ts",
-    "test": "tsx --test server/*.test.ts",
+    "test": "tsx --test server/*.test.ts src/*/*.test.js",
     "db": "node tools/db.mjs",
     "phone": "node tools/phone.mjs",
     "fetch": "node tools/fetch-osm.mjs",

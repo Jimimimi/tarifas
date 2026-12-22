@@ -112,7 +112,8 @@ setInterval(() => {
   }
 }, SILENCE);
 
-// Without a database, at home, the city runs as if nobody had ever changed anything.
+// Without a database, at home, the city runs as if nobody had ever changed anything. CITY_LICENCES=1 npm run city: to try the queue alone.
+if (+(process.env.CITY_LICENCES || 0)) city.change({ ...city.settings, licences: +process.env.CITY_LICENCES! });
 if (key('DATABASE_URL')) {
   let last = Promise.resolve();
   const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null, null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));

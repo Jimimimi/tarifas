@@ -113,20 +113,22 @@ export class Car {
     this.rpm += (Math.min(target, 6.2) - this.rpm) * Math.min(1, dt * 5);
   }
 
-  hit(nx, nz, depth, kind, bounce = 0.25) {
-    this.x += nx * depth;
-    this.z += nz * depth;
+  /** by: whoever we hit, if somebody drives it. Then each of the two takes half of the blow, on their own page, also the one who stood still. */
+  hit(nx, nz, depth, kind, bounce = 0.25, by = null) {
+    const half = by ? 0.5 : 1;
+    this.x += nx * depth * half;
+    this.z += nz * depth * half;
     const c = Math.cos(this.h), s = Math.sin(this.h);
     let vx = c * this.v - s * this.side, vz = s * this.v + c * this.side;
-    const into = -(vx * nx + vz * nz);
+    const own = -(vx * nx + vz * nz), into = own + (by ? by.vx * nx + by.vz * nz : 0);
     if (into <= 0) return;
-    vx += nx * into * (1 + bounce);
-    vz += nz * into * (1 + bounce);
+    vx += nx * into * (1 + bounce) * half;
+    vz += nz * into * (1 + bounce) * half;
     // scraping along costs speed too
     const k = 1 - Math.min(0.25, into * 0.03);
     this.v = (vx * c + vz * s) * k;
     this.side = (-vx * s + vz * c) * 0.4;
-    if (into > 0.6) this.hits.push({ force: into, kind });
+    if (into > 0.6) this.hits.push({ force: into, own, kind });
   }
 
   collide(movers) {
@@ -134,8 +136,8 @@ export class Car {
     for (const o of [1.45, 0.45, -0.55, -1.4]) {
       const c = Math.cos(this.h), s = Math.sin(this.h);
       let px = this.x + c * o, pz = this.z + s * o;
-      const push = (nx, nz, depth, kind, b) => {
-        this.hit(nx, nz, depth, kind, b);
+      const push = (nx, nz, depth, kind, b, by) => {
+        this.hit(nx, nz, depth, kind, b, by);
         px += nx * depth;
         pz += nz * depth;
       };
@@ -181,7 +183,7 @@ export class Car {
     }
     eu /= d;
     ev /= d;
-    push(eu * c - ev * s, eu * s + ev * c, depth, kind, 0.1);
+    push(eu * c - ev * s, eu * s + ev * c, depth, kind, 0.1, mover?.licence ? mover : null);
     if (mover) mover.struck = 2.5;
   }
 

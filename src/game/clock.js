@@ -1,0 +1,47 @@
+// The city's clock. The hour and the weather are worked out from it alone, so every page has the same ones without being told.
+const HOUR = 150_000; // milliseconds: an hour of the day passes in two and a half minutes, and a day in an hour
+const FIRST = 17; // the hour in the city when any real hour begins: at seven, when people come, it is a late afternoon
+
+export const hourAt = (ms) => (ms / HOUR + FIRST) % 24;
+
+/** Clouds and rain. Two slow waves, of 17 and of 7.3 minutes, that never meet the same way twice: it rains about a fifth of the time, a few minutes at a stretch. */
+export function skyAt(ms) {
+  const t = (ms / 1000) * 2 * Math.PI, w = Math.sin(t / 1020) + 0.7 * Math.sin(t / 437 + 1);
+  return w > 0.75 ? { cover: 1, rain: Math.min(1, 0.35 + (w - 0.75) * 0.8) } : { cover: Math.min(0.7, Math.max(0.05, 0.32 + w * 0.42)), rain: 0 };
+}
+
+const TURN = 0.05; // how much faster or slower it may run while it is being set
+const FAR = 2000; // off by more than this it jumps
+
+export class Clock {
+  constructor(local = () => performance.now(), first = Date.now()) {
+    this.local = local;
+    this.off = this.best = first - local(); // until the city says better, this computer's own
+    this.told = false;
+    this.moved = 0; // hours, for tests only
+    this.frame = this.now; // the moment that is being drawn
+  }
+  /** Milliseconds, the same everywhere. Never runs backwards, unless it was far off. */
+  get now() {
+    return this.local() + this.off;
+  }
+  /** The city has said what time it is. What came quickest is nearest to the truth; its advantage wears off, because no two clocks run alike. */
+  heard(now) {
+    const off = now - this.local();
+    if (!this.told) (this.told = true), (this.best = off);
+    this.best = Math.max(off, this.best - 0.02);
+  }
+  /** Once for each picture. at: its moment, by the browser. True if the clock had to jump. */
+  tick(dt, at) {
+    const d = this.best - this.off, most = dt * 1000 * TURN, jump = Math.abs(d) > FAR;
+    this.off += jump ? d : Math.max(-most, Math.min(most, d));
+    this.frame = at + this.off;
+    return jump;
+  }
+  get hour() {
+    return (hourAt(this.frame) + this.moved + 24) % 24;
+  }
+  set hour(h) {
+    this.moved = h - hourAt(this.frame);
+  }
+}

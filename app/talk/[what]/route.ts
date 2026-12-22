@@ -1,10 +1,11 @@
 // The part of the conversation that needs keys. The browser only ever sees /talk/*.
+import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { maybeDb } from '@/lib/db';
 import { friend, welcome } from '@/lib/friends';
-import { OPENS, PLAYER, closed, count, crowded, dry, limited, ours, ranDry, signed, wait } from '@/lib/guard';
+import { OPENS, PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranDry, seal, signed, wait } from '@/lib/guard';
 import { key, secret } from '@/lib/keys';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
@@ -92,6 +93,23 @@ async function greet(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
     return json({ error: 'failed' }, 502);
   }
 }
+const PASS = 24 * 3600e3; // how long a pass is good for, once somebody is on their way to the city
+/** Somebody is about to call the city (server/index.ts), which has to know who they are. Friends, and those with keys of their own, get a pass:
+    it lets them in also when everybody's conversations are used up. It is here and not in /play because the keys only come along to /talk. */
+async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
+  if (!secret()) return json({ error: 'closed' }, 503);
+  let id = signed(jar.get(PLAYER)?.value, 'player'), free = !!own(jar);
+  try {
+    if (await maybeDb()) {
+      if (!id && (await crowded(req.headers, 'join'))) return json({ error: 'enough' }, 429);
+      free ||= !!(await friend(jar));
+    }
+  } catch (e) {
+    console.warn('[talk] join:', (e as Error).message); // the city can be entered without
+  }
+  if (!id) jar.set(PLAYER, seal((id = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
+  return json(free ? { pass: seal(String(Date.now() + PASS), `pass ${id} `) } : {});
+}
 export async function DELETE(req: Request, { params }: RouteContext<'/talk/[what]'>) {
   if ((await params).what !== 'keys' || !ours(req)) return json({ error: 'no such thing' }, 404);
   drop(await cookies());
@@ -102,6 +120,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
   const { what } = await params, jar = await cookies(), player = ours(req) && signed(jar.get(PLAYER)?.value, 'player');
   if (what === 'keys' && ours(req)) return bring(req, jar);
   if (what === 'friend' && ours(req)) return greet(req, jar);
+  if (what === 'join' && ours(req)) return join(req, jar);
   if (!player) return json({ error: 'not yours' }, 403);
   if (!Object.hasOwn(ASK, what)) return json({ error: 'no such thing' }, 404);
   try {

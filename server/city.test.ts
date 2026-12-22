@@ -23,7 +23,7 @@ test('whoever comes to a full city waits, and gets the first licence that comes 
   c.city.join('c'), c.city.join('d');
   assert.deepEqual([c.last('c', 'wait'), c.last('d', 'wait')], [{ t: 'wait', place: 1, of: 2 }, { t: 'wait', place: 2, of: 2 }]);
   c.city.leave('a');
-  assert.deepEqual(c.last('c', 'offer'), { t: 'offer', licence: 1, secs: 45 }); // d wants it too
+  assert.deepEqual(c.last('c', 'offer'), { t: 'offer', licence: 1, secs: 45, spawn: SPAWNS[0] }); // d wants it too
   assert.deepEqual(c.last('d', 'wait'), { t: 'wait', place: 1, of: 1 });
   c.city.take('c');
   assert.equal(c.last('c', 'seat')?.licence, 1);
@@ -70,7 +70,7 @@ test('with nobody waiting an idle driver stays, and a warning is taken back when
 test('a lost connection keeps its place for a minute', () => {
   const c = open(1);
   c.drive('a');
-  c.city.at('a', [80, 45, 1, 3, 0]);
+  c.city.at('a', [80, 45, 1, 3, 0, c.t]);
   c.city.join('b'), c.city.join('c');
   c.city.lost('a'), c.wait(50);
   assert.deepEqual(c.city.cabs(), []); // the others do not see it meanwhile
@@ -102,7 +102,7 @@ test('an offer that nobody has answered yet survives a restart as well', () => {
   c.city.join('a'), c.city.join('b'), c.wait(1);
   const n = open(1, c.t + 2000, false);
   n.city.join('b', c.last('b', 'ticket')!.ticket), n.city.join('a', c.last('a', 'ticket')!.ticket);
-  assert.deepEqual([n.last('a', 'offer'), n.last('b', 'wait')?.place], [{ t: 'offer', licence: 1, secs: 45 }, 1]);
+  assert.deepEqual([n.last('a', 'offer'), n.last('b', 'wait')?.place], [{ t: 'offer', licence: 1, secs: 45, spawn: SPAWNS[0] }, 1]);
   n.city.take('a');
   assert.equal(n.last('a', 'seat')?.licence, 1);
 });
@@ -163,16 +163,28 @@ test('impossible jumps are not passed on, but a cab may be put back on the road'
   const c = open();
   c.drive('a');
   const at = () => c.city.cabs()[0].slice(1, 3);
-  c.city.at('a', [80, 45, 0, 3, 255]);
-  assert.deepEqual(c.city.cabs()[0], [1, 80, 45, 0, 3, 127]); // the page cannot say it is a ghost
-  c.city.at('a', [900, 900, 0, 0, 0]);
+  c.city.at('a', [80, 45, 0, 3, 255, c.t]);
+  assert.deepEqual(c.city.cabs()[0], [1, 80, 45, 0, 3, 127, 0]); // the page cannot say it is a ghost
+  c.city.at('a', [900, 900, 0, 0, 0, c.t]);
   assert.deepEqual(at(), [80, 45]);
-  for (let i = 0; i < 9; i++) c.city.at('a', [900, 900, 0, 0, 0]);
+  for (let i = 0; i < 9; i++) c.city.at('a', [900, 900, 0, 0, 0, c.t]);
   assert.deepEqual(at(), [900, 900]);
-  for (const bad of [null, [1, 2], [NaN, 0, 0, 0, 0], ['1', 2, 3, 4, 5], [1e9, 0, 0, 0, 0]]) c.city.at('a', bad);
+  for (const bad of [null, [1, 2], [NaN, 0, 0, 0, 0, 0], ['1', 2, 3, 4, 5, 6], [1e9, 0, 0, 0, 0, 0]]) c.city.at('a', bad);
   assert.deepEqual(at(), [900, 900]);
   c.wait(4);
   assert.equal(c.city.cabs()[0][5] & FLAG.idle, FLAG.idle);
+});
+test('a place comes with its age, whatever the page says about the time', () => {
+  const c = open(), age = (when: number) => (c.city.at('a', [80, 45, 0, 0, 0, when]), c.city.cabs()[0][6]);
+  c.drive('a');
+  assert.deepEqual([age(c.t - 70), age(c.t + 5000), age(c.t - 60_000), age(0)], [70, 0, 1000, 1000]);
+});
+test('two who are offered a cab at the same time do not start on top of each other', () => {
+  const c = open(3);
+  c.city.join('a'), c.city.join('b');
+  assert.notDeepEqual(c.last('a', 'offer')?.spawn, c.last('b', 'offer')?.spawn);
+  c.city.take('a'), c.city.join('d');
+  assert.equal(new Set(['a', 'b', 'd'].map((id) => c.last(id, 'offer')?.spawn[0])).size, 3); // a has not said yet where it is
 });
 test('a new driver starts near somebody, but not on top of anybody', () => {
   assert.equal(spawn([[80, 45]])[0], 'Ζάππειο'); // Syntagma itself is taken

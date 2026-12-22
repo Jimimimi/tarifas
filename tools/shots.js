@@ -1,10 +1,11 @@
-// Dev helper for screenshots: starts a shift and offers camera controls.
+// Dev helper for screenshots: starts a shift and offers camera controls. Open the page with ?alone, or the city decides the hour and the weather.
 export async function ready(dbg0, { hour = 11, weather = 'clear' } = {}) {
-  while (!document.querySelector('.go') || document.querySelector('.go').disabled) {
+  if (!new URLSearchParams(location.search).has('alone')) throw new Error('open the page with ?alone');
+  while (!document.querySelector('.start') || document.querySelector('.start').disabled) {
     await new Promise((r) => setTimeout(r, 100));
     if (performance.now() > 28000) throw new Error('not loaded');
   }
-  document.querySelector('.go').click();
+  document.querySelector('.start').click();
   const d = window.dbg;
   d.fares.save = () => {}; // tests never touch the player's own record
   d.weather.set(weather);

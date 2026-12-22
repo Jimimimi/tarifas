@@ -14,8 +14,6 @@ const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 const bare = (to) => to.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''); // a place without its article
 const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 
-const two = (n) => String(Math.floor(n)).padStart(2, '0'), oclock = (hour) => `${two(hour)}:${two((hour % 1) * 60)}`;
-
 const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
 
@@ -217,6 +215,22 @@ export class Hud {
     clearTimeout(this.toT);
     this.toT = setTimeout(() => this.to.classList.remove('on'), secs * 1000);
   }
+  /** Nobody has touched anything and others wait: secs until the licence is gone, or null. */
+  warn(secs) {
+    clearInterval(this.warnT);
+    this.wn ??= this.root.appendChild(el('div', 'warn'));
+    this.wn.classList.toggle('on', secs !== null);
+    if (secs === null) return;
+    const end = performance.now() + secs * 1000, tick = () => (this.wn.innerHTML = `<b>Είστε εκεί;</b> Περιμένει κόσμος. Αν δεν αγγίξετε κάτι, σε ${Math.max(0, Math.round((end - performance.now()) / 1000))}″ η άδεια περνάει στον επόμενο.`);
+    this.warnT = setInterval(tick, 500);
+    tick();
+  }
+  /** The line to the city is cut: one drives on, alone. */
+  cut(on) {
+    if (!on && !this.lone) return;
+    this.lone = on;
+    this.toast(on ? 'Χάθηκαν οι άλλοι οδηγοί. Ξανασυνδεόμαστε…' : 'Οι άλλοι οδηγοί είναι ξανά εδώ.', on ? 6 : 2.6);
+  }
   prompt(t) {
     if (t === this.last) return;
     this.last = t;
@@ -267,14 +281,14 @@ export class Hud {
   /** The last shift in the menu: what was earned, and where it stopped. */
   old({ money, stars, rank, spot }) {
     const mean = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 5, { ride } = spot || {};
-    const where = spot && `${spot.street ? `${spot.street}, ` : ''}${oclock(spot.hour)}.`;
+    const where = spot?.street ? `${spot.street}.` : '';
     const rider = ride ? ` Μέσα περιμένει ${ride.p.woman ? 'μια πελάτισσα' : 'ένας πελάτης'} για ${bare(ride.dest.el)}.` : '';
     return `<div class="old"><b>Η βάρδια σας</b>
       <p><strong>${euro(money)}</strong><span>★ ${mean.toFixed(1).replace('.', ',')}</span><span>${esc(rank)}</span></p>
-      ${spot ? `<p>${esc(where + rider)}</p>` : ''}
+      ${where || rider ? `<p>${esc((where + rider).trim())}</p>` : ''}
       <p class="wipe">Ξεκινάτε από την αρχή. Η παλιά βάρδια σβήνεται μόλις πατήσετε το κουμπί.</p></div>`;
   }
-  /** was: the shift to go back to, or null. start(again, hour, weather). */
+  /** was: the shift to go back to, or null. start(again). */
   menu(start, was) {
     const m = el('div', 'menu', `
       <div class="panel">
@@ -284,14 +298,7 @@ export class Hud {
         <div class="set">
         <p class="pal" role="status"></p>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div></section>
-        ${was ? this.old(was) : ''}<fieldset><legend>Βάρδια</legend>
-          <label><input type="radio" name="t" value="10"><span>Πρωί</span></label>
-          <label><input type="radio" name="t" value="17.3" checked><span>Απόγευμα</span></label>
-          <label><input type="radio" name="t" value="21"><span>Νύχτα</span></label></fieldset>
-        <fieldset><legend>Καιρός</legend>
-          <label><input type="radio" name="w" value="auto" checked><span>Άστατος</span></label>
-          <label><input type="radio" name="w" value="clear"><span>Καθαρός</span></label>
-          <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
+        ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
         <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
@@ -319,7 +326,6 @@ export class Hud {
     this.own(m);
     const b = m.querySelector('.start'), need = m.querySelector('.need'), other = m.querySelector('.other');
     if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
-    const value = (n) => m.querySelector(`[name=${n}]:checked`).value;
     let again = !!was, go = '';
     const choose = () => {
       m.classList.toggle('again', again);
@@ -343,15 +349,14 @@ export class Hud {
       m.classList.add('off');
       setTimeout(() => m.remove(), 700);
       this.root.classList.add('playing');
-      start(again, +value('t'), value('w'));
+      start(again);
     };
-    m.addEventListener('change', () => this.onPreview?.(+value('t'), value('w')));
     if (other) other.onclick = () => {
       again = !again;
       choose();
       b.disabled = true;
       this.progress(0);
-      this.onAgain?.(again, +value('t'), value('w'));
+      this.onAgain?.(again);
     };
     this.ready = () => {
       this.readyAt ??= Math.round(performance.now());
@@ -375,7 +380,8 @@ export class Hud {
   /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
   async others(m) {
     if (!document.hidden) {
-      const { n, cabs } = await fetch('live').then((r) => r.json()).catch(() => ({ n: 0, cabs: [] })), f = m.querySelector('.others');
+      const { n, cabs, now } = await fetch('live').then((r) => r.json()).catch(() => ({ n: 0, cabs: [] })), f = m.querySelector('.others');
+      if (now) this.onTime?.(now);
       f.hidden = !n;
       f.firstChild.textContent = `Παίζουν τώρα ${n} ταρίφες`;
       f.lastChild.innerHTML = dots(cabs).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
@@ -384,13 +390,14 @@ export class Hud {
   }
 }
 
-/** A fold-out paper map. It never shows where you are. */
+/** A fold-out paper map. It shows where the others are, never where you are. */
 export class PaperMap {
   constructor(root, nav) {
     this.nav = nav;
     this.c = el('canvas', 'map');
     root.append(this.c);
     this.view = null;
+    this.cabsAt = 0;
     const down = new Map(); // fingers, or the mouse
     const grip = () => {
       const [a, b = a] = [...down.values()];
@@ -423,8 +430,35 @@ export class PaperMap {
     this.view ??= { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
     this.draw();
   }
+  /** The other players' cabs, a few times a second while the map is open. */
+  update(cabs) {
+    const now = performance.now();
+    if (!this.open || now - this.cabsAt < 300) return;
+    this.cabsAt = now;
+    this.cabs = cabs;
+    this.over();
+  }
+  over() {
+    const g = this.c.getContext('2d'), { x, z, k } = this.view, W = this.c.width / this.pr, H = this.c.height / this.pr;
+    g.drawImage(this.paper, 0, 0, W, H);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '800 13px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    for (const c of this.cabs?.values() || []) {
+      const a = (c.x - x) * k + W / 2, b = (c.z - z) * k + H / 2;
+      g.fillStyle = '#ffc400';
+      g.strokeStyle = '#16150f';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.roundRect(a - 13, b - 10, 26, 20, 5);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#16150f';
+      g.fillText(c.licence, a, b + 1);
+    }
+  }
   draw() {
-    const pr = Math.min(devicePixelRatio, 2), W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
+    const pr = (this.pr = Math.min(devicePixelRatio, 2)), W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
     this.c.width = W * pr;
     this.c.height = H * pr;
     const g = this.c.getContext('2d'), { x, z, k } = this.view;
@@ -520,5 +554,11 @@ export class PaperMap {
     g.textAlign = 'left';
     g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
     g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors`, 16, H - 16);
+    // the map stays as it is until it is moved; the cabs on top of it do not
+    const { paper } = (this.paper ??= document.createElement('canvas'), this);
+    paper.width = this.c.width;
+    paper.height = this.c.height;
+    paper.getContext('2d').drawImage(this.c, 0, 0);
+    this.over();
   }
 }

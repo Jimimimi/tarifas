@@ -92,8 +92,8 @@ export async function wait(friend: string | null) {
   const [r] = await rows<{ secs: number }>(sql`select ceil(extract(epoch from (${round} + ${OPENS} * interval '1 hour') at time zone 'Europe/Athens' - now()))::int as secs`);
   return r.secs;
 }
-/** Too much from one address in a day to be people: shifts, and letters of notes. */
-const CROWD = { start: 300, log: 8e6, keys: 60 };
+/** Too much from one address in a day to be people: shifts, new players on their way to the city, and letters of notes. */
+const CROWD = { start: 300, join: 300, log: 8e6, keys: 60 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];

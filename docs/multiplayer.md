@@ -87,7 +87,7 @@ It is a pure function, `server/eta.ts`, tested against the simulation. What was 
 ## Seeing each other
 
 - **Drawing costs next to nothing.** Other cabs go into the instanced pools that already draw traffic, as taxis, with brake lights, indicators and the number. The roof light is on when they are free.
-- **Smooth movement:** they are drawn 150 ms in the past, between two known positions. Without news they roll on for half a second, then fade. Height comes from the terrain everybody has.
+- **Smooth movement:** every position comes with the moment it was taken, and they are drawn about 0.1 s in the past: more when the connection is uneven, less when it is not. Without news they roll on for half a second. Height comes from the terrain everybody has.
 - **Traffic must learn there is more than one cab.** `traffic.step`, `mayEnter` and `room` take a single `player`; they need the nearest of several. `people.js` needs them in the two places where walkers look before crossing.
 - **Collisions:** each page pushes its own cab out of the others. After 3 seconds of contact, in the first 5 seconds after starting, or when the other is idle, cabs pass through each other, so nobody can block a street.
 - **One clock and one weather for all**, from the server. A day lasts an hour, as now. The weather is not that of the real Athens: it is worked out from the city's clock, by two slow waves of 17 and 7 minutes that never meet the same way twice, so every page has the same rain without being told. Over a simulated month it rains 22% of the time, in showers of 2 to 4 minutes with 4 to 17 dry minutes between them, at any hour of the day alike. Choosing the hour and the weather goes from the menu, and a shift that is picked up again (`last.js`) takes the city's.
@@ -113,7 +113,7 @@ Shown before every first shift, and again whenever the radio has been switched o
 
 > **Η πόλη έχει 20 άδειες ταξί. Η δική σας είναι η 7.**
 >
-> Τα ταξί με αριθμό στην οροφή τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.
+> Τα ταξί με αριθμό στην οροφή τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.
 >
 > Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.
 >
@@ -165,8 +165,9 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 1. **The old address** sends people on. Goes to `main` at once.
 2. **City server and robots. Done.** `npm run city`, and `npm run robots -- --n 120`: pretend drivers who follow the roads, so that one person can test a full city. With 20 driving and 100 waiting, a restart lost nobody and moved nobody back in the queue; the server used 4% of one processor and 90 MB. Without a `DATABASE_URL` the city runs with 20 licences and no radio.
 3. **The droplet**, with `new.tarifas.cab`. Early, because nothing can go online without it. `deploy/` is ready and was tried in full on another machine: a new page leaves the city alone, and restarting the city lost none of 40 robots. *Done when today's game runs there with voice.*
-4. **Seeing each other.** Shared clock, starting points, cabs in the traffic pools, collisions, the paper map. *Done when two real browsers meet at Syntagma and it looks right.*
-5. **Licences, queue, black screen, admin tab.** *Done when the 21st player waits, gets in, and an idle one is replaced.*
+4. **Seeing each other. Done.** Shared clock, starting points, cabs in the traffic pools, collisions, the paper map. Between two real browsers on one computer the other cab is drawn 0.1 s late and within 5 cm of an even movement 95% of the time. When the city is restarted a shift goes on without the others, and has them back after a few seconds.
+   - *Not tried yet:* real phones, a slow mobile connection, two cars that ram each other at speed.
+5. **Licences, queue, black screen, admin tab.** All but the admin tab is there. *Done when the 21st player waits, gets in, and an idle one is replaced.*
 6. **The switch** to the droplet. Everything above has to be right first; what follows does not.
 7. **ETA.** Until then people see their place in the queue. *Done when it is right 6 times out of 10 in the simulation, with shifts drawn from our own data.*
 8. **The radio.** Last, because it is off by default. *Done when, switched off, a search of everything the browser receives finds no trace of it.*

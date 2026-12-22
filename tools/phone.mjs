@@ -1,4 +1,4 @@
-// Opens the game to phones on the same Wi-Fi: npm run dev, and in a second window npm run phone
+// Opens the game to phones on the same Wi-Fi: npm run dev and npm run city, and in a third window npm run phone
 // Phones only give a page the microphone over https, so this makes a certificate of its own (the phone warns about it once).
 // The address carries a password, because talking to passengers spends the owner's credits.
 import { execFileSync } from 'node:child_process';
@@ -11,7 +11,7 @@ import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), dir = root + '.phone/', at = (f) => dir + f;
-const GAME = +process.env.GAME_PORT || 5180, PORT = +process.env.PHONE_PORT || 5190;
+const GAME = +process.env.GAME_PORT || 5180, CITY = 5181, PORT = +process.env.PHONE_PORT || 5190;
 if (!(await fetch(`http://localhost:${GAME}/`).then((r) => r.ok, () => false))) {
   console.log('The game is not running. Start it with npm run dev, and then this in a second window.');
   process.exit(1);
@@ -46,7 +46,7 @@ const server = createServer({ key: readFileSync(at(ip + '.key')), cert: readFile
 });
 server.on('upgrade', (req, socket, head) => {
   if (!known(req)) return socket.destroy();
-  const on = connect(GAME, 'localhost', () => {
+  const on = connect(req.url === '/city' ? CITY : GAME, 'localhost', () => {
     on.write(`GET ${req.url} HTTP/1.1\r\n${Object.entries(as(req)).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`);
     on.write(head);
     on.pipe(socket).pipe(on);

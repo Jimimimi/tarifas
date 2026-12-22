@@ -46,11 +46,12 @@ class Piece {
 }
 
 export class Traffic {
-  constructor(scene, city, nav, vehicles, count) {
+  constructor(scene, city, nav, vehicles, count, others = 0) {
     Object.assign(this, { city, nav, vehicles, usual: count, count });
-    this.pools = vehicles.pool(scene, Math.ceil(count * RUSH) + 2);
-    this.shade = vehicles.shade(scene, Math.ceil(count * RUSH) + 2);
+    this.pools = vehicles.pool(scene, Math.ceil(count * RUSH) + 2 + others);
+    this.shade = vehicles.shade(scene, Math.ceil(count * RUSH) + 2 + others);
     this.cars = [];
+    this.cabs = []; // driven by people: ours first, then the others near it. Everybody here has to mind them
     this.time = 0;
     this.pieces = new Map();
     this.boxes = new Map(); // node -> cars allowed into the junction
@@ -228,7 +229,7 @@ export class Traffic {
         side: 0, sideTo: 0, pass: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, struck: 0, held: null, think: Math.random(), x: 0, z: 0, h: 0,
       };
       this.pose(c);
-      if (this.cars.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 12) || Math.hypot(player.x - c.x, player.z - c.z) < 14) continue;
+      if (this.cars.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 12) || this.cabs.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 14)) continue;
       this.plan(c);
       if (c.route.length < 3) continue;
       c.v = start ? 0 : L.v * 0.7;
@@ -295,7 +296,7 @@ export class Traffic {
   }
 
   // ---------------------------------------------------------------- junctions
-  mayEnter(c, T, dist, player, chain = 0) {
+  mayEnter(c, T, dist, chain = 0) {
     const node = T.node, N = this.nav.nodes[node];
     let box = this.boxes.get(node);
     if (!box) this.boxes.set(node, (box = new Map()));
@@ -331,12 +332,14 @@ export class Traffic {
         const od = L.len - o.s - o.len / 2;
         if (prior && o.v > 1.5 && od < 45 && od / o.v < eta + 3) return (c.no = 'yield'), false;
       }
-      const dx = N.x - player.x, dz = N.z - player.z, d = Math.hypot(dx, dz), to = dx * Math.cos(player.h) + dz * Math.sin(player.h);
-      if (player.v > 2 && d < 40 && to > d * 0.86 && d / player.v < eta + 2.6 && (player.cls ?? 3) <= mine && Math.abs(Math.atan2(Math.sin(player.h - c.h), Math.cos(player.h - c.h))) > 0.6) return false;
+      for (const cab of this.cabs) {
+        const dx = N.x - cab.x, dz = N.z - cab.z, d = Math.hypot(dx, dz), to = dx * Math.cos(cab.h) + dz * Math.sin(cab.h);
+        if (cab.v > 2 && d < 40 && to > d * 0.86 && d / cab.v < eta + 2.6 && mine >= 3 && Math.abs(Math.atan2(Math.sin(cab.h - c.h), Math.cos(cab.h - c.h))) > 0.6) return false;
+      }
     }
     // the two sides of an avenue are two junctions close together: go only when both can be crossed
     const at = c.route.indexOf(T, c.i), B = c.route[at + 1], T2 = c.route[at + 2];
-    if (chain < 3 && B && T2 && !B.sig && B.len < c.len + 2.5 && !this.mayEnter(c, T2, dist + T.len + B.len, player, chain + 1)) return false;
+    if (chain < 3 && B && T2 && !B.sig && B.len < c.len + 2.5 && !this.mayEnter(c, T2, dist + T.len + B.len, chain + 1)) return false;
     box.set(c, T);
     c.queued = 0;
     (c.boxes ??= []).push([node, T]);
@@ -364,9 +367,11 @@ export class Traffic {
       if (k < 0 || k >= lanes.length) continue;
       const M = this.lane(L.e, L.dir, k), s = clamp((c.s / L.len) * M.len, 0, M.len);
       if (!M.cars.every((o) => (o.s > s ? o.s - s > gap + 9 : s - o.s > 8 + Math.max(0, o.c.v - c.v) * 2.2 + o.c.v * 0.5))) continue;
-      const dx = this.playerAt.x - c.x, dz = this.playerAt.z - c.z, u = dx * Math.cos(c.h) + dz * Math.sin(c.h), w = -dx * Math.sin(c.h) + dz * Math.cos(c.h);
-      const shift = lanes[k] - lanes[L.k];
-      if (Math.abs(w - shift) < 2.1 && u > -9 - Math.max(0, this.playerAt.v - c.v) * 2 && u < gap + 12) continue;
+      const shift = lanes[k] - lanes[L.k], cs = Math.cos(c.h), sn = Math.sin(c.h);
+      if (this.cabs.some((o) => {
+        const dx = o.x - c.x, dz = o.z - c.z, u = dx * cs + dz * sn, w = -dx * sn + dz * cs;
+        return Math.abs(w - shift) < 2.1 && u > -9 - Math.max(0, o.v - c.v) * 2 && u < gap + 12;
+      })) continue;
       this.leave(c, true);
       c.route.length = c.i;
       c.route.push(M);
@@ -379,18 +384,28 @@ export class Traffic {
   }
 
   // ---------------------------------------------------------------- one tick
-  update(dt, player, wet, night, hour = 12) {
-    this.time += dt;
+  /** Somewhere else altogether: everybody new, already on their way. */
+  anew() {
+    for (const c of this.cars) this.leave(c, true);
+    this.cars.length = 0;
+    this.started = false;
+  }
+  /** time: the city's, in seconds. The lights go by it. others: the cabs of the other players. */
+  update(dt, player, wet, night, hour, time, others = []) {
+    this.time = time;
+    this.others = others;
+    this.cabs = [player, ...others.filter((o) => !o.idle && Math.hypot(o.x - player.x, o.z - player.z) < 420)];
     this.count = Math.round(this.usual * busy(hour));
     this.playerAt = player;
     if (!this.started) {
       this.started = true;
       for (let k = 0; k < this.count * 3 && this.cars.length < this.count; k++) this.spawn(player, true);
-      for (let k = 0; k < 240; k++) this.step(1 / 20, player, wet), (this.time += 1 / 20);
+      for (let k = 240; k; k--) (this.time = time - k / 20), this.step(1 / 20, player, wet);
+      this.time = time;
     } else for (let k = 0; k < 3 && this.cars.length < this.count; k++) this.spawn(player, false);
     this.step(dt, player, wet);
     const lit = night > 0.25 || wet > 0.4 ? 1 : 0;
-    for (const c of this.cars) c.lights = lit;
+    for (const list of [this.cars, others]) for (const c of list) c.lights = lit;
     this.draw();
   }
 
@@ -406,7 +421,6 @@ export class Traffic {
       if (c.i > 0 && c.s < c.len / 2 + 0.5) put(c.route[c.i - 1], c, c.route[c.i - 1].len + c.s);
     }
     const loose = cars.filter((c) => Math.abs(c.side) > 0.7);
-    const parked = Math.abs(player.v) < 0.7;
     const walkers = this.people ? this.people.walkers.filter((w) => w.on) : [];
 
     for (let n = cars.length - 1; n >= 0; n--) {
@@ -457,24 +471,27 @@ export class Traffic {
           else if (left - c.len / 2 < reach) {
             const N = this.nav.nodes[T.node], line = Q.sig ? run + Q.sig.s - c.len / 2 : left - c.len / 2 - 0.6;
             const red = Q.sig && line > -1.2 && this.state(Q) === 2;
-            if ((N.deg > 2 || T.merge) && !red && left < c.len / 2 + Math.max(7, (c.v * c.v) / 4.4 + 5) && !this.mayEnter(c, T, left - c.len / 2, player)) follow(Math.max(line > 0 ? line : left - c.len / 2 - 0.3, 0.05) + 0.4, 0, 0.6, 'junction ' + c.no);
+            if ((N.deg > 2 || T.merge) && !red && left < c.len / 2 + Math.max(7, (c.v * c.v) / 4.4 + 5) && !this.mayEnter(c, T, left - c.len / 2)) follow(Math.max(line > 0 ? line : left - c.len / 2 - 0.3, 0.05) + 0.4, 0, 0.6, 'junction ' + c.no);
           }
         }
         run += Q.len;
       }
       if (lead) follow(Math.max(gapTo, 0.05), lead.v, 1.9, 'lead');
 
-      // the cab, wherever it is, and where it will be in a moment
-      let mine = null;
-      if (pd < reach + 14) {
-        mine = this.blockage(c, player, 4.6, reach + 6, 0.1);
-        if (!mine && Math.abs(player.v) > 1.5) {
+      // a cab with somebody at the wheel, wherever it is, and where it will be in a moment: the nearest that is in the way
+      let mine = null, cab = null;
+      for (const o of this.cabs) {
+        if (Math.hypot(c.x - o.x, c.z - o.z) > reach + 14) continue;
+        let b = this.blockage(c, o, 4.6, reach + 6, 0.1);
+        if (!b && Math.abs(o.v) > 1.5) {
           const q = (this.soon ??= {});
-          Object.assign(q, { x: player.x + Math.cos(player.h) * player.v * 0.7, z: player.z + Math.sin(player.h) * player.v * 0.7, h: player.h, v: player.v });
-          mine = this.blockage(c, q, 4.6, reach, -0.15);
+          Object.assign(q, { x: o.x + Math.cos(o.h) * o.v * 0.7, z: o.z + Math.sin(o.h) * o.v * 0.7, h: o.h, v: o.v });
+          b = this.blockage(c, q, 4.6, reach, -0.15);
         }
-        if (mine && c.pass === null) follow(Math.max(mine.gap, 0.05), mine.v, parked ? 3.6 : 2.2, 'cab');
+        if (b && (!mine || b.gap < mine.gap)) (mine = b), (cab = o);
       }
+      const stands = (o) => Math.abs(o.v) < 0.7;
+      if (mine && c.pass === null) follow(Math.max(mine.gap, 0.05), mine.v, stands(cab) ? 3.6 : 2.2, 'cab');
       for (const o of loose) if (o !== c && o !== lead) {
         const b = this.blockage(c, o, o.len, reach, 0);
         // leave someone going round the cab enough space to get back in
@@ -497,15 +514,16 @@ export class Traffic {
 
       // going round the cab
       if (c.pass !== null) {
-        const dx = player.x - c.x, dz = player.z - c.z, u = dx * Math.cos(c.h) + dz * Math.sin(c.h);
-        if (u < -5.6 || pd > 22) c.pass = null;
-        else if ((!parked || ((c.think += dt) > 0.4 && ((c.think = 0), this.room(c, c.pass0, player) === null))) && u > 4.2 && Math.abs(c.side) < 0.7) c.pass = null;
+        const o = c.round, dx = o.x - c.x, dz = o.z - c.z, u = dx * Math.cos(c.h) + dz * Math.sin(c.h);
+        if (u < -5.6 || Math.hypot(dx, dz) > 22 || !this.cabs.includes(o)) c.pass = null;
+        else if ((!stands(o) || ((c.think += dt) > 0.4 && ((c.think = 0), this.room(c, c.pass0, o) === null))) && u > 4.2 && Math.abs(c.side) < 0.7) c.pass = null;
         else wish = Math.min(wish, 4);
-      } else if (mine && parked && c.v < 0.4 && mine.gap < 9) {
+      } else if (mine && stands(cab) && c.v < 0.4 && mine.gap < 9) {
         if ((c.wait += dt) > 2.2) {
-          const dx = player.x - c.x, dz = player.z - c.z, h = c.h - (c.lean || 0), at = -dx * Math.sin(h) + dz * Math.cos(h) + c.side;
+          const dx = cab.x - c.x, dz = cab.z - c.z, h = c.h - (c.lean || 0), at = -dx * Math.sin(h) + dz * Math.cos(h) + c.side;
           c.pass0 = at;
-          c.pass = this.room(c, at, player);
+          c.pass = this.room(c, at, cab);
+          c.round = cab;
           c.wait = 1.2;
         }
       } else c.wait = 0;
@@ -569,7 +587,7 @@ export class Traffic {
     for (const p of this.pools) (p.n = 0), p.low && (p.low.n = p.least.n = 0);
     let shades = 0;
     const eye = this.playerAt, on = (this.time * 1.5) % 1 < 0.5;
-    for (const c of this.cars) {
+    for (const list of [this.cars, this.others]) for (const c of list) {
       const full = this.pools[c.kind], d = full.low && eye ? Math.hypot(c.x - eye.x, c.z - eye.z) : 0;
       let p = full;
       if (d > 80) p = full.least;
@@ -590,8 +608,8 @@ export class Traffic {
       p.mesh.setMatrixAt(i, _m);
       if (full.low) this.shade.setMatrixAt(shades++, _m);
       c.paint.toArray(p.paint.array, i * 3);
-      // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit
-      p.state.array.set([c.lights, c.brake, c.spin % 6.2832, (c.taxi ? 1 : 0) + (on ? (c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
+      // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
+      p.state.array.set([c.lights, c.brake, c.spin % 6.2832, (c.taxi ? 1 : 0) + (on ? (c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0)], i * 4);
     }
     for (const full of this.pools) {
       if (full.instanceColor) {

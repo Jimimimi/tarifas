@@ -1,7 +1,7 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
 import { DEFAULTS, type Settings } from '../lib/settings';
-import { spawn } from './spawns';
+import { type Spawn, spawn } from './spawns';
 
 const S = 1000;
 export const T = {
@@ -14,17 +14,20 @@ export const T = {
   still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
 };
 /** What a cab says about itself besides where it is: bits of the last number. */
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, idle: 128 };
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, idle: 128 };
 const FASTEST = 70, EDGE = 9000; // metres a second, metres from Syntagma
+const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
 const JUMPS = 9; // times in a row that we do not believe it
 
 /** x, z, heading, speed, flags */
 export type Spot = [x: number, z: number, h: number, v: number, flags: number];
+/** One of the cabs everybody hears about: whose it is, where, and how many milliseconds ago that was. */
+export type Cab = [licence: number, ...Spot, age: number];
 export type Out = 'idle' | 'late' | 'elsewhere' | 'admin';
 export type ToPlayer =
-  | { t: 'wait'; place: number; of: number; shut?: true } // shut: the day's conversations are used up, and nobody new comes in
-  | { t: 'offer'; licence: number; secs: number | null } // null: nobody is waiting, take your time
-  | { t: 'seat'; licence: number; spawn: [string, number, number] }
+  | { t: 'wait'; place: number; of: number; shut?: true; soon?: true } // shut: the day's conversations are used up, and nobody new comes in. soon: the city was just restarted and does not know yet how many are free
+  | { t: 'offer'; licence: number; secs: number | null; spawn: Spawn } // null: nobody is waiting, take your time. spawn: so that the page can load the place meanwhile
+  | { t: 'seat'; licence: number }
   | { t: 'back'; licence: number; at: Spot | null } // in the cab you had, where we last saw it, if we did
   | { t: 'warn'; secs: number | null } // null: never mind
   | { t: 'out'; why: Out }
@@ -37,6 +40,7 @@ type Person = {
   since: number; // in the queue
   priority: number; // always 0, until people can pay
   licence: number;
+  spawn: Spawn | null; // where the shift will start
   offered: number; hurry: number; // when the offer was made, and since when somebody else wants it
   started: number; touched: number; warned: number;
   lost: number; // when the connection dropped, or 0
@@ -84,7 +88,7 @@ export class City {
       Object.assign(old, { free, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p: Person = { id, state: 'wait', free, since: now, priority: 0, licence: 0, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
+      const p: Person = { id, state: 'wait', free, since: now, priority: 0, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, told: '', ticketAt: 0 };
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
@@ -105,9 +109,8 @@ export class City {
   take(id: string) {
     const p = this.people.get(id), now = this.io.now();
     if (p?.state !== 'offer') return;
-    const s = spawn([...this.people.values()].flatMap((o) => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]] as [number, number]] : [])), this.io.chance);
-    Object.assign(p, { state: 'drive', started: now, touched: now, warned: 0, at: [s[1], s[2], 0, 0, 0], atTime: now, jumps: JUMPS, ticketAt: 0 }); // the first word from the page puts it on the road next to there
-    this.io.send(id, { t: 'seat', licence: p.licence, spawn: s });
+    Object.assign(p, { state: 'drive', started: now, touched: now, warned: 0, at: null, jumps: 0, ticketAt: 0 }); // the first word from the page says where it is
+    this.io.send(id, { t: 'seat', licence: p.licence });
     this.settle();
   }
   leave(id: string) {
@@ -129,15 +132,15 @@ export class City {
     p.touched = this.io.now();
     if (p.warned) (p.warned = 0), this.io.send(id, { t: 'warn', secs: null });
   }
-  /** Where the page says its cab is. A jump nobody could drive is not passed on, unless the page insists: it also puts a stuck cab back on the road. */
+  /** Where the page says its cab is, and when it was there by the city's clock. A jump nobody could drive is not passed on, unless the page insists: it also puts a stuck cab back on the road. */
   at(id: string, spot: unknown) {
     const p = this.people.get(id), now = this.io.now();
-    if (p?.state !== 'drive' || !Array.isArray(spot) || spot.length !== 5 || !spot.every(Number.isFinite) || Math.abs(spot[0]) > EDGE || Math.abs(spot[1]) > EDGE) return;
-    const [x, z, h, v, f] = spot as Spot, far = p.at ? Math.hypot(x - p.at[0], z - p.at[1]) : 0;
+    if (p?.state !== 'drive' || !Array.isArray(spot) || spot.length !== 6 || !spot.every(Number.isFinite) || Math.abs(spot[0]) > EDGE || Math.abs(spot[1]) > EDGE) return;
+    const [x, z, h, v, f, when] = spot as [...Spot, number], far = p.at ? Math.hypot(x - p.at[0], z - p.at[1]) : 0;
     if (far > 5 + (FASTEST * Math.min(now - p.atTime, 5 * S)) / S && ++p.jumps <= JUMPS) return;
     p.jumps = 0;
     p.at = [round(x, 100), round(z, 100), round(Math.atan2(Math.sin(h), Math.cos(h)), 1000), round(Math.max(-FASTEST, Math.min(FASTEST, v)), 10), f & (FLAG.idle - 1)];
-    p.atTime = now;
+    p.atTime = Math.max(now - LATE, Math.min(now, when)); // as the page saw it: what the road here adds to it is never twice the same
   }
   change(settings: Settings, shut = this.shut) {
     const same = JSON.stringify(settings) === JSON.stringify(this.settings);
@@ -152,8 +155,8 @@ export class City {
 
   /** Hands out what is free, and tells those who wait where they stand. */
   private settle() {
-    const now = this.io.now(), queue = this.queue();
-    if (now - this.born >= T.grace) {
+    const now = this.io.now(), queue = this.queue(), open = now - this.born >= T.grace;
+    if (open) {
       const held = new Set(this.all('drive', 'offer').map((p) => p.licence));
       for (let free = this.settings.licences - held.size; free > 0; free--) {
         const i = queue.findIndex(this.ready);
@@ -162,7 +165,7 @@ export class City {
         let licence = 1;
         while (held.has(licence)) licence++;
         held.add(licence);
-        Object.assign(p, { state: 'offer', licence, offered: now, hurry: 0, told: '', ticketAt: 0 });
+        Object.assign(p, { state: 'offer', licence, offered: now, hurry: 0, told: '', ticketAt: 0, spawn: null });
       }
     }
     // an offer runs out only while somebody else wants the licence
@@ -171,13 +174,14 @@ export class City {
       p.hurry = wanted ? p.hurry || now : 0;
       if (p.lost || p.told === `offer ${p.hurry}`) continue;
       p.told = `offer ${p.hurry}`;
-      this.io.send(p.id, { t: 'offer', licence: p.licence, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null });
+      p.spawn ||= spawn([...this.people.values()].flatMap((o): [number, number][] => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]]] : o.spawn && o.state !== 'wait' ? [[o.spawn[1], o.spawn[2]]] : [])), this.io.chance);
+      this.io.send(p.id, { t: 'offer', licence: p.licence, spawn: p.spawn, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null });
     }
     queue.forEach((p, i) => {
-      const shut = this.shut && !p.free, told = `${i + 1} ${queue.length} ${shut}`;
+      const shut = this.shut && !p.free, told = `${i + 1} ${queue.length} ${shut} ${open}`;
       if (p.lost || told === p.told) return;
       p.told = told;
-      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(shut && { shut: true as const }) });
+      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(shut && { shut: true as const }), ...(!open && { soon: true as const }) });
     });
     for (const p of this.people.values()) if (!p.lost && (!p.ticketAt || now - p.ticketAt > T.ticket / 3)) (p.ticketAt = now), this.ticket(p);
   }
@@ -204,10 +208,10 @@ export class City {
   private calm(p: Person) {
     if (p.warned) (p.warned = 0), this.io.send(p.id, { t: 'warn', secs: null });
   }
-  /** Every cab in the city, for everybody: licence, then its Spot. */
-  cabs(): [number, ...Spot][] {
+  /** Every cab in the city, for everybody. */
+  cabs(): Cab[] {
     const now = this.io.now();
-    return this.all('drive').flatMap((p): [number, ...Spot][] => (p.lost || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (now - p.atTime > T.still || now - p.touched > T.idle ? FLAG.idle : 0)]]));
+    return this.all('drive').flatMap((p): Cab[] => (p.lost || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (now - p.atTime > T.still || now - p.touched > T.idle ? FLAG.idle : 0), Math.min(9999, Math.round(now - p.atTime))]]));
   }
 }
 const round = (n: number, by: number) => Math.round(n * by) / by;

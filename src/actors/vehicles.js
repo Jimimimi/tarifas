@@ -166,17 +166,20 @@ export class Vehicles {
     this.mid = KINDS.map((k) => body(SHAPES[k], 1));
     this.far = KINDS.map((k) => body(SHAPES[k], 0)); // light mesh for the thousands of parked cars
     this.len = KINDS.map((k) => SHAPES[k].len);
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 96;
-    const x = c.getContext('2d');
+    // roof signs, five by five: the word, then the numbers of the licences
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = 5 * 256;
+    c.height = 5 * 96;
     x.fillStyle = '#fff';
-    x.fillRect(0, 0, 256, 96);
+    x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = '#111';
-    x.font = '800 76px "Avenir Next Condensed", "Arial Narrow", Arial';
     x.textAlign = 'center';
-    x.fillText('ΤΑΞΙ', 128, 75);
+    for (let i = 0; i < 25; i++) {
+      x.font = i ? '900 112px Arial' : '800 76px "Avenir Next Condensed", "Arial Narrow", Arial';
+      x.fillText(i || 'ΤΑΞΙ', (i % 5) * 256 + 128, Math.floor(i / 5) * 96 + (i ? 88 : 75));
+    }
     const sign = new THREE.CanvasTexture(c);
+    sign.anisotropy = 8;
     this.material = this.geo.map((g, k) => this.paint(k, g.userData.info, sign));
     // soft contact shadow under every car
     this.blobGeo = new THREE.PlaneGeometry(5.1, 2.5).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
@@ -200,7 +203,11 @@ export class Vehicles {
           if (hub.z > .5) objectNormal.xy = mat2(cs, -sn, sn, cs) * objectNormal.xy;`)
         .replace('#include <begin_vertex>', `vec3 transformed = position;
           if (hub.z > .5) transformed.xy = mat2(cs, -sn, sn, cs) * (transformed.xy - hub.xy) + hub.xy;
-          if (abs(surf.z - 3.) < .5) transformed = mix(vec3(-.1, .9, 0.), transformed, step(.5, mod(iState.w, 2.)));
+          if (abs(surf.z - 3.) < .5) {
+            // hidden on private cars, and larger where a player drives
+            if (iState.w > 31.5) transformed = (transformed - vec3(-.1, ${f(I.signY - 0.065)}, 0.)) * vec3(1.3, 2., 1.7) + vec3(-.1, ${f(I.signY - 0.065)}, 0.);
+            transformed = mix(vec3(-.1, .9, 0.), transformed, step(.5, mod(iState.w, 2.)));
+          }
           vSurf = surf; vState = iState; vPaint = iPaint; vLoc = position; vNor = normal; vLin = lines;`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
@@ -212,6 +219,8 @@ export class Vehicles {
           float fill(float d){ return 1. - smoothstep(-.5, .5, d / max(fwidth(d), 1e-4)); }`)
         .replace('#include <color_fragment>', `
           vec3 p = vLoc, n = normalize(vNor); float az = abs(p.z);
+          float says = floor(vState.w + .5), licence = floor(says / 32.);
+          if (mod(floor(says / 8.), 2.) > .5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) > .5) discard; // a cab one can drive through is half there
           fR = vSurf.y; fCoat = vSurf.x; fE = vec3(0.);
           vec3 base = mix(vColor.rgb, vPaint, vSurf.x);
           float dirt = texture2D(tNoise, p.xz * .35 + p.y * .2).g;
@@ -281,7 +290,7 @@ export class Vehicles {
             base = mix(base, red, tail); fR = mix(fR, .12, tail); fCoat = mix(fCoat, 1., tail);
             fE += tail * vec3(1., .025, .012) * (vState.x * .5 + vState.y * 2.8) * rib;
             // indicators, front and rear corners
-            float ind = p.z < 0. ? step(1.5, mod(vState.w, 4.)) : step(3.5, vState.w);
+            float ind = p.z < 0. ? step(1.5, mod(says, 4.)) : step(3.5, mod(says, 8.));
             fE += vec3(1., .3, .015) * 6. * ind * (fill(rr(lp - vec2(.15, -.03), vec2(.05, .02), .01)) * front + fill(rr(tp - vec2(.1, 0.), vec2(.055, .03), .01)) * rear);
             // plates
             float py = p.x > 0. ? .455 : ${f(I.tall ? 0.72 : 0.62)};
@@ -300,8 +309,13 @@ export class Vehicles {
           fR = mix(fR, .04, glass); fR = mix(fR, .3, trim); fCoat = mix(fCoat, .6, max(glass, trim));
           if (kind == 3) {
             vec2 u = vec2((n.x > 0. ? -p.z : p.z) / .36 + .5, (p.y - ${f(I.signY)}) / .125 + .5);
-            float t = abs(n.x) > .5 ? texture2D(tSign, clamp(u, 0., 1.)).r : 1.;
-            base = vec3(.95, .68, .04) * t; fE += base * (.12 + 1.5 * uNight);
+            vec2 cell = vec2(mod(licence, 5.), 4. - floor(licence / 5.));
+            float t = abs(n.x) > .5 ? texture2D(tSign, (cell + clamp(u, .02, .98)) / 5.).r : 1.;
+            if (licence > .5) t = smoothstep(.3, .7, t); // to be read from afar
+            // the number of a player: white and lit while the cab is free, dark while somebody is in it
+            float taken = mod(floor(says / 16.), 2.);
+            base = (licence > .5 ? mix(vec3(.9, .9, .86), vec3(.34, .34, .32), taken) : vec3(.95, .68, .04)) * t;
+            fE += base * (licence > .5 ? (1. - taken) * (.3 + .3 * uNight) + .05 * uNight : .12 + 1.5 * uNight);
           }
           diffuseColor.rgb = base;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fR;')

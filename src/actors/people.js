@@ -374,6 +374,11 @@ export class People {
     };
     return crossNow || Math.random() < 0.3 ? over() || turn() : turn() || over();
   }
+  /** Somewhere else altogether: everybody new. */
+  anew() {
+    this.walkers.length = 0;
+    this.started = false;
+  }
   /** Green man, or nobody coming. */
   clear(p) {
     const { nav, traffic } = this, t = traffic ? traffic.time : 0;
@@ -384,7 +389,7 @@ export class People {
         continue;
       }
       const [mx, mz] = nav.at(r.e, r.s, 1), hurry = p.wait > 9;
-      for (const c of [...(traffic?.cars || []), this.cab]) {
+      for (const c of traffic ? [...traffic.cars, ...traffic.cabs] : [this.cab]) {
         const dx = mx - c.x, dz = mz - c.z, d = Math.hypot(dx, dz), v = Math.abs(c.v);
         if (d > 48 || (dx * Math.cos(c.h) + dz * Math.sin(c.h)) * Math.sign(c.v || 1) < 0 || Math.abs(-dx * Math.sin(c.h) + dz * Math.cos(c.h)) > r.e.hw + 5) continue;
         if (hurry ? d < 7 + (v * v) / 4 && v > 0.5 : v > 0.5 && d / v < till + 1.5) return false;
@@ -394,7 +399,7 @@ export class People {
   }
   /** Is somebody's car in the way of the next step? */
   blocked(x, z) {
-    for (const c of [...(this.traffic?.cars || []), this.cab]) {
+    for (const c of this.traffic ? [...this.traffic.cars, ...this.traffic.cabs] : [this.cab]) {
       const dx = x - c.x, dz = z - c.z;
       if (dx * dx + dz * dz > 20) continue;
       const u = dx * Math.cos(c.h) + dz * Math.sin(c.h), w = -dx * Math.sin(c.h) + dz * Math.cos(c.h);

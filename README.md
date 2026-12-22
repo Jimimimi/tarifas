@@ -4,12 +4,13 @@ A game about driving a cab in Athens, on the real map of the city. Half of it is
 
     npm install
     npm run dev        # http://localhost:5180, and http://localhost:5180/admin
+    npm run city       # in a second window: the city that all players share. Without it nobody gets past the menu
 
 Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nobody talks. With them the game asks for the microphone and does not start without it. `/admin` opens once `ADMIN_PASSWORD` is set. At home the database is a folder, `.data/db`, and needs no setup.
 
-`npm run phone`, next to `npm run dev`, opens the game to phones on the same Wi-Fi.
+`npm run phone`, next to those two, opens the game to phones on the same Wi-Fi.
 
-`npm run city` is the server of the shared city (`docs/multiplayer.md`), and `npm run robots -- --n 120` fills it with pretend drivers. The game does not use it yet. `npm test` runs its tests.
+The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells everybody where the others are. `npm run robots -- --n 120` fills it with pretend drivers, `CITY_LICENCES=1 npm run city` lets one person with two browsers try the queue, and `http://localhost:5180/?alone` plays without it (only at home, for tests and screenshots). `npm test` runs the tests of the city and of how the other cabs move.
 
 `deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`). Keys and passwords are in `/srv/env` there; after changing them: `rm /srv/tried && systemctl start follow`.
 
