@@ -59,7 +59,7 @@ class ComposePass extends Pass {
         // whole texels only: reading between them makes slanted surfaces shade themselves in stripes
         vec3 at(ivec2 q){ q = clamp(q, ivec2(0), textureSize(tDepth, 0) - 1); vec4 c = inv * vec4(vec3((vec2(q) + .5) * px, texelFetch(tDepth, q, 0).r) * 2. - 1., 1.); return c.xyz / c.w; }
         void main(){
-          ivec2 o = ivec2(gl_FragCoord.xy) * 2;
+          ivec2 o = clamp(ivec2(gl_FragCoord.xy) * 2, ivec2(1), textureSize(tDepth, 0) - 2); // with a neighbour on every side: next to itself a point has no slope, and the bloom makes a white cloud of that
           if (texelFetch(tDepth, o, 0).r >= 1.) { gl_FragColor = vec4(1.); return; }
           vec3 p = at(o), r = at(o + ivec2(1, 0)) - p, l = p - at(o - ivec2(1, 0)), t = at(o + ivec2(0, 1)) - p, b = p - at(o - ivec2(0, 1));
           vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
@@ -142,7 +142,7 @@ class Air {
         float lin(float d){ return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
         vec3 at(ivec2 q){ q = clamp(q, ivec2(0), textureSize(tDepth, 0) - 1); float z = lin(texelFetch(tDepth, q, 0).r); vec2 c = ((vec2(q) + .5) * px * 2. - 1.) / vec2(proj[0][0], proj[1][1]); return vec3(c * z, -z); }
         void main(){
-          ivec2 o = ivec2(gl_FragCoord.xy) * 2;
+          ivec2 o = clamp(ivec2(gl_FragCoord.xy) * 2, ivec2(1), textureSize(tDepth, 0) - 2); // as in the cabin
           vec3 p = at(o);
           if (-p.z > 260. || -p.z < .355) { gl_FragColor = vec4(1., -p.z, 0., 1.); return; }
           vec3 r = at(o + ivec2(1, 0)) - p, l = p - at(o - ivec2(1, 0)), t = at(o + ivec2(0, 1)) - p, b = p - at(o - ivec2(0, 1));
