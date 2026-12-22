@@ -119,12 +119,12 @@ export class Hud {
     if (!name) return;
     this.plate.innerHTML = `<b>${esc(name[0])}</b>`;
   }
-  toast(text) {
+  toast(text, secs = 2.6) {
     this.to ??= this.root.appendChild(el('div', 'toast'));
     this.to.textContent = text;
     this.to.classList.add('on');
     clearTimeout(this.toT);
-    this.toT = setTimeout(() => this.to.classList.remove('on'), 2600);
+    this.toT = setTimeout(() => this.to.classList.remove('on'), secs * 1000);
   }
   prompt(t) {
     if (t === this.last) return;
@@ -182,7 +182,7 @@ export class Hud {
           <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</p>
           <ul><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul>
           <p>Χαθήκατε; Ρωτήστε τον πελάτη. Στην αρχή είναι δωρεάν, μετά κόβει από το τιπ.</p>
-          <p class="nokeys">Η κουβέντα είναι κλειστή, γιατί λείπουν τα κλειδιά από το <code>.env.keys</code>. Μπορείτε όμως να οδηγήσετε.</p>
+          <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
           <details class="for-keys"><summary>Όλα τα πλήκτρα <kbd>?</kbd></summary><p class="all">${keyList()}</p></details>
         </div></div>
         <div class="set"><fieldset><legend>Βάρδια</legend>
@@ -193,7 +193,8 @@ export class Hud {
           <label><input type="radio" name="w" value="auto" checked><span>Άστατος</span></label>
           <label><input type="radio" name="w" value="clear"><span>Καθαρός</span></label>
           <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
-        <button class="go" disabled>Φορτώνει η Αθήνα…</button></div>
+        <button class="go" disabled>Φορτώνει η Αθήνα…</button>
+        <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
       </div>`);
     this.root.append(m);
     const b = m.querySelector('.go');
@@ -206,6 +207,7 @@ export class Hud {
     };
     m.addEventListener('change', () => this.onPreview?.(+m.querySelector('[name=t]:checked').value, m.querySelector('[name=w]:checked').value));
     this.ready = () => {
+      this.readyAt = Math.round(performance.now());
       b.disabled = false;
       b.textContent = 'Ξεκινήστε τη βάρδια';
       b.focus({ preventScroll: true });

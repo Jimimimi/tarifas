@@ -1,6 +1,7 @@
 // Builds the landmarks that OpenStreetMap describes part by part: prisms with colours and shaped roofs.
 import * as THREE from 'three';
 import earcut from 'earcut';
+import { file } from '../files.js';
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
 
@@ -232,7 +233,7 @@ function lettering(signs, mats) {
 }
 
 export async function addLandmarks(scene, mats) {
-  const res = await fetch('/map/landmarks.json');
+  const res = await fetch(file('map/landmarks.json'));
   if (!res.ok) throw new Error(`landmarks.json: HTTP ${res.status}`);
   const mat = mats.lit('landmark', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wall; varying vec3 vW; varying vec3 vM; varying vec3 vNo;')

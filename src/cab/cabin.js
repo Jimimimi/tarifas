@@ -370,7 +370,7 @@ export class Cabin {
       const w = new THREE.Object3D();
       w.position.set(s * (WRIST.x + FOREARM.x * 0.055), WRIST.y + FOREARM.y * 0.055, WRIST.z + FOREARM.z * 0.055);
       g.add(w);
-      g.userData = { s, wrist: w, rest: g.rotation.z };
+      Object.assign(g.userData, { s, wrist: w, rest: g.rotation.z });
       grip.add(g);
       return g;
     });
@@ -497,6 +497,13 @@ export class Cabin {
     this.paintCard(card.g);
     const cd = facing(0.553, 0.873, 0.36, 0.5, 0.12);
     add(panel(0.074, 0.0477, 0.003), new THREE.MeshPhysicalMaterial({ map: card.t, roughness: 0.4, clearcoat: 0.9, side: THREE.DoubleSide }), 0, 0.02, 0.012, cd);
+
+    // a notice for the passengers, faded by many summers, right where the driver holds his cigarette
+    const ban = canvas(768, 256);
+    this.paintBan(ban.g);
+    const bn = facing(0.655, 0.937, -0.612, 0.3, -0.1);
+    add(rbox(0.128, 0.0445, 0.0026, 0.0012), M.plastic, 0, 0, -0.0017, bn);
+    add(panel(0.125, 0.0417, 0.004), new THREE.MeshStandardMaterial({ map: ban.t, roughness: 0.55 }), 0, 0, 0, bn).castShadow = false;
 
     // ---------------------------------------------------------------- glass, pillars, doors, roof, bonnet
     this.glass = {
@@ -763,6 +770,40 @@ export class Cabin {
     g.fillText('ΔΗΜΟΣ ΑΘΗΝΑΙΩΝ', 24, 292);
   }
 
+  paintBan(g) {
+    g.fillStyle = '#d9d3bf';
+    g.fillRect(0, 0, 768, 256);
+    g.lineCap = 'round';
+    g.strokeStyle = '#4b4a46'; // the cigarette and its smoke
+    g.fillStyle = '#4b4a46';
+    g.fillRect(66, 138, 92, 17);
+    g.fillRect(163, 138, 14, 17);
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(170, 122), g.bezierCurveTo(168, 98, 142, 108, 146, 78);
+    g.stroke();
+    g.strokeStyle = '#b4574a';
+    g.lineWidth = 21;
+    g.beginPath();
+    g.arc(124, 128, 92, 0, 7);
+    g.moveTo(61, 65), g.lineTo(187, 191);
+    g.stroke();
+    g.fillStyle = '#5a5650';
+    g.textAlign = 'center';
+    g.font = '700 63px Arial';
+    g.fillText('ΑΠΑΓΟΡΕΥΕΤΑΙ', 492, 112, 490);
+    g.fillText('ΤΟ ΚΑΠΝΙΣΜΑ', 492, 190, 490);
+    // sun, a thumb, and somebody who tried to peel it off
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgba(233,226,205,${0.05 + 0.12 * Math.abs(Math.sin(i * 7.3))})`;
+      g.fillRect(768 * Math.abs(Math.sin(i * 12.9)), 256 * Math.abs(Math.sin(i * 4.1)), 3 + 40 * Math.abs(Math.sin(i * 2.7)), 1.5);
+    }
+    g.fillStyle = '#26272a';
+    g.beginPath();
+    g.moveTo(768, 256), g.lineTo(716, 256), g.lineTo(738, 236), g.lineTo(742, 222), g.lineTo(768, 206);
+    g.fill();
+  }
+
   drawMeter(fare, tariff, on) {
     const { g, t } = this.meter;
     g.fillStyle = '#070303';
@@ -894,9 +935,10 @@ export class Cabin {
   }
 
   /** Sleeves leave the wrist in line with the hand, then curve back to the elbow. */
-  poseArms() {
+  poseArms(from = 0, to = 2) {
     const a = V(), dir = V(), c = V(), T = V(), X = V(), Z = V(), q = new THREE.Quaternion();
-    this.arms.forEach((m, k) => {
+    this.arms.slice(from, to).forEach((m) => {
+      const k = this.arms.indexOf(m);
       const { s, p, n } = m.userData, P = m.geometry.attributes.position, N = m.geometry.attributes.normal, w = this.hands[k].userData.wrist;
       w.getWorldPosition(a);
       dir.set(s * FOREARM.x, FOREARM.y, FOREARM.z).applyQuaternion(w.getWorldQuaternion(q));
@@ -926,7 +968,7 @@ export class Cabin {
     // past half a turn the hands let the rim slide through
     this.grip.rotation.z = -Math.tanh(s.wheelAngle * 0.8) * 0.62;
     this.column.updateWorldMatrix(true, true);
-    if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms();
+    if (Math.abs(s.wheelAngle - (this.posed ?? 9)) > 0.002) (this.posed = s.wheelAngle), this.poseArms(this.smoker?.on ? 1 : 0); // a smoking hand looks after its own sleeve
     // beads and glass eye: a small pendulum pushed around by the car
     const w = this.swing;
     w.va += (-w.a * 62 - w.va * 1.5 - s.accel * 4.5) * dt;

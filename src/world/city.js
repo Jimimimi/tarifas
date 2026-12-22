@@ -1,5 +1,6 @@
 // Streams 250 m chunks of Athens around the player.
 import * as THREE from 'three';
+import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, NCX, NCZ, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
 import { treeKinds, lampGeometry, signalGeometry, scooterGeometry, distantScooter } from './props.js';
 import { U, lamplight } from './materials.js';
@@ -7,6 +8,7 @@ import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
 import { NEW } from '../look.js';
 import { ambient } from './ambient.js';
+import { file } from '../files.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
@@ -36,7 +38,7 @@ export class City {
 
   async init() {
     const get = async (f, kind = 'arrayBuffer') => {
-      const r = await fetch('/map/' + f);
+      const r = await fetch(file('map/' + f));
       if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
       return r[kind]();
     };
@@ -245,6 +247,7 @@ export class City {
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
     for (const [k, c] of this.chunks) {
       const d = dist(c.i, c.j);
+      c.trunks?.forEach((m) => (m.visible = d < 380)); // further away a trunk is thinner than a pixel
       if (d > R + 200 && c.base === 'on' && c.detail !== 'loading') this.unload(k, c);
       else if (c.detail === 'on' && d > D + 130) this.dropDetail(k, c);
     }
@@ -302,9 +305,10 @@ export class City {
           mesh.instanceMatrix = new THREE.InstancedBufferAttribute(geo === t.far ? mat : mat.slice(), 16);
           mesh.count = n;
           mesh.computeBoundingSphere();
-          mesh.castShadow = mesh.receiveShadow = true;
+          casts(mesh, geo === t.far ? MIDDLE | WIDE : CLOSE | MIDDLE).receiveShadow = true;
           c.group.add(mesh);
           if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
+          else (c.trunks ??= []).push(mesh);
         }
       });
       // collision data in 12 m cells
@@ -333,8 +337,8 @@ export class City {
       g.setAttribute('tint', attr(P.col, 4, true));
       g.setIndex(attr(P.idx, 1));
       g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, this.m.prop);
-      m.castShadow = m.receiveShadow = true;
+      const m = casts(new THREE.Mesh(g, this.m.prop), CLOSE | MIDDLE);
+      m.receiveShadow = true;
       d.group.add(m);
       d.own.push(g);
     }
@@ -377,7 +381,7 @@ export class City {
       for (let q = 0; q < n; q++) tint.set(paints[Math.abs(Math.floor(r.scooters[q * 16 + 12] * 7.3 + q * 3)) % paints.length]).toArray(mesh.instanceColor.array, q * 3);
       mesh.count = n;
       mesh.computeBoundingSphere();
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.receiveShadow = true; // near ones cast theirs from the shared pool
       d.group.add(mesh);
       d.lod.push(this.scooterLod.add(mesh, ox, oz, { color: mesh.instanceColor.array }));
     }
@@ -394,7 +398,7 @@ export class City {
         mesh.instanceMatrix = im;
         mesh.count = r.lamps.length / 16;
         mesh.computeBoundingSphere();
-        mesh.castShadow = cast;
+        if (cast) casts(mesh, CLOSE | MIDDLE);
         d.group.add(mesh);
       }
     }

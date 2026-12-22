@@ -5,7 +5,8 @@ import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { VOICE, keyring } from '../server/talk.mjs';
+import { keyring } from '../lib/keys.ts';
+import { VOICE } from '../lib/talk/voices.ts';
 import * as T from '../src/game/tales.js';
 import { SHOUTS } from '../src/street/lines.js';
 

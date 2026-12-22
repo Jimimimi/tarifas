@@ -1,0 +1,34 @@
+import type { NextConfig } from 'next';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
+
+const FOLDERS = ['map', 'photo', 'voices'];
+/** Changes whenever anything in one of the big folders of public/ does. */
+function version(folder: string) {
+  const hash = createHash('sha1'), dir = `${import.meta.dirname}/public/${folder}`;
+  if (!existsSync(dir)) throw new Error(`public/${folder} is missing: the game cannot run without it`);
+  for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()) if (statSync(`${dir}/${f}`).isFile()) hash.update(f).update(readFileSync(`${dir}/${f}`));
+  return hash.digest('hex').slice(0, 10);
+}
+
+export default function config(phase: string): NextConfig {
+  // the build loads this more than once
+  if (phase === PHASE_PRODUCTION_BUILD) process.env.FILE_VERSIONS ||= JSON.stringify(Object.fromEntries(FOLDERS.map((f) => [f, version(f)])));
+  return {
+    poweredByHeader: false,
+    distDir: process.env.NEXT_DIST || '.next', // tests build next to the running game
+    agentRules: false,
+    experimental: { agentUpgrade: false },
+    reactStrictMode: true,
+    devIndicators: false,
+    turbopack: { root: import.meta.dirname },
+    env: { FILE_VERSIONS: process.env.FILE_VERSIONS || '' },
+    serverExternalPackages: ['@electric-sql/pglite'], // the database at home; on Vercel it is a real Postgres
+    outputFileTracingExcludes: { '/*': ['node_modules/@electric-sql/**', 'public/**', 'data/**', '.data/**', '.env*', 'tools/**'] },
+    headers: async () => [
+      ...FOLDERS.map((f) => ({ source: `/${f}/:file*`, has: [{ type: 'query' as const, key: 'v' }], headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] })),
+      { source: '/:path*', headers: [{ key: 'X-Content-Type-Options', value: 'nosniff' }, { key: 'X-Frame-Options', value: 'DENY' }, { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' }] },
+    ],
+  };
+}

@@ -1,9 +1,10 @@
 // The street network: lookups, lane positions and routes.
 import { Hash, rnd } from '../../tools/geo.mjs';
+import { file } from '../files.js';
 
 export class Nav {
   async load() {
-    const [g, p] = await Promise.all(['graph', 'places'].map((f) => fetch(`/map/${f}.json`).then((r) => {
+    const [g, p] = await Promise.all(['graph', 'places'].map((f) => fetch(file(`map/${f}.json`)).then((r) => {
       if (!r.ok) throw new Error(`${f}.json: HTTP ${r.status}`);
       return r.json();
     })));

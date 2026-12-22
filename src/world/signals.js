@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { casts, CLOSE, MIDDLE } from './rings.js';
 import { lightState } from '../game/nav.js';
 
 const ON = [new THREE.Color(0.15, 5, 1.6), new THREE.Color(6, 2.6, 0.1), new THREE.Color(7, 0.22, 0.1)];
@@ -22,7 +23,7 @@ export class Signals {
       m.count = 0;
       scene.add(m);
     }
-    this.pole.castShadow = true;
+    casts(this.pole, CLOSE | MIDDLE);
     this.key = '';
   }
   update(time) {

@@ -1,0 +1,90 @@
+// What a game leaves behind: players, shifts, rides and what was said in them.
+import { randomUUID } from 'node:crypto';
+import { and, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { answers, players, prompts, rides, sessions } from '../db/schema';
+import { worth } from '../src/game/tales.js';
+import { db } from './db';
+import type { Question } from './talk/ask';
+import type { Quick, Verdict } from './talk/services';
+
+const words = (max: number) => z.string().transform((s) => s.slice(0, max)), num = (max: number) => z.number().transform((n) => Math.min(max, Math.max(0, n)));
+/** Forty-five seconds of a fast talker are about 850 letters. */
+export const line = z.object({ who: z.enum(['d', 'p']), text: words(1200), prompt: words(40).optional() });
+const ride = { session: z.uuid(), ride: z.uuid() };
+
+export const Start = z.object({ touch: z.boolean(), quality: words(10), hour: num(24), weather: words(10), loadMs: num(600_000) });
+export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000) });
+export const Board = z.object({ ...ride, passenger: words(60), voice: words(20), tourist: z.boolean(), destination: words(120) });
+export const Ride = z.object({
+  ...ride, outcome: z.enum(['paid', 'left']), seconds: num(20_000), km: num(200), talk: z.array(line).max(200),
+  paid: z.object({ fare: num(500), tip: num(500), story: num(1500), cut: num(1500), stars: num(5), times: num(3) }).optional(),
+});
+export const Turn = z.object({
+  ...ride, who: z.enum(['anna', 'chrysa', 'stavros', 'miltiadis', 'sloane']), english: z.boolean().default(false),
+  person: z.object({ name: words(60), about: words(260), woman: z.boolean().optional() }), scene: words(400), talk: z.array(line).min(1).max(20),
+  asked: z.array(words(120)).max(40), rumour: words(90).optional(), map: words(4000).optional(), rhythm: z.enum(['ask', 'give', 'rest', 'alone']),
+  prompt: words(40).optional(), typed: z.boolean().default(false),
+});
+export type Turn = z.infer<typeof Turn>;
+
+export async function start(player: string | null, country: string | null, s: z.infer<typeof Start>) {
+  const d = await db(), id = player || randomUUID();
+  await d.insert(players).values({ id, country }).onConflictDoUpdate({ target: players.id, set: { seenAt: sql`now()`, country } });
+  const [{ session }] = await d.insert(sessions).values({ playerId: id, ...s, loadMs: Math.round(s.loadMs) }).returning({ session: sessions.id });
+  return { player: id, session };
+}
+/** Time played, as the game tells it, but never more than has really gone by. */
+export async function beat(player: string, b: z.infer<typeof Beat>) {
+  await (await db()).update(sessions).set({
+    seenAt: sql`now()`, km: sql`${sessions.km} + ${b.km}`, ...(b.frameMs && { frameMs: b.frameMs }),
+    seconds: sql`least(${sessions.seconds} + ${Math.round(b.seconds)}, extract(epoch from now() - ${sessions.startedAt})::int + 5)`,
+  }).where(and(eq(sessions.id, b.session), eq(sessions.playerId, player)));
+}
+/** The ride's row, made by whatever comes first: the door closing or the first words. False if the shift is not this player's. */
+async function open(player: string, r: { session: string; ride: string }) {
+  const d = await db();
+  const [own] = await d.select({ id: sessions.id }).from(sessions).where(and(eq(sessions.id, r.session), eq(sessions.playerId, player)));
+  if (!own) return false;
+  await d.insert(rides).values({ id: r.ride, sessionId: r.session, playerId: player }).onConflictDoNothing();
+  return true;
+}
+const mine = (player: string, id: string) => and(eq(rides.id, id), eq(rides.playerId, player));
+
+export async function board(player: string, b: z.infer<typeof Board>) {
+  if (!(await open(player, b))) return;
+  await (await db()).update(rides).set({ passenger: b.passenger, voice: b.voice, tourist: b.tourist, destination: b.destination }).where(mine(player, b.ride));
+}
+export async function finish(player: string, r: z.infer<typeof Ride>) {
+  if (!(await open(player, r))) return;
+  // once paid, a ride stays paid
+  await (await db()).update(rides).set({ outcome: r.outcome, endedAt: sql`now()`, seconds: Math.round(r.seconds), km: r.km, transcript: r.talk, ...r.paid }).where(and(mine(player, r.ride), sql`${rides.outcome} <> 'paid'`));
+}
+
+/** Writes down what the driver said, before anybody answers it. */
+export async function heard(player: string, t: Turn) {
+  const said = t.talk.at(-1)!;
+  if (t.rhythm === 'alone' || said.who !== 'd' || !(await open(player, t))) return null;
+  const d = await db(), [own] = await d.select({ id: rides.id }).from(rides).where(mine(player, t.ride));
+  if (!own) return null;
+  const known = t.prompt && (await d.select({ id: prompts.id }).from(prompts).where(eq(prompts.id, t.prompt))).length;
+  const [a] = await d.insert(answers).values({ rideId: t.ride, playerId: player, promptId: known ? t.prompt : null, asked: t.talk.at(-2)?.text || '', text: said.text, typed: t.typed }).returning({ id: answers.id });
+  return a.id;
+}
+export async function replied(id: string, reply: string, q: Quick) {
+  await (await db()).update(answers).set({ reply, theme: q.way && !((q.marks?.absurd || 0) > 3.5) ? 'way' : q.theme, // only asked for directions
+    absurd: q.marks?.absurd, real: q.marks?.real, taxi: q.marks?.taxi }).where(eq(answers.id, id));
+}
+/** The conversation as the server knows it: what the driver really said, not what the page says they said. */
+export async function said(player: string, ride: string) {
+  const list = await (await db()).select().from(answers).where(and(eq(answers.rideId, ride), eq(answers.playerId, player))).orderBy(answers.createdAt).limit(40);
+  const talk: Question['talk'] = [], add = (who: 'd' | 'p', text: string) => void (text && text !== talk.at(-1)?.text && talk.push({ who, text }));
+  for (const a of list) add('p', a.asked), add('d', a.text), add('p', a.reply);
+  return talk;
+}
+export async function judged(player: string, ride: string, v: Verdict) {
+  await (await db()).update(rides).set({ ...v, score: worth(v) }).where(mine(player, ride));
+}
+export async function forget(player: string) {
+  await (await db()).delete(players).where(eq(players.id, player));
+}

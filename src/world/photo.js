@@ -2,9 +2,10 @@
 // layered layout as the painted ones: colour in one array; normal xy, roughness and height in the other.
 import * as THREE from 'three';
 import { TOUCH } from '../ui/touch.js';
+import { file } from '../files.js';
 
 /** Phones get the half-size set: a third of the download and a quarter of the memory. */
-const SMALL = TOUCH || new URLSearchParams(location.search).get('q') === 'phone';
+export const SMALL = TOUCH || new URLSearchParams(location.search).get('q') === 'phone';
 const N = SMALL ? 512 : 1024;
 const GROUND = ['asphalt', 'walk', 'ped', 'grass', 'forest', null, null, 'rock', 'plain', 'kerb', 'asphalt_cracked', 'asphalt_worn'];
 const WALL = ['roughcast', 'stucco', 'plaster_cracked', 'plaster_mottled', 'weathered', 'ruined', 'concrete', 'marble_slabs', 'marble', 'travertine', 'granite', 'shutter', 'wood', 'tiles', 'roof'];
@@ -13,7 +14,7 @@ export const GROUND_SIZE = [2.2, 2.4, 2.0, 2.0, 3.2, 5, 9, 4.3, 2.6, 1.1, 3.0, 2
 export const WALL_SIZE = [2.4, 2.0, 2.6, 2.6, 3.0, 2.4, 2.7, 1.9, 1.5, 1.3, 0.9, 2.0, 1.0, 2.5, 3.0];
 
 async function pixels(name) {
-  const r = await fetch(`/photo/${SMALL ? '512/' : ''}${name}.jpg`); // JPEG: larger than AVIF, but opened several times faster
+  const r = await fetch(file(`photo/${SMALL ? '512/' : ''}${name}.jpg`)); // JPEG: larger than AVIF, but opened several times faster
   if (!r.ok) throw new Error(`photo ${name}: HTTP ${r.status}`);
   const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true });
@@ -70,7 +71,7 @@ export async function loadPhotos(painted) {
 }
 
 async function picture(name, colour) {
-  const b = await createImageBitmap(await (await fetch(`/photo/${name}.avif`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const b = await createImageBitmap(await (await fetch(file(`photo/${name}.avif`))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const t = new THREE.Texture(b);
   t.flipY = false;
   t.minFilter = THREE.LinearMipmapLinearFilter;

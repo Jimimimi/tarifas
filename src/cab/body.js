@@ -75,8 +75,10 @@ export function buildBody(cab, { add, facing }) {
 
   // ---------------------------------------------------------------- glass
   cab.softMats = [M.glassSeal];
-  const pane = (geo, screen) => {
-    const m = add(geo, glassMaterial(cab.glass, screen));
+  cab.window = { value: 0 }; // how far the driver's window is open, from 0 to 1
+  const SHUT = { value: 0 };
+  const pane = (geo, screen, down = SHUT) => {
+    const m = add(geo, glassMaterial(screen ? cab.glass : { ...cab.glass, down }, screen));
     m.castShadow = m.receiveShadow = false;
     m.renderOrder = -10; // drawn first: bonnet and cabin go on top
     m.userData.loose = true;
@@ -126,7 +128,7 @@ export function buildBody(cab, { add, facing }) {
   }
 
   for (const s of [-1, 1]) {
-    pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, 0.88, -0.42, 0.185, -0.4, c / 8, r / 8)))), false);
+    pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, 0.88, -0.42, 0.185, -0.4, c / 8, r / 8)))), false, s < 0 ? cab.window : SHUT);
     pane(skin(Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => onSide(s, -0.5, -1.32, -0.48, -1.05, c / 8, r / 8)))), false);
 
     // ---------------------------------------------------------------- windscreen pillar

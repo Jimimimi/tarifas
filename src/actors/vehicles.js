@@ -1,6 +1,7 @@
 // Car bodies: one smooth skin per shape. Windows, lamps, grille, plates and panel gaps are drawn
 // per pixel on that skin, so they stay crisp however close you get. Instanced for traffic and parked cars.
 import * as THREE from 'three';
+import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Lod } from '../world/lod.js';
 import { scooterGeometry } from '../world/props.js';
@@ -328,7 +329,7 @@ export class Vehicles {
         mesh.instanceMatrix = new THREE.InstancedBufferAttribute(geo === g ? m : m.slice(), 16);
         mesh.count = v.length;
         mesh.computeBoundingSphere();
-        mesh.castShadow = mesh.receiveShadow = geo === g;
+        mesh.receiveShadow = geo === g; // near ones cast theirs from the shared pools
         group.add(mesh);
         if (geo === g) lod.push(this.lods[k].add(mesh, ox, oz, { iPaint: paint, iState: state }));
       }
@@ -342,9 +343,9 @@ export class Vehicles {
     const moto = new THREE.InstancedMesh(scooterGeometry(true), this.mats.gloss, max);
     moto.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
     moto.frustumCulled = false;
-    moto.castShadow = moto.receiveShadow = true;
+    casts(moto, CLOSE | MIDDLE).receiveShadow = true;
     scene.add(moto);
-    const make = (base, k) => {
+    const make = (base, k, rings) => {
       const g = base.clone();
       const paint = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3), state = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
       paint.setUsage(THREE.DynamicDrawUsage);
@@ -352,15 +353,22 @@ export class Vehicles {
       g.setAttribute('iPaint', paint);
       g.setAttribute('iState', state);
       const mesh = new THREE.InstancedMesh(g, this.material[k], max);
-      const blob = new THREE.InstancedMesh(this.blobGeo, this.blobMat, max);
-      blob.instanceMatrix = mesh.instanceMatrix;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.frustumCulled = blob.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
-      scene.add(mesh, blob);
-      return { mesh, blob, paint, state };
+      mesh.frustumCulled = false;
+      casts(mesh, rings).receiveShadow = true;
+      scene.add(mesh);
+      return { mesh, paint, state };
     };
-    // a full and a lighter model of each; the lighter one serves further down the street
-    return this.geo.map((g, k) => ({ ...make(g, k), low: make(this.near[k], k) })).concat(moto);
+    // three models of each, lighter and lighter further down the street
+    return this.geo.map((g, k) => ({ ...make(g, k, CLOSE | MIDDLE), low: make(this.near[k], k, MIDDLE), least: make(this.mid[k], k, MIDDLE) })).concat(moto);
+  }
+
+  /** The soft shadow under every moving car, all in one. */
+  shade(scene, max) {
+    const blob = new THREE.InstancedMesh(this.blobGeo, this.blobMat, max);
+    blob.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    blob.frustumCulled = false;
+    scene.add(blob);
+    return blob;
   }
 }

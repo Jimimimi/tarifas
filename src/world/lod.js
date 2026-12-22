@@ -1,13 +1,14 @@
 // Detailed models only where they can be seen: instances near the player move from their chunk's light mesh
 // into shared pools of better models, and back again as the player drives on.
 import * as THREE from 'three';
+import { casts, CLOSE, MIDDLE } from './rings.js';
 
 export class Lod {
   /** steps: [model, how far it reaches, how many at most], the best one first.
       extras: per-instance attributes and their sizes; `color` means the mesh's own instance colour. */
   constructor(scene, steps, mat, extras = {}) {
     Object.assign(this, { reach: Math.max(...steps.map((s) => s[1])), groups: new Set(), dirty: true, x: 1e9, z: 1e9 });
-    this.steps = steps.map(([geo, radius, cap]) => {
+    this.steps = steps.map(([geo, radius, cap], k) => {
       const g = geo.clone(), mesh = new THREE.InstancedMesh(g, mat, cap);
       const more = Object.entries(extras).map(([name, size]) => {
         const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * size), size).setUsage(THREE.DynamicDrawUsage);
@@ -18,7 +19,8 @@ export class Lod {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
       mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
+      casts(mesh, k ? MIDDLE : CLOSE | MIDDLE).receiveShadow = true;
+      mesh.visible = false;
       scene.add(mesh);
       return { mesh, more, cap, R2: radius * radius, n: 0 };
     });
@@ -56,6 +58,7 @@ export class Lod {
     }
     for (const { mesh, more, n } of this.steps) {
       mesh.count = n;
+      mesh.visible = n > 0;
       mesh.instanceMatrix.needsUpdate = true;
       for (const { a } of more) a.needsUpdate = true;
     }

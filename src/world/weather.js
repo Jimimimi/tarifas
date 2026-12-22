@@ -1,11 +1,12 @@
 // Clouds roll in, it rains, the streets shine, then they dry.
 import * as THREE from 'three';
 import { U } from './materials.js';
+import { roads } from './roads.js';
 
 export class Weather {
   constructor(scene, city, nav) {
     this.city = city;
-    this.nav = nav;
+    this.nav = roads.nav = nav; // wet and dry, the asphalt is worn along the lanes
     this.mode = 'auto';
     this.cover = 0.1;
     this.rain = 0;

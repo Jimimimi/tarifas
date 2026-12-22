@@ -1,5 +1,6 @@
 // Pedestrians, people hailing a cab, and the passenger in the back seat.
 import * as THREE from 'three';
+import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // slot: 0 skin, 1 top, 2 trousers, 3 hair, 4 shoes, 5 umbrella, 6 bag
@@ -60,6 +61,30 @@ function head(dy = 0, dx = 0) {
   return out;
 }
 const TORSO = [[0.9, 0.162, 0.115], [0.98, 0.158, 0.11], [1.1, 0.15, 0.1, 0.004], [1.24, 0.168, 0.115, 0.01], [1.34, 0.178, 0.112, 0.002], [1.4, 0.166, 0.095, -0.008], [1.44, 0.118, 0.075, -0.012], [1.475, 0.066, 0.062, -0.01]];
+
+/** A figure for further away: the same limbs and clothes with a sixth of the faces. */
+function distant() {
+  const ball = (r, x, y, z, sx, sy, sz) => new THREE.SphereGeometry(r, 7, 5).scale(sx, sy, sz).translate(x, y, z);
+  const parts = [
+    tag(ball(0.1, 0.008, 1.635, 0, 0.95, 1.22, 0.8), 0, 0),
+    tag(new THREE.SphereGeometry(0.108, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.98, 1.12, 0.84).rotateZ(0.5).translate(-0.01, 1.655, 0), 3, 0),
+    tag(loft([[1.44, 0.058, 0.06], [1.56, 0.05, 0.056]], 6).translate(-0.006, 0, 0), 0, 0),
+    tag(loft([[1.4, 0.085, 0.035, -0.055], [1.62, 0.09, 0.07, -0.04], [1.72, 0.07, 0.06, -0.03]], 7), 7, 0),
+    tag(loft(TORSO.filter((_, i) => i % 2 === 0 || i === 7), 9), 1, 0),
+    tag(loft([[0.52, 0.2, 0.18], [0.9, 0.168, 0.13], [1.02, 0.16, 0.112]], 9), 8, 0),
+    tag(ball(0.17, -0.165, 1.2, 0, 0.55, 1.25, 0.85), 9, 0),
+    tag(new THREE.BoxGeometry(0.2, 0.17, 0.07).translate(0.02, 0.88, -0.27), 11, 0),
+    tag(new THREE.SphereGeometry(0.62, 10, 3, 0, Math.PI * 2, 0, Math.PI * 0.34).translate(0.1, 1.45, 0.12), 5, 5),
+  ];
+  for (const s of [-1, 1]) {
+    const l = s < 0 ? 1 : 2, a = s < 0 ? 3 : 4;
+    parts.push(tag(limb([[0.07, 0.046, 0.054, 0, s * 0.09], [0.48, 0.057, 0.062, 0, s * 0.085], [0.93, 0.086, 0.108, 0, s * 0.078]], 6), 2, l));
+    parts.push(tag(new THREE.BoxGeometry(0.24, 0.08, 0.085).translate(0.052, 0.04, s * 0.09), 4, l));
+    parts.push(tag(limb([[0.86, 0.03, 0.033, 0.03, s * 0.238], [1.1, 0.041, 0.045, -0.004, s * 0.232], [1.34, 0.054, 0.06, -0.006, s * 0.19], [1.425, 0.02, 0.03, -0.008, s * 0.14]], 5), 1, a));
+    parts.push(tag(new THREE.BoxGeometry(0.05, 0.1, 0.035).translate(0.036, 0.805, s * 0.238), 0, a));
+  }
+  return mergeGeometries(parts);
+}
 
 function standing() {
   const parts = [...head(), tag(loft(TORSO, 16), 1, 0)];
@@ -171,7 +196,7 @@ const shader = (s) => {
       diffuseColor.rgb = col;`);
 };
 
-export function pool(geo, mat, max) {
+export function pool(geo, mat, max, rings = CLOSE | MIDDLE) {
   const g = geo.clone();
   const a = {};
   for (const [k, n] of [['iTop', 3], ['iLegs', 3], ['iHair', 3], ['iSkin', 3], ['iPose', 4], ['iKind', 4]]) {
@@ -181,7 +206,7 @@ export function pool(geo, mat, max) {
   const mesh = new THREE.InstancedMesh(g, mat, max);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
-  mesh.castShadow = mesh.receiveShadow = true;
+  casts(mesh, rings).receiveShadow = true;
   mesh.count = 0;
   return { mesh, a };
 }
@@ -199,6 +224,7 @@ export function write(pl, i, p, y) {
 }
 export function flush(pl, n) {
   pl.mesh.count = n;
+  pl.mesh.visible = n > 0;
   pl.mesh.instanceMatrix.needsUpdate = true;
   for (const k in pl.a) pl.a[k].needsUpdate = true;
 }
@@ -208,7 +234,8 @@ export class People {
     Object.assign(this, { city, nav, count });
     const mat = mats.lit('people', new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), shader);
     this.pool = pool(standing(), mat, count + 24);
-    scene.add(this.pool.mesh);
+    this.lite = pool(distant(), mat, count + 24, MIDDLE);
+    scene.add(this.pool.mesh, this.lite.mesh);
     this.walkers = [];
     this.actors = []; // people the game controls: hailers, passengers getting in and out
   }
@@ -221,7 +248,7 @@ export class People {
       shader(s);
     };
     this.rider = pool(seated(), mat, 1);
-    this.rider.mesh.castShadow = false;
+    casts(this.rider.mesh, 0);
     cabin.add(this.rider.mesh);
   }
   setRider(p, sway = 0) {
@@ -461,10 +488,14 @@ export class People {
       p.on = p.mode === 'cross' && !!p.link.cross;
       p.umbrella = p.brolly && rain > 0.12;
     }
-    let n = 0;
-    const H = this.city.H;
-    for (const p of W) write(this.pool, n++, p, H(p.x, p.z) + (this.nav.offRoad(p.x, p.z) ? 0.14 : 0));
-    for (const p of this.actors) if (n < this.count + 24) write(this.pool, n++, p, H(p.x, p.z) + (this.nav.offRoad(p.x, p.z) ? 0.14 : 0));
+    let n = 0, m = 0;
+    const H = this.city.H, max = this.count + 24;
+    for (const p of [...W, ...this.actors]) {
+      const far = (p.x - player.x) ** 2 + (p.z - player.z) ** 2 > 900, y = H(p.x, p.z) + (this.nav.offRoad(p.x, p.z) ? 0.14 : 0);
+      if (far && m < max) write(this.lite, m++, p, y);
+      else if (!far && n < max) write(this.pool, n++, p, y);
+    }
     flush(this.pool, n);
+    flush(this.lite, m);
   }
 }

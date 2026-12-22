@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { watchRings } from './rings.js';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { LampLight, LAMP_GLSL } from './lamplight.js';
 import { facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE } from './textures.js';
 import { NEW } from '../look.js';
-import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SIZE } from './photo.js';
+import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SIZE, SMALL } from './photo.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
+import { roads, ROAD_GLSL } from './roads.js';
 
 /** Uniforms shared by every material; the sky updates them. */
 export const U = {
@@ -35,6 +37,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     lightDirection: new THREE.Vector3(-1, -1, 0).normalize(), lightMargin: 260, lightFar: 1200, shadowBias: -0.0002,
   });
   csm.fade = true;
+  watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
   /** Registers a lit material: cascaded shadows plus an optional shader patch. */
@@ -185,7 +188,11 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             vec3 hue = .5 + .5 * cos(6.283 * (vec3(0., .33, .67) + pack * .9 + kindOf));
             vec3 goods = mix(vec3(.08 + .5 * h), hue * (.2 + .5 * k), kindOf < .4 ? .2 : .3) * vec3(1., .95, .86);
             float item = step(fract(g.y), (kindOf < .4 ? .66 : .5) + .3 * h) * smoothstep(.0, .14, fract(g.x)) * smoothstep(1., .86, fract(g.x));
-            c = mix(wall * .34, goods, item * step(.28, q.y) * step(q.y, .74));
+            // each thing is lit from above and rounded a little, the shelf throws its shadow on what stands behind
+            float round_ = fract(g.x) - .5, up = fract(g.y);
+            goods *= (1.12 - 2.4 * round_ * round_) * (.62 + .5 * up) * mix(1., .55, step(abs(up - .30), .07) * step(.6, k)) * (.8 + .4 * pack);
+            c = mix(wall * .24 * (.5 + .5 * smoothstep(1., .55, up)), goods, item * step(.28, q.y) * step(q.y, .74));
+            c = mix(c, vec3(.34, .31, .27), step(up, .055) * step(.28, q.y) * step(q.y, .74)); // the shelf's edge
             c *= .55 + .6 * smoothstep(.2, .8, q.y);
             c = mix(c, vec3(.26, .19, .13) * (.8 + .4 * step(.5, fract(q.x * 9.))), step(q.y, .28));
           } else if (t >= tz) {
@@ -239,17 +246,20 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           vec3 T = vec3(vWN.z, 0., -vWN.x), toP = vWP - cameraPosition, Vw = normalize(toP);
           vec3 v = vec3(dot(Vw, T), Vw.y, max(-dot(Vw, vWN), .02)); // z points into the wall
           float near = layer == 0 ? 0. : 1. - smoothstep(48., 72., length(toP)), hgt = .6;
-          fId = h21(cell * 1.7 + seed);
+          fId = h21(cell * 1.7 + seed); vec2 flat0 = f;
           if (near > 0.) {
             // walk the view ray down into the relief, so frames and glass really sit back in the wall
-            vec2 dive = v.xy / max(v.z, .28) * .16 * near;
-            vec2 q = f - dive * .3; float hh = .9, th = .6;
-            for (int i = 0; i < 18; i++) {
-              th = textureGrad(tFacadeMat, vec3(clamp(q, .004, .996), float(layer)), gx, gy).a;
-              if (th >= hh) break;
-              hh -= .0385; q += dive * .0385;
+            if (layer == 14 || layer == 8) near *= .3; // slats are shallow, and what is sprayed on them has to stay readable
+            vec2 dive = v.xy / max(v.z, .5) * .16 * near;
+            vec2 q = f - dive * .3; float hh = .9, th = .6; vec2 wx = gx + dive * .014, wy = gy + dive.yx * .014; // wide steps look at a softer picture, or they would miss thin bars
+            flat0 = f + dive * .3;
+            float inc = mix(.0175, .0385, smoothstep(6., 26., length(toP))); // finer steps close by
+            for (int i = 0; i < 40; i++) {
+              th = textureGrad(tFacadeMat, vec3(clamp(q, .004, .996), float(layer)), wx, wy).a;
+              if (th >= hh || hh < .2) break;
+              hh -= inc; q += dive * inc;
             }
-            float st = .01925; // close in on the exact edge
+            float st = inc * .5; // close in on the exact edge
             for (int i = 0; i < 5; i++) {
               float sg = th >= hh ? 1. : -1.;
               hh += st * sg; q -= dive * st * sg; st *= .5;
@@ -333,7 +343,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0)) {
               vec2 wx = vec2(dot(dpx, T), dpx.y), wy = vec2(dot(dpy, T), dpy.y);
               float wide = clamp((length(vec2(wx.x, wy.x)) + 1e-6) / (length(vec2(dbx.x, dby.x)) + 1e-6), 1.5, 6.);
-              vec2 at = vec2((f.x - .5) * wide, vB.y * 4.1);
+              vec2 at = vec2((flat0.x - .5) * wide, vB.y * 4.1);
               for (int i = 0; i < 5; i++) {
                 float h = h21(vec2(cell.x * 3.1 + float(i) * 17.3, seed + float(i) * 5.7)), p = hood * (i == 0 ? .34 : i == 1 ? .74 : i == 2 ? .6 : i == 3 ? .5 : .42);
                 if (h > p) continue;
@@ -432,6 +442,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.uniforms.tSurfMat = { value: surface.mat };
     s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) };
     for (const k of ['prevColor', 'prevDepth', 'prevVP', 'clip']) s.uniforms[k] = U[k];
+    if (photo) Object.assign(s.uniforms, roads.uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float layer; flat varying int vLayer; varying vec3 vWP; varying vec3 vWN;
@@ -457,7 +468,85 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             mm = mix(ma, mb, f);
             return mix(textureGrad(tSurf, a, gx * k, gy * k), textureGrad(tSurf, b, vec2(gx.y, -gx.x) * k, vec2(gy.y, -gy.x) * k), f);
           }
+          ${ROAD_GLSL}
+          float track = 0., aIron = 0.;
+          float bell(float x, float w) { x /= w; return exp(-x * x); }
+          /** Asphalt as traffic, oil and road works leave it. a, b: slow noise at p. Returns its colour; mm: normal, roughness, height. */
+          vec3 asphalt(vec2 p, vec2 gx, vec2 gy, vec3 a, vec3 b, out vec4 mm) {
+            road(p);
+            float away = length(vWP - cameraPosition), w = fwidth(rL), wd = min(fwidth(rD), 1.), px = max(length(gx), length(gy));
+            vec3 n = texture2D(tNoise, p * .17).rgb;
+            // wheels run three quarters of a metre either side of the lane's centre, engines drip in between
+            track = rOn * mix(bell(rL - .78, .27), .34, smoothstep(.4, 1.3, w)); float drip = rOn * mix(bell(rL, .36), .2, smoothstep(.4, 1.3, w));
+            vec3 c = loose(0, p, gx, gy, mm).rgb; vec4 m2;
+            // older stretches are crazed, and give way along the wheel tracks first
+            float worn = smoothstep(.47, .56, texture2D(tNoise, p * .0171 + .21).g + (b.b - .5) * .25 + track * .05), split = smoothstep(.60, .64, texture2D(tNoise, p * .0093 + .6).r + (b.g - .5) * .2 + track * .07);
+            #ifndef LITE
+              if (worn > .01) { vec4 c2 = loose(11, p, gx, gy, m2); c = mix(c, c2.rgb, worn); mm = mix(mm, m2, worn); }
+            #endif
+            if (split > .01) { vec4 c2 = loose(10, p, gx, gy, m2); c = mix(c, c2.rgb, split); mm = mix(mm, m2, split); }
+            float age = h21(vec2(rId, 7.)), rough = mix(.74, .95, mm.z);
+            c = mix(vec3(dot(c, vec3(.3, .6, .1))), c, .45) * vec3(1.01, 1., .985) * mix(.95, mix(.70, 1.04, age), rOn) * (.56 + .2 * a.r + .18 * b.g);
+            #ifndef LITE
+              // from the driver's seat the stones themselves are seen
+              float near = smoothstep(11., 3., away);
+              if (near > 0.) { vec4 d = textureGrad(tSurfMat, vec3(p.yx * uScale[0] * 2.7 + .31, 0.), gx.yx * uScale[0] * 2.7, gy.yx * uScale[0] * 2.7); mm.xy += (d.yx * 2. - 1.) * near; c *= 1. + (d.a - .5) * .9 * near; mm.a = mix(mm.a, d.a, .4 * near); }
+            #endif
+            // a paver lays one lane at a time: the joint opens and is filled with tar
+            float x = rD + (n.g - .5) * .10 + (b.r - .5) * .3, sealed = step(.45, h21(vec2(floor(rS / 16.), rId + 3.))), lw = mix(.010, .034, sealed), tar = 0.;
+            tar = rOn * smoothstep(lw + wd * .8, lw - .004, abs(x)) * lw / (lw + wd * .5) * (sealed > .5 ? 1. : step(.35, n.r + .1));
+            // road works: across the street, along it, and holes filled in; a new black, edges sealed
+            float fresh = 0., shade = 1., e = 9.; vec2 i;
+            i = vec2(floor(rS / 32.), rId); float h = h21(i + 1.);
+            if (h < .62) { float half_ = h21(i + 5.); e = max(abs(rS - (i.x + .2 + .6 * h21(i + 2.)) * 32.) - .28 - .3 * half_, half_ < .5 ? -9. : half_ < .75 ? rD : -rD); shade = .5 + .35 * h21(i + 8.); }
+            i = vec2(floor(rS / 64.), rId + 90.); h = h21(i + 1.);
+            if (h < .5) { float u = max(abs(rD - (h21(i + 2.) - .5) * 1.3 * (rK + abs(rD))) - .3, abs(rS - (i.x + .5) * 64.) - 8. - 22. * h21(i + 3.)); if (u < e) { e = u; shade = .55 + .4 * h21(i + 8.); } }
+            i = floor(vec2(rS / 8., rD / 2.4)) + vec2(0., rId * 3.); h = h21(i + 1.);
+            if (h < .13) { vec2 q = abs(vec2(rS, rD) - (vec2(floor(rS / 8.), floor(rD / 2.4)) + .5) * vec2(8., 2.4) - (vec2(h21(i + 2.), h21(i + 3.)) - .5) * vec2(3., .6)) - vec2(.35 + 1.6 * h21(i + 4.), .3 + .55 * h21(i + 6.)); float u = max(q.x, q.y); if (u < e) { e = u; shade = .5 + .5 * h21(i + 8.); } }
+            e += (n.b - .5) * .05; float soft = max(px, .006);
+            fresh = rOn * smoothstep(soft, -soft, e);
+            c = mix(c, vec3(.088, .088, .089) * shade * (.72 + .56 * mm.a), fresh * .85); rough = mix(rough, .84, fresh);
+            tar = max(tar, rOn * smoothstep(.028 + soft, .02, abs(e)) * min(1., .05 / soft) * step(.3, n.g + .1));
+            // cracks sealed by hand
+            float vein = abs(texture2D(tNoise, p * .021 + .13).g - .5);
+            tar = max(tar, smoothstep(.0052, .0022, vein) * smoothstep(.52, .62, a.g) * (1. - fresh));
+            // wear
+            float stone = smoothstep(.35, .75, mm.a), blot = smoothstep(.38, .7, n.g * .6 + b.g * .4 + .22 * rStop);
+            c *= 1. + rOn * .10 * (1. - track - drip);
+            c *= 1. - track * (.17 + .16 * b.r) * (1. - .5 * fresh); rough -= track * (.10 + .20 * stone);
+            c *= 1. - drip * (.12 + (.16 + .34 * rStop) * blot) * vec3(.94, 1., 1.06); rough -= drip * blot * (.08 + .2 * rStop);
+            if (px < .05) {
+              vec2 g = floor(p / .31), q = (fract(p / .31) - .3 - .4 * vec2(h21(g + 3.), h21(g + 4.))) * .31; float r = .012 + .05 * h21(g + 6.) * h21(g + 7.);
+              c *= 1. - .6 * step(h21(g + 5.), drip * (.10 + .55 * rStop)) * smoothstep(r + px, r - px * .5, length(q));
+            }
+            float stain = smoothstep(.62, .8, b.r); c *= 1. - .16 * stain; rough -= .08 * stain;
+            c = mix(c, vec3(.017, .016, .015), tar * .9); rough = mix(rough, .6, tar); mm.xy *= 1. - .7 * tar;
+            // dust and grit wash up against the kerb
+            float dust = rOn * smoothstep(1.15, .05, rK + (n.r - .5) * .9 + (n.b - .5) * .5) * (.35 + .5 * b.g);
+            c = mix(c, vec3(.205, .182, .148) * (.7 + .6 * mm.a), dust * .75); rough = mix(rough, .97, dust);
+            // covers and drains
+            i = vec2(floor(rS / 32.), rId + 40.); h = h21(i + 1.); float half_ = rK + abs(rD);
+            if (rOn > .5 && px < .2) {
+              vec2 q = vec2(rS - (i.x + .15 + .7 * h21(i + 2.)) * 32., rD - (h21(i + 3.) - .5) * 1.2 * half_); float r = length(q), s = max(px * .7, .003);
+              if (h < .55 && r < .52) {
+                float collar = smoothstep(.47 + s, .47 - s, r + (n.b - .5) * .06), iron = smoothstep(.335 + s, .335 - s, r), gap = smoothstep(.012 + s, .004, abs(r - .30)) + .8 * smoothstep(.012 + s, .004, abs(r - .345));
+                vec2 k = fract(q * 15.) - .5; float up = step(abs(k.x) + abs(k.y), .42) * step(r, .27) * step(px, .02);
+                c = mix(c, vec3(.15, .148, .142) * (.6 + .7 * mm.a), collar * .55);
+                c = mix(c, mix(vec3(.036, .032, .028), vec3(.082, .077, .071), up) * (.7 + .6 * n.g), iron) * (1. - .75 * min(gap, 1.));
+                rough = mix(rough, mix(.6, .36, up), iron); mm.xy = mix(mm.xy, up * k * 1.1, iron); aIron = iron;
+              }
+              q = vec2(rS - (i.x + .1 + .8 * h21(i + 6.)) * 32., rK - .24);
+              if (abs(q.x) < .5 && abs(q.y) < .24) {
+                vec2 k = abs(q) - vec2(.42, .19); float iron = smoothstep(s, -s, max(k.x, k.y)), slot = smoothstep(.36, .30, abs(fract(q.x * 13.) - .5)) * step(max(k.x, k.y), -.035) * step(px, .03);
+                c = mix(c, vec3(.062, .056, .05) * (.7 + .6 * n.g), iron); c *= 1. - iron * .93 * slot; rough = mix(rough, mix(.55, 1., slot), iron); mm.xy *= 1. - iron; aIron = max(aIron, iron);
+              }
+            }
+            mm.z = clamp(rough, .3, 1.); mm.xy *= 1. - .35 * track;
+            return c;
+          }
         #endif
+        /** Noise without clumps, which the eye takes for a soft blur. */
+        float even(float k) { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + k + fract(uTime) * 59., vec2(.06711056, .00583715)))); }
         vec2 ripple(vec2 p, float t) {
           vec2 g = floor(p), f = fract(p) - .5;
           float h = h21(g), ph = fract(t + h);
@@ -468,7 +557,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         // Reflection of last frame's image, marched through its depth buffer.
         vec4 streetMirror(vec3 p, vec3 r, float rough) {
           float t = .35, dt = .35;
-          float jit = h21(gl_FragCoord.xy + fract(uTime) * 61.);
+          float jit = even(5.);
           t += dt * jit;
           for (int i = 0; i < 26; i++) {
             vec4 c = prevVP * vec4(p + r * t, 1.);
@@ -486,7 +575,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             dt *= 1.17;
           }
           return vec4(0.);
-        }`)
+        }`.replace('#ifdef PHOTO', '#ifdef PHOTO' + (SMALL ? '\n#define LITE' : '')))
       .replace('#include <map_fragment>', `
         vec2 st = (vLayer == 9 ? vec2(vWP.x + vWP.z, vWP.y) : vWP.xz) * uScale[vLayer];
         if (vLayer == 6) st += vec2(uTime * .01, uTime * .006);
@@ -496,14 +585,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         #ifdef PHOTO
           {
             vec2 p = vWP.xz, gx = dFdx(p), gy = dFdy(p); vec4 mm;
+            gx *= .8; gy *= .8; // a little sharper than the card would have it
             if (vLayer == 0) {
-              t = loose(0, p, gx, gy, mm);
-              // older stretches are crazed, and here and there split along the lane
-              float worn = smoothstep(.47, .56, texture2D(tNoise, p * .0171 + .21).g + (b.b - .5) * .25), split = smoothstep(.60, .64, texture2D(tNoise, p * .0093 + .6).r + (b.g - .5) * .2);
-              vec4 m2;
-              if (worn > .01) { vec4 c2 = loose(11, p, gx, gy, m2); t = mix(t, c2, worn); mm = mix(mm, m2, worn); }
-              if (split > .01) { vec4 c2 = loose(10, p, gx, gy, m2); t = mix(t, c2, split); mm = mix(mm, m2, split); }
-              mm.z = mix(.72, .95, mm.z);
+              t.rgb = asphalt(p, gx, gy, a, b, mm);
               m = vec4(mm.xy * .5 + .5, mm.zw);
             } else if (vLayer == 1 || vLayer == 2) {
               float c = cos(vTurn), s = sin(vTurn), k = uScale[vLayer]; mat2 M = mat2(c, -s, s, c);
@@ -522,18 +606,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               vec3 dw = vec3(length(gx), length(gy), 0.); float w = max(max(dw.x, dw.y), .002), j = abs(fract(along) - .5);
               t = texture(tSurf, vec3(q * uScale[9], 9.)); m = vec4(.5, .5, .74, .5);
               t.rgb *= (.8 + .3 * h21(vec2(floor(along), 3.))) * (1. - .55 * (1. - smoothstep(.004, .004 + w, .5 - j)));
-              t.rgb *= mix(.62, 1., top ? .8 + .2 * b.g : smoothstep(-.02, .13, fract(q.y) * 0. + .1));
+              float soot = texture2D(tNoise, vec2(along * .19, vWP.y * .8 + dot(p, vec2(.03)))).g, scuff = texture2D(tNoise, vec2(along * .043, vWP.y * 2.1)).r;
+              t.rgb *= top ? .86 + .14 * b.g - .16 * smoothstep(.5, .72, soot) : .74 - .26 * smoothstep(.42, .7, soot) - .22 * smoothstep(.56, .7, scuff); // splashed, and rubbed by tyres
             } else if (vLayer != 5 && vLayer != 6) { t = loose(vLayer, p, gx, gy, mm); m = vec4(mm.xy * .5 + .5, mm.zw); }
           }
         #endif
         float wear = .72 + .34 * a.r + .22 * b.g;
         fRough = m.b;
         #ifdef PHOTO
-          if (vLayer == 0) {
-            wear = .84 + .2 * a.r + .12 * b.g;
-            float stain = smoothstep(.62, .8, b.r); wear *= 1. - .22 * stain; fRough -= .12 * stain;
-          } else
-        #endif
+          if (vLayer == 0) wear = 1.;
+        #else
         if (vLayer == 0) {
           // resurfaced patches and darker, polished wheel paths
           float patchy = smoothstep(.56, .6, texture2D(tNoise, floor(vWP.xz * .11) * .137).r);
@@ -542,8 +624,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           wear *= 1. - .28 * stain;
           fRough = clamp(fRough - .16 * stain, .3, 1.);
         }
+        #endif
         diffuseColor.rgb = t.rgb * wear;
         vec2 nn = m.xy * 2. - 1.;
+        #ifndef PHOTO
         if (vLayer == 0) {
           // trenches dug and refilled, each a slightly different black
           for (int i = 0; i < 2; i++) {
@@ -567,7 +651,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .08, .074) * (1. + .7 * knob), disc) * (1. - .7 * ring);
             fRough = mix(fRough, .42, disc); nn *= 1. - disc;
           }
-        } else if (vLayer == 8 || vLayer == 2) {
+        }
+        #endif
+        if (vLayer == 8 || vLayer == 2) {
           // the marble of Syntagma: big pale slabs, darker bands, rings round the fountain
           vec2 q = vWP.xz - vec2(8., -7.);
           float sq = 1. - smoothstep(0., 3., length(max(abs(vWP.xz - vec2(22., -2.)) - vec2(112., 72.), 0.)));
@@ -608,10 +694,11 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         fWater = 0.;
         if (uWet > .001 && vLayer != 6) {
           bool hard = vLayer < 3 || vLayer > 7;
-          float pud = hard ? smoothstep(.70 - .115 * uWet, .73 - .075 * uWet, a.r * .55 + b.r * .45 + (m.a - .5) * .1) : 0.;
+          float pud = hard ? smoothstep(.70 - .115 * uWet, .73 - .075 * uWet, a.r * .55 + b.r * .45 + (m.a - .5) * .1 DIP) : 0.;
           pud *= uWet;
           fWater = hard ? max(uWet * .55, pud) : uWet * .15;
-          diffuseColor.rgb *= 1. - (hard ? .6 : .35) * uWet;
+          diffuseColor.rgb *= 1. - (vLayer == 0 ? .5 : hard ? .6 : .35) * uWet;
+          nn *= 1. - .6 * uWet; // water fills the roughest of it
           fRough = mix(fRough, vLayer == 0 ? .42 : .46, uWet * (hard ? 1. : .4));
           fRough = mix(fRough, .035, pud);
           nn *= 1. - .92 * pud;
@@ -621,14 +708,14 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           }
         }
         fNormal = vLayer == 9 ? vWN : normalize(vWN + vec3(nn.x, 0., -nn.y));
-        fGlow = diffuseColor.rgb * vec3(1., .64, .33) * uNight * .012;`)
+        fGlow = diffuseColor.rgb * vec3(1., .64, .33) * uNight * .012;`.replace('DIP', photo ? '+ .035 * track + .10 * rOn * smoothstep(1.3, .1, rK) - .05 * rOn * smoothstep(2., 5., rK)' : '')) // water stands in the ruts and runs to the kerb
       .replace('#include <aomap_fragment>', `
         if (fWater > .02) {
           vec3 V = normalize(vWP - cameraPosition);
           float mirror = smoothstep(.55, 1., fWater);
           vec3 R = reflect(V, normalize(mix(vWN, fNormal, .55)));
           // damp asphalt smears reflections up and down
-          R.y += (h21(gl_FragCoord.xy * 1.3 + fract(uTime) * 17.) - .35) * (1. - mirror) * .34;
+          R.y += (even(0.) - .35) * (1. - mirror) * .30;
           R.y = max(R.y, .02);
           vec4 hit = streetMirror(vWP, normalize(R), fRough);
           float F = .03 + .97 * pow(1. - max(dot(-V, vWN), 0.), 5.);
@@ -639,17 +726,27 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
   });
 
-  const paint = lit('paint', new THREE.MeshStandardMaterial({ roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), (s) => {
+  const paint = lit('paint', new THREE.MeshStandardMaterial({ roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: !!photo, depthWrite: !photo }), (s) => {
+    if (photo) Object.assign(s.uniforms, roads.uniforms, { tSurfMat: { value: surface.mat } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float kind; varying float vK; varying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvK = kind; vWP = (modelMatrix * vec4(position, 1.)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; uniform float uWet; varying float vK; varying vec3 vWP;')
-      .replace('#include <map_fragment>', `
+      .replace('#include <common>', `#include <common>
+        precision highp sampler2DArray; uniform sampler2D tNoise; uniform float uWet; varying float vK; varying vec3 vWP; float pRough = .7;
+        ${photo ? `uniform sampler2DArray tSurfMat; ${ROAD_GLSL}` : ''}`)
+      .replace('#include <map_fragment>', photo ? `
+        // worn off the stones first, most of all where the wheels cross it; what is left goes grey
+        vec2 p = vWP.xz; road(p); vec3 w1 = texture2D(tNoise, p * .33).rgb, w2 = texture2D(tNoise, p * .021).rgb;
+        float x = (rL - .78) / .30, track = rOn * exp(-x * x), stone = texture(tSurfMat, vec3(p / ${GROUND_SIZE[0].toFixed(1)}, 0.), -.5).a;
+        float wear = .20 + .34 * w2.r + .34 * track + .5 * (w1.b * .5 + w1.g * .5 - .3) + .6 * (stone - .5);
+        diffuseColor.a = smoothstep(.62, .44, wear) * .94;
+        diffuseColor.rgb = (vK > .5 ? vec3(.70, .44, .05) : vec3(.60, .60, .58)) * (.80 + .28 * w1.g) * (1. - .22 * track) * (1. - .16 * smoothstep(.5, .75, w2.g)) * (1. - .4 * uWet);
+        pRough = .62 + .2 * stone;` : `
         vec3 w1 = texture2D(tNoise, vWP.xz * .33).rgb, w2 = texture2D(tNoise, vWP.xz * .021).rgb;
         if (w1.b * .55 + w1.g * .6 < .36 + .22 * w2.r) discard;
         diffuseColor.rgb = (vK > .5 ? vec3(.72, .47, .06) : vec3(.62, .62, .6)) * (.7 + .4 * w1.g) * (1. - .4 * uWet);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .25, uWet);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(pRough, .25, uWet);');
   });
 
   // ------------------------------------------------------------ leaves, grit, oil, things dropped

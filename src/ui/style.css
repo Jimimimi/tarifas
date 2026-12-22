@@ -61,6 +61,9 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .go { margin-top: 12px; background: var(--cab); color: var(--ink); border: 0; border-radius: 3px; font: 700 18px var(--text); padding: 15px 30px; cursor: pointer; }
 .go:hover:not(:disabled) { background: #ffc528; }
 .go:disabled { background: #4a4c52; color: #c9cbd0; cursor: default; }
+.kept { margin: 12px 0 0; max-width: 48ch; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.82); }
+.kept a { color: #fff; }
+.mute .kept { display: none; }
 .map { position: absolute; left: 7vw; top: 6vh; width: 86vw; height: 84vh; translate: 0 106vh; transition: translate .4s cubic-bezier(.2,.8,.2,1); box-shadow: 0 20px 70px rgba(0,0,0,.6); cursor: grab; }
 .map.on { translate: 0 0; }
 .error { position: absolute; inset: 0; display: grid; place-content: center; background: #0d1016; padding: 40px; max-width: none; text-align: center; }

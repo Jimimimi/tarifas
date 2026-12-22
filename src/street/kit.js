@@ -1,6 +1,7 @@
 // What street life is made and drawn with: a small modelling kit, one printed sheet, one material,
 // and one batch that draws every rigid thing in a single call.
 import * as THREE from 'three';
+import { casts, CLOSE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
 
@@ -221,8 +222,10 @@ export class Things {
     const list = Object.entries(models), sum = (f) => list.reduce((s, [, g]) => s + f(g), 0);
     this.mesh = new THREE.BatchedMesh(max, sum((g) => g.attributes.position.count), sum((g) => g.index.count), mat);
     this.ids = Object.fromEntries(list.map(([k, g]) => [k, this.mesh.addGeometry(g)]));
-    // cull() decides what is drawn; testing every copy again in each shadow and mirror pass costs more than it saves
-    Object.assign(this.mesh, { sortObjects: false, perObjectFrustumCulled: false, frustumCulled: false, castShadow: true, receiveShadow: true });
+    // cull() decides what is drawn; testing every copy again in each shadow and mirror pass costs more than it saves, except
+    // where the browser (Firefox) has to draw them one by one
+    Object.assign(this.mesh, { sortObjects: false, perObjectFrustumCulled: !document.createElement('canvas').getContext('webgl2')?.getExtension('WEBGL_multi_draw'), frustumCulled: false, receiveShadow: true });
+    casts(this.mesh, CLOSE);
     this.items = new Set();
     this.max = max;
     this.city = city;

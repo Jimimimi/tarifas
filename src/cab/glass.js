@@ -12,6 +12,9 @@ export const glassMaterial = (uniforms, screen) =>
       vertexShader: 'varying vec2 vU; varying vec4 vC; varying vec3 vP, vL, vN; void main(){ vU = uv; vL = position; vN = normal; vec4 p = modelViewMatrix * vec4(position, 1.); vP = p.xyz; gl_Position = vC = projectionMatrix * p; }',
       fragmentShader: /* glsl */ `
         uniform sampler2D tWorld, tNoise; uniform float time, rain, wet, night, speed; uniform vec4 wiper; uniform vec3 sunView, sunCol, dashLit;
+        #ifndef SCREEN
+          uniform float down; // how far this window is open
+        #endif
         varying vec2 vU; varying vec4 vC; varying vec3 vP, vL, vN;
         float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         const float SWEEP = ${f(WIPE.sweep)};
@@ -42,12 +45,17 @@ export const glassMaterial = (uniforms, screen) =>
           vec2 suv = vC.xy / vC.w * .5 + .5;
           vec2 off = vec2(0.); float mask = 0., film = 0.;
           vec2 m0 = vec2(vU.x * 1.36, vU.y * .8);
+          #ifndef SCREEN
+            // above the edge of the lowered glass there is nothing but the street
+            float edge = (1. - down - vU.y) * .48;
+            if (edge < 0.) { gl_FragColor = vec4(textureLod(tWorld, suv, 0.).rgb, 1.); return; }
+          #endif
           if (wet > .02) {
             #ifdef SCREEN
               vec2 m = vec2(vU.x * 1.36, vU.y * .8);
               float age = min(${swept});
             #else
-              vec2 m = vec2(vU.x * 1.1, vU.y * .42); float age = 60.;
+              vec2 m = vec2(vU.x * 1.1, (vU.y + down) * .42); float age = 60.;
             #endif
             float fill = mix(26., 2.2, rain);
             float amt = clamp(rain * 1.4 + wet * .25, 0., 1.);
@@ -73,7 +81,7 @@ export const glassMaterial = (uniforms, screen) =>
           // dust catching low sun
           float g = pow(max(dot(normalize(vP), sunView), 0.), 10.);
           float dust = texture2D(tNoise, vU * vec2(2.1, 1.3)).g * .6 + texture2D(tNoise, vU * 9.).b * .4;
-          c += sunCol * g * (.012 + .05 * dust * dust) * (1. - mask) * (1. - .8 * wet);
+          c += sunCol * g * (.003 + .022 * dust * dust) * (1. - mask) * (1. - .8 * wet);
           #ifdef SCREEN
             // sun strip along the top
             c *= mix(vec3(.36, .52, .56), vec3(1.), smoothstep(1., .86, vU.y));
@@ -91,6 +99,7 @@ export const glassMaterial = (uniforms, screen) =>
             c = mix(c, vec3(.005), max(mix(dots, cover, smoothstep(.22, .55, px)), smoothstep(.96, 1., cover)) * step(1e-3, cover));
           #else
             c *= vec3(.93, .97, .95);
+            if (down > 0.) c = mix(c, c * vec3(.5, .75, .66) + .06 * max(c.g, .02) , smoothstep(.0045, .002, edge) * .85);
           #endif
           gl_FragColor = vec4(c, 1.);
         }`,

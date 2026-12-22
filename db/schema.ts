@@ -1,0 +1,102 @@
+import { boolean, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+
+const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
+
+/** Somebody who has started at least one shift, known only by a random number in a cookie. */
+export const players = pgTable('players', {
+  id: uuid().primaryKey(),
+  nickname: text(), // for a leaderboard, once there is one
+  country: text(),
+  createdAt: now('created_at'),
+  seenAt: now('seen_at'),
+});
+
+/** One shift: from the start button until the page is closed. */
+export const sessions = pgTable('sessions', {
+  id: uuid().primaryKey().defaultRandom(),
+  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  startedAt: now('started_at'),
+  seenAt: now('seen_at'),
+  seconds: integer().notNull().default(0), // of actual play: the page in view and somebody driving
+  km: real().notNull().default(0),
+  touch: boolean().notNull().default(false),
+  quality: text(), // of the picture: high, medium, low or phone
+  frameMs: real('frame_ms'),
+  loadMs: integer('load_ms'),
+  hour: real(), // in the game
+  weather: text(),
+}, (t) => [index('sessions_player').on(t.playerId), index('sessions_started').on(t.startedAt)]);
+
+export type Line = { who: 'd' | 'p'; text: string; prompt?: string };
+
+/** A passenger, from the door opening to the door closing. The marks are made on the server; money and driving are what the game reports. */
+export const rides = pgTable('rides', {
+  id: uuid().primaryKey(),
+  sessionId: uuid('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  startedAt: now('started_at'),
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  outcome: text({ enum: ['riding', 'paid', 'left'] }).notNull().default('riding'),
+  passenger: text().notNull().default(''),
+  voice: text().notNull().default(''),
+  tourist: boolean().notNull().default(false),
+  destination: text().notNull().default(''),
+  seconds: integer(),
+  km: real(),
+  fare: real(),
+  tip: real(),
+  story: real(), // euros for the stories
+  cut: real(), // euros lost by asking the way
+  stars: real(),
+  times: real(), // how many times the fare the stories were worth
+  transcript: jsonb().$type<Line[]>().notNull().default([]),
+  // the verdict
+  absurd: integer(),
+  real: integer('convincing'),
+  taxi: integer(),
+  funny: integer(),
+  mean: boolean(),
+  score: real(), // 0 to 3, from the marks above
+  title: text(),
+  remark: text(),
+}, (t) => [index('rides_player').on(t.playerId), index('rides_started').on(t.startedAt), index('rides_score').on(t.score)]);
+
+/** What a passenger may bring up. The ones the game came with are in here too, so that they can be changed. */
+export const prompts = pgTable('prompts', {
+  id: text().primaryKey(),
+  el: text().notNull(),
+  en: text().notNull().default(''),
+  startEl: text('start_el').notNull().default(''), // a way to begin an answer, for new drivers
+  startEn: text('start_en').notNull().default(''),
+  moment: text().notNull().default('any'), // see MOMENTS in src/game/moments.js
+  old: boolean().notNull().default(false), // only from people who are not young
+  tourist: boolean().notNull().default(false),
+  status: text({ enum: ['on', 'off', 'draft'] }).notNull().default('on'),
+  source: text({ enum: ['game', 'ai', 'own'] }).notNull().default('own'),
+  createdAt: now('created_at'),
+  updatedAt: now('updated_at'),
+});
+
+/** Every time a driver said something, word for word as the server got it, with what it answered. */
+export const answers = pgTable('answers', {
+  id: uuid().primaryKey().defaultRandom(),
+  rideId: uuid('ride_id').notNull().references(() => rides.id, { onDelete: 'cascade' }),
+  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+  promptId: text('prompt_id').references(() => prompts.id, { onDelete: 'set null' }),
+  asked: text().notNull().default(''), // what the passenger had just said
+  text: text().notNull(),
+  reply: text().notNull().default(''),
+  typed: boolean().notNull().default(false),
+  theme: text(),
+  absurd: real(), // the quick marks, for this answer alone
+  real: real('convincing'),
+  taxi: real(),
+  createdAt: now('created_at'),
+}, (t) => [index('answers_ride').on(t.rideId), index('answers_player').on(t.playerId), index('answers_prompt').on(t.promptId)]);
+
+/** Counts by day: what the conversations used, for the limits, and how often the page was opened. */
+export const usage = pgTable('usage', {
+  day: date().notNull(),
+  key: text().notNull(),
+  n: integer().notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.day, t.key] })]);

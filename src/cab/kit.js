@@ -126,11 +126,18 @@ export function frame(w, h, r, t) {
 
 // ---------------------------------------------------------------- blended solids
 /** Turns a distance function into a smooth mesh (surface nets). */
-export function polygonise(sdf, lo, hi, h, paint) {
+export function polygonise(...what) {
+  for (const work = carve(...what); ; ) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+/** The same in small steps, for a mesh that is made while the game runs. */
+export function* carve(sdf, lo, hi, h, paint) {
   const N = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / h) + 1), [nx, ny, nz] = N;
   const F = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k);
   // blocks of 3x3x3 points: one look at the middle tells when the surface cannot be near, and then only the sign matters
-  for (let K = 0; K < nz; K += 3) for (let J = 0; J < ny; J += 3) for (let I = 0; I < nx; I += 3) {
+  for (let K = 0; K < nz; K += 3) for (let J = 0; J < ny; J += 3, yield) for (let I = 0; I < nx; I += 3) {
     const m = sdf(lo[0] + (I + 1) * h, lo[1] + (J + 1) * h, lo[2] + (K + 1) * h), far = Math.abs(m) > h * 3.5;
     for (let k = K; k < K + 3 && k < nz; k++) for (let j = J; j < J + 3 && j < ny; j++) for (let i = I; i < I + 3 && i < nx; i++) F[at(i, j, k)] = far ? m : sdf(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h);
   }
@@ -139,7 +146,7 @@ export function polygonise(sdf, lo, hi, h, paint) {
     const e = h * 0.4, g = V(sdf(x + e, y, z) - sdf(x - e, y, z), sdf(x, y + e, z) - sdf(x, y - e, z), sdf(x, y, z + e) - sdf(x, y, z - e));
     return g.normalize();
   };
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++, yield) for (let i = 0; i < nx - 1; i++) {
     let n = 0, x = 0, y = 0, z = 0;
     for (let e = 0; e < 12; e++) {
       const ax = e >> 2, b = e & 3, o = [0, 0, 0], q = [0, 0, 0];
@@ -169,6 +176,7 @@ export function polygonise(sdf, lo, hi, h, paint) {
     C.push(...paint(px, py, pz));
   }
   for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    if (i === 1 && j === 1) yield;
     const a = F[at(i, j, k)] < 0;
     const quad = (b, q) => {
       if (a === b) return;

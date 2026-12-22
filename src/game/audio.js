@@ -1,4 +1,6 @@
 // Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
+import { file } from '../files.js';
+import { Rain } from './rain.js';
 const ERT = 'https://radiostreaming.ert.gr/ert-';
 export const STATIONS = [
   { name: 'ΔΕΥΤΕΡΟ', fm: '103.7', url: ERT + 'deftero' },
@@ -43,8 +45,8 @@ export class Sound {
     });
     this.road = this.loop('bandpass', 420, 0.6);
     this.wind = this.loop('lowpass', 500, 0.3);
-    this.rain = this.loop('highpass', 1800, 0.2);
-    this.roof = this.loop('bandpass', 620, 0.8);
+    this.rain = new Rain(A, this.out);
+    this.spray = this.loop('bandpass', 700, 0.4);
     this.skid = this.loop('bandpass', 1050, 5);
     this.town = this.loop('lowpass', 190, 0.4);
     this.town.gain.value = 0.05;
@@ -76,11 +78,13 @@ export class Sound {
     for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
     set(this.eng.gain, 0.05 + 0.055 * gas + car.rpm * 0.009);
     set(this.engLp.frequency, 210 + car.rpm * 105 + gas * 260);
-    set(this.road.gain, Math.min(0.11, sp * 0.0052));
-    set(this.road.filter.frequency, 280 + sp * 16 + wet * 900);
-    set(this.wind.gain, Math.min(0.1, sp * sp * 0.00016));
-    set(this.rain.gain, rain * 0.035 + wet * Math.min(0.05, sp * 0.0035));
-    set(this.roof.gain, rain * 0.13);
+    const air = this.open || 0; // the driver's window, from 0 to 1
+    set(this.town.gain, 0.05 + air * 0.07);
+    set(this.road.gain, Math.min(0.11, sp * 0.0052) * (1 + air * 0.7));
+    set(this.road.filter.frequency, 280 + sp * 16 + wet * 160);
+    set(this.wind.gain, Math.min(0.1, sp * sp * 0.00016) * (1 + air * 0.9) + air * Math.min(0.03, sp * 0.002));
+    set(this.spray.gain, wet * Math.min(0.03, sp * 0.002) * (1 + air)); // tyres on a wet road
+    this.rain.update(set, rain * (1 + air * 0.5), this.speaking || this.listening);
     set(this.skid.gain, Math.min(0.13, Math.max(0, (car.slip || 0) - 0.7) * 0.09) * (1 - wet * 0.6));
   }
   burst(freq, q, dur, vol, type = 'bandpass', to = freq) {
@@ -272,13 +276,13 @@ export class Sound {
 
   // ---- voices: recorded lines, see tools/voice-lines.mjs and tools/voice-pack.py
   async loadVoices() {
-    const r = await fetch('voices/voices.json').catch(() => null);
+    const r = await fetch(file('voices/voices.json')).catch(() => null);
     if (!r?.ok) return; // subtitles alone, then
     const { lines, secs } = await r.json();
     this.cast = {};
     for (const [who, sets] of Object.entries(secs)) {
       const all = (this.cast[who] = new Map());
-      for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && all.set(key(lines[set][i]), { url: `voices/${who}/${set}${i}.mp3`, secs: d }));
+      for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && all.set(key(lines[set][i]), { url: file(`voices/${who}/${set}${i}.mp3`), secs: d }));
     }
   }
   /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στην Σταδίου.» is spoken as «Εδώ δεξιά». */
@@ -292,6 +296,9 @@ export class Sound {
       rest = rest.slice(n).replace(/^[\s,.;!]+/, '');
     }
     return out;
+  }
+  recorded(text, who) {
+    return !!this.cast?.[who]?.has(key(text));
   }
   /** Loads recordings that will be needed at a moment's notice. */
   preload(texts, who) {

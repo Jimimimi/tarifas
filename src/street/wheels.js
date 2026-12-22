@@ -15,7 +15,7 @@ export class Wheels {
     const { things } = street, me = this;
     this.kind = this.traffic.pools.length;
     this.traffic.pools.push({
-      n: 0, blob: {}, paint: { array: [] }, state: { array: new Float32Array(4) },
+      n: 0, paint: { array: [] }, state: { array: new Float32Array(4) },
       mesh: { instanceMatrix: {}, setMatrixAt(i, m) { me.truck && things.matrix(me.truck, m); } },
     });
   }

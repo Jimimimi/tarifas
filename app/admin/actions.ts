@@ -1,0 +1,81 @@
+'use server';
+import { randomBytes } from 'node:crypto';
+import { and, eq, ne, sql } from 'drizzle-orm';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { prompts, rides } from '@/db/schema';
+import { requireAdmin, signIn, signOut } from '@/lib/admin';
+import { db } from '@/lib/db';
+import { count } from '@/lib/guard';
+import { generate } from '@/lib/generate';
+import { MOMENTS } from '@/src/game/moments.js';
+
+export type Told = { ok?: string; error?: string } | null;
+const text = (f: FormData, name: string, max = 300) => String(f.get(name) || '').replace(/\s+/g, ' ').trim().slice(0, max);
+const id = () => 'q' + randomBytes(6).toString('hex');
+
+export async function enter(_: string | null, f: FormData) {
+  const error = await signIn(String(f.get('password') || '').slice(0, 200));
+  if (error) return error;
+  redirect('/admin');
+}
+export async function leave() {
+  await signOut();
+  redirect('/admin/login');
+}
+
+function read(f: FormData) {
+  const tourist = f.get('tourist') === 'on', moment = text(f, 'moment');
+  return { el: text(f, 'el'), en: text(f, 'en'), startEl: text(f, 'startEl'), startEn: text(f, 'startEn'), moment: Object.hasOwn(MOMENTS, moment) ? moment : 'any', old: f.get('old') === 'on', tourist };
+}
+const missing = (q: ReturnType<typeof read>) => (!q.el ? 'Γράψτε την ερώτηση στα ελληνικά.' : q.tourist && !q.en ? 'Ο τουρίστας μιλάει αγγλικά: γράψτε την ερώτηση και στα αγγλικά.' : null);
+
+export async function add(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const q = read(f), error = missing(q);
+  if (error) return { error };
+  await (await db()).insert(prompts).values({ id: id(), ...q, source: 'own', status: 'on' });
+  revalidatePath('/admin/questions');
+  return { ok: 'Μπήκε στο παιχνίδι.' };
+}
+export async function change(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const q = read(f), error = missing(q);
+  if (error) return { error };
+  await (await db()).update(prompts).set({ ...q, updatedAt: sql`now()` }).where(eq(prompts.id, text(f, 'id')));
+  revalidatePath('/admin/questions');
+  return { ok: 'Αποθηκεύτηκε.' };
+}
+export async function turn(f: FormData) {
+  await requireAdmin();
+  const to = text(f, 'to');
+  if (to === 'on' || to === 'off') await (await db()).update(prompts).set({ status: to, updatedAt: sql`now()` }).where(eq(prompts.id, text(f, 'id')));
+  revalidatePath('/admin/questions');
+}
+/** The ones the game came with can only be switched off: the next update would bring them back. */
+export async function drop(f: FormData) {
+  await requireAdmin();
+  await (await db()).delete(prompts).where(and(eq(prompts.id, text(f, 'id')), ne(prompts.source, 'game')));
+  revalidatePath('/admin/questions');
+}
+export async function invent(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const n = Math.min(15, Math.max(1, Math.round(+text(f, 'count')) || 6)), tourist = f.get('tourist') === 'on', d = await db();
+  const existing = (await d.select({ el: prompts.el, en: prompts.en, tourist: prompts.tourist }).from(prompts)).filter((p) => p.tourist === tourist).map((p) => (tourist ? p.en : p.el));
+  try {
+    const found = await generate({ count: n, theme: text(f, 'theme', 500), tourist, existing, spent: (u) => count({ 'used:claude-in': u.input_tokens, 'used:claude-out': u.output_tokens }) });
+    if (!found.length) return { error: 'Δεν ήρθε καμία ερώτηση. Δοκιμάστε με άλλο θέμα.' };
+    await d.insert(prompts).values(found.map((q) => ({ id: id(), el: q.el.trim(), en: q.en.trim(), startEl: q.start_el.trim(), startEn: q.start_en.trim(), moment: q.moment, old: q.old, tourist, status: 'draft' as const, source: 'ai' as const })));
+    revalidatePath('/admin/questions');
+    return { ok: found.length === 1 ? 'Ήρθε 1 ερώτηση. Διαβάστε την πριν μπει στο παιχνίδι.' : `Ήρθαν ${found.length} ερωτήσεις. Διαβάστε τες πριν μπουν στο παιχνίδι.` };
+  } catch (e) {
+    console.warn('[admin] generate:', (e as Error).message);
+    return { error: 'Το AI δεν απάντησε. Δοκιμάστε ξανά, ή ελέγξτε το ANTHROPIC_API_KEY.' };
+  }
+}
+
+export async function erase(f: FormData) {
+  await requireAdmin();
+  await (await db()).delete(rides).where(eq(rides.id, text(f, 'id')));
+  revalidatePath('/admin/stories');
+}

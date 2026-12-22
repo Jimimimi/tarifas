@@ -1,0 +1,10 @@
+'use client';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
+const TABS = [['/admin', 'Στατιστικά'], ['/admin/questions', 'Ερωτήσεις'], ['/admin/stories', 'Ιστορίες']];
+
+export function Tabs() {
+  const at = usePathname();
+  return <nav>{TABS.map(([to, name]) => <Link key={to} href={to} aria-current={at === to ? 'page' : undefined}>{name}</Link>)}</nav>;
+}

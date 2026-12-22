@@ -1,0 +1,66 @@
+// The numbers on the first page of /admin. Days are Athens days.
+import { sql } from 'drizzle-orm';
+import { rows } from './db';
+import { EVERYBODY, today } from './guard';
+
+const day = (col: string) => sql.raw(`(${col} at time zone 'Europe/Athens')::date`);
+/** Claude Opus 5.6, dollars per token. */
+const PRICE = { in: 4 / 1e6, out: 20 / 1e6 };
+
+type Totals = { players: number; fresh: number; shifts: number; hours: number; median: number; paid: number; answers: number; score: number | null; back: number | null };
+
+async function totals(from: number, to: number): Promise<Totals> {
+  const inside = (col: string) => sql`${day(col)} > ${today} - ${from}::int and ${day(col)} <= ${today} - ${to}::int`;
+  const [r] = await rows<Totals>(sql`
+    with s as (select * from sessions where ${inside('started_at')}),
+         r as (select * from rides where ${inside('started_at')})
+    select (select count(distinct player_id) from s)::int as players,
+           (select count(*) from players where ${inside('created_at')})::int as fresh,
+           (select count(*) from s)::int as shifts,
+           (select coalesce(sum(seconds), 0) from s)::float / 3600 as hours,
+           (select coalesce(percentile_cont(0.5) within group (order by seconds), 0) from s)::float / 60 as median,
+           (select count(*) from r where outcome = 'paid')::int as paid,
+           (select count(*) from answers where ${inside('created_at')} and theme is distinct from 'way')::int as answers,
+           (select avg(score) from r where score is not null)::float as score,
+           (select avg((days > 1)::int) from (select count(distinct ${day('started_at')}) as days from sessions where player_id in (select player_id from s) group by player_id) d)::float as back`);
+  return r;
+}
+
+export async function stats(days: number) {
+  const recent = (col: string) => sql`${day(col)} > ${today} - ${days}::int`;
+  const [now, before, live, daily, steps, hours, machines, countries, asked, used] = await Promise.all([
+    totals(days, 0), totals(days * 2, days),
+    rows<{ n: number }>(sql`select count(*)::int as n from sessions where seen_at > now() - interval '75 seconds'`),
+    rows<{ day: string; players: number; minutes: number }>(sql`
+      select to_char(d, 'YYYY-MM-DD') as day, count(distinct s.player_id)::int as players, round(coalesce(sum(s.seconds), 0) / 60.0)::int as minutes
+      from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') d left join sessions s on ${day('s.started_at')} = d::date group by d order by d`),
+    rows<{ opened: number; started: number; boarded: number; spoke: number; paid: number }>(sql`
+      with s as (select id from sessions where ${recent('started_at')})
+      select (select coalesce(sum(n), 0) from usage where key = 'open' and day > ${today} - ${days}::int)::int as opened, (select count(*) from s)::int as started,
+             (select count(distinct session_id) from rides where session_id in (select id from s))::int as boarded,
+             (select count(distinct r.session_id) from answers a join rides r on r.id = a.ride_id where r.session_id in (select id from s))::int as spoke,
+             (select count(distinct session_id) from rides where outcome = 'paid' and session_id in (select id from s))::int as paid`),
+    rows<{ hour: number; shifts: number }>(sql`
+      select h as hour, count(s.id)::int as shifts from generate_series(0, 23) h left join sessions s on extract(hour from s.started_at at time zone 'Europe/Athens') = h and ${recent('s.started_at')} group by h order by h`),
+    rows<{ touch: boolean; shifts: number; minutes: number; ms: number | null; load: number | null }>(sql`
+      select touch, count(*)::int as shifts, (percentile_cont(0.5) within group (order by seconds))::float / 60 as minutes, (percentile_cont(0.5) within group (order by frame_ms))::float as ms, (percentile_cont(0.5) within group (order by load_ms))::float / 1000 as load
+      from sessions where ${recent('started_at')} group by touch order by touch`),
+    rows<{ country: string | null; players: number }>(sql`
+      select country, count(distinct p.id)::int as players from players p join sessions s on s.player_id = p.id where ${recent('s.started_at')} group by country order by 2 desc limit 6`),
+    questions(days),
+    rows<{ key: string; n: number }>(sql`select key, n from usage where day = ${today} and (key like 'used:%' or key like 'all:%')`),
+  ]);
+  const u = Object.fromEntries(used.map((r) => [r.key, r.n]));
+  return {
+    now, before, live: live[0].n, daily, steps: steps[0], hours, machines, countries, asked, limit: EVERYBODY(),
+    today: { answers: u['all:turn'] || 0, claude: (u['used:claude-in'] || 0) * PRICE.in + (u['used:claude-out'] || 0) * PRICE.out, letters: u['used:voice-letters'] || 0 },
+  };
+}
+
+export type Asked = { id: string; asked: number; answered: number; score: number | null };
+/** How each question does: how often it was brought up, how often somebody answered, and how good the stories were. */
+export const questions = (days: number) => rows<Asked>(sql`
+  with a as (select l ->> 'prompt' as id, count(*)::int as asked from rides, jsonb_array_elements(transcript) l where l ? 'prompt' and ${day('started_at')} > ${today} - ${days}::int group by 1),
+       b as (select a.prompt_id as id, count(distinct a.ride_id)::int as answered, avg(a.score)::float as score
+             from (select distinct a.prompt_id, a.ride_id, r.score from answers a join rides r on r.id = a.ride_id where a.prompt_id is not null and a.theme is distinct from 'way' and ${day('a.created_at')} > ${today} - ${days}::int) a group by 1)
+  select coalesce(a.id, b.id) as id, greatest(coalesce(a.asked, 0), coalesce(b.answered, 0)) as asked, coalesce(b.answered, 0) as answered, b.score from a full join b on a.id = b.id order by b.score desc nulls last, asked desc`);

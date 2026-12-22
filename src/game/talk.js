@@ -1,18 +1,20 @@
 // The talking half of the game. A passenger asks, the driver holds a key and tells them how things really are.
-// The words go to server/talk.mjs, which answers in three layers: a recorded reaction at once, a recorded follow-up question
+// The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
+import { MOMENTS } from './moments.js';
 import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } from './tales.js';
 
-const RATE = 24000; // of the live voice, as in server/talk.mjs
+const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
 const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const all = (o) => Object.values(o).flat();
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const post = (path, data, signal) => fetch('talk/' + path, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+let ready = Promise.resolve(); // the shift has been written down, see record.js
+const post = (path, data, signal) => ready.then(() => fetch('talk/' + path, { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }));
 const json = async (path, data) => {
   const r = await post(path, data), v = await r.json();
-  if (!r.ok) throw new Error(v.error || r.status);
+  if (!r.ok) throw Object.assign(new Error(v.error || r.status), { who: v.who });
   return v;
 };
 async function* rows(res) {
@@ -126,7 +128,11 @@ export class Talk {
     this.opened = [];
     this.tales = JSON.parse(localStorage.getItem('tarifas-tales') || '[]');
     this.log = []; // how long each step took, for tuning
+    this.openers = { greek: OPENERS, tourist: OPENERS_EN };
+    ready = fares.g.record.ready;
+    fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k].length) this.openers[k] = v[k]; }).catch(() => {}); // else the ones the game came with
     this.ready = fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = v));
+    ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
   }
   get on() {
     return !!this.can.think;
@@ -158,14 +164,22 @@ export class Talk {
   pass() {
     this.passAt = performance.now();
     this.next = json('ear', {}).then((v) => v.token);
-    this.next.catch(() => {});
+    this.next.catch((e) => this.enough(e));
+  }
+
+  /** Everybody has a share of the conversations each day. When it is used up the game goes on without. */
+  enough(e) {
+    if (e.message !== 'enough' || !this.on) return;
+    this.leave();
+    this.can = {};
+    this.g.hud.toast(e.who === 'you' ? 'Για σήμερα τα είπατε όλα. Από αύριο ακούμε ξανά.' : 'Η Αθήνα τα άκουσε όλα για σήμερα. Από αύριο πάλι.', 7);
   }
 
   // ---- a ride
   board(R) {
     this.leave();
     R.person = { ...pick(PEOPLE.filter((p) => p.is === R.p.voice)), woman: R.p.woman };
-    Object.assign(R, { id: Math.random().toString(36).slice(2), talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: 14 + Math.random() * 7, still: 0, run: 0, shy: 0 });
+    Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: 14 + Math.random() * 7, still: 0, run: 0, shy: 0 });
     const known = this.tales.filter((t) => t.worth >= 2 && t.title);
     if (known.length && Math.random() < 0.3) R.rumour = pick(known).title;
     if (this.on) this.g.sound.preload([...all(REACT), ...all(ASK), ...all(NODS)].map((l) => l[R.tourist ? 1 : 0]), R.p.voice);
@@ -186,9 +200,11 @@ export class Talk {
     this.state = 'idle';
   }
   /** Keeps what was said in the cab, so that the passenger knows it too. */
-  note(who, text) {
+  note(who, text, prompt) {
     const R = this.f.ride;
-    if (R?.talk && text) R.talk.push({ who, text });
+    if (!R?.talk || !text) return;
+    R.talk.push({ who, text, ...(prompt && { prompt }) });
+    if (prompt) R.topic = prompt; // what the next answers are about
   }
 
   update(dt, d) {
@@ -229,14 +245,16 @@ export class Talk {
   }
   /** The passenger brings something up. */
   open(R) {
-    const c = this.f.scene(), pool = R.tourist ? OPENERS_EN : OPENERS;
-    const fits = pool.filter((o) => !this.opened.includes(o.id) && (!o.old || c.old) && (!o.when || o.when(c)));
-    const now = fits.filter((o) => o.when), o = pick(now.length && Math.random() < 0.6 ? now : fits.length ? fits : pool);
-    this.opened = [...this.opened, o.id].slice(-Math.min(26, pool.length - 2));
+    const c = this.f.scene(), pool = this.openers[R.tourist ? 'tourist' : 'greek'], suits = (o) => MOMENTS[o.when]?.ok;
+    const fits = pool.filter((o) => !this.opened.includes(o.id) && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
+    const now = fits.filter(suits), o = pick(now.length && Math.random() < 0.6 ? now : fits.length ? fits : pool);
+    this.opened = [...this.opened, o.id].slice(-Math.max(1, Math.min(26, pool.length - 2)));
     R.waiting = o;
     R.still = R.run = 0;
-    this.f.tell([[o.el, o.en]]);
-    if (this.tales.length < 4) setTimeout(() => R === this.f.ride && R.waiting === o && this.g.hud.advice(this.tales.length ? null : ADVICE.start, o.go), 2200);
+    // a new question has no recording: a live voice reads it
+    const line = [o.el, o.en, o.id];
+    if (this.g.sound.recorded(line[R.tourist ? 1 : 0], R.p.voice) || !this.speak([line])) this.f.tell([[o.el, o.en, undefined, undefined, o.id]]);
+    if (this.tales.length < 4 && o.go) setTimeout(() => R === this.f.ride && R.waiting === o && this.g.hud.advice(this.tales.length ? null : ADVICE.start, o.go), 2200);
   }
 
   // ---- hold to talk
@@ -244,7 +262,7 @@ export class Talk {
   press(finger) {
     const { hud, sound } = this.g, R = this.f.ride;
     if (this.state === 'listening') return this.latched && this.release();
-    if (!this.on) return hud.toast('Η κουβέντα θέλει τα κλειδιά στο .env.keys');
+    if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (this.deaf) return this.write();
     if (!this.mic.node) return this.allow();
@@ -261,7 +279,6 @@ export class Talk {
     this.next = null;
     this.mic.on = ({ pcm, level, last }) => ((this.loud = level), ear.hear(pcm, !!last));
     this.mic.open(true);
-    if (this.can.speak) post('ready', { id: R.id, who: R.p.voice, english: R.tourist }).catch(() => {});
     hud.advice(null);
   }
   async release(finger) {
@@ -314,7 +331,7 @@ export class Talk {
   write() {
     const R = this.f.ride;
     if (!this.on || !R?.person || this.state === 'listening') return;
-    this.g.hud.write((text) => text && R === this.f.ride && (this.stop(), this.g.sound.hushNow(), this.f.hold(), this.turn(text, 0)));
+    this.g.hud.write((text) => text && R === this.f.ride && (this.stop(), this.g.sound.hushNow(), this.f.hold(), this.turn(text, 0, true)));
   }
 
   // ---- an answer
@@ -324,7 +341,7 @@ export class Talk {
     R.used.add(l[0]);
     return l;
   }
-  async turn(text, heard) {
+  async turn(text, heard, typed) {
     const R = this.f.ride, { hud } = this.g, my = (this.abort = new AbortController());
     this.state = 'thinking';
     this.note('d', text);
@@ -336,7 +353,7 @@ export class Talk {
     // ask, tell something, ask... and after a few rounds let the subject go
     const asks = /[;?]\s*$/.test(text), rhythm = R.run > 4 && !asks ? 'rest' : R.questioned ? 'give' : 'ask';
     R.questioned = rhythm !== 'give';
-    await this.answer(R, rhythm, { heard, words: text.length, asks }, my);
+    await this.answer(R, rhythm, { heard, words: text.length, asks, typed }, my);
     if (rhythm === 'rest') R.run = 0;
     R.openAt = R.t + (rhythm === 'rest' ? 45 : 32) + Math.random() * 20; // the next subject, if this one is over
   }
@@ -358,12 +375,19 @@ export class Talk {
       log.react ??= at();
       spoke = true;
     };
+    // nothing for so long means the connection is gone, on a phone in a tunnel for instance
+    const net = new AbortController();
+    let quiet;
+    const alive = () => (clearTimeout(quiet), (quiet = setTimeout(() => net.abort(), 12e3)));
+    alive();
     try {
-      const q = { id: R.id, who: R.p.voice, english: R.tourist, person: R.person, ride: this.ride(R), talk: R.talk.slice(-16), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm };
-      const res = await post('turn', q, my.signal);
+      const q = { session: this.g.record.session, ride: R.key, prompt: R.topic, typed: !!log.typed, who: R.p.voice, english: !!R.tourist, person: R.person, scene: this.ride(R), talk: R.talk.slice(-16), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm };
+      const res = await post('turn', q, AbortSignal.any([my.signal, net.signal]));
+      if (res.status === 429) return this.enough({ message: 'enough', ...(await res.json()) });
       if (!res.ok) throw new Error('talk ' + res.status);
       for await (const m of rows(res)) {
         if (my.signal.aborted) return;
+        alive();
         if (m.t === 'quick') {
           if (m.error) console.warn('[talk] quick:', m.error);
           if (m.way) {
@@ -399,11 +423,14 @@ export class Talk {
           voice.push(m.a);
         } else if (m.t === 'end') {
           if (m.error) console.warn('[talk]', m.error);
+          break; // the server still has things to write down
         }
       }
     } catch (e) {
       if (my.signal.aborted) return;
       console.warn('[talk]', e.message);
+    } finally {
+      clearTimeout(quiet);
     }
     if (my.signal.aborted) return;
     if (line) {
@@ -446,7 +473,7 @@ export class Talk {
     };
     const slow = setTimeout(() => voice || my.abort(), 2500);
     try {
-      const res = await post('speak', { id: R.id, who: R.p.voice, english: R.tourist, text: lines.map((l) => l[i]).join(' ') }, my.signal);
+      const res = await post('speak', { who: R.p.voice, english: !!R.tourist, text: lines.map((l) => l[i]).join(' ') }, my.signal);
       if (!res.ok) throw new Error('speak ' + res.status);
       for await (const m of rows(res)) if (m.t === 'pcm') (voice ??= sound.stream(RATE, captions)).push(m.a);
       if (voice) voice.end(), await voice.done;
@@ -458,8 +485,8 @@ export class Talk {
     this.abort = null;
     this.state = 'idle';
     this.f.hush = 0.4;
-    if (voice) this.note('p', lines.map((l) => l[i]).join(' '));
-    else this.f.queue.unshift(...lines.map(([el, en]) => [el, en, undefined, true]));
+    if (voice) this.note('p', lines.map((l) => l[i]).join(' '), lines[0][2]);
+    else this.f.queue.unshift(...lines.map(([el, en, id]) => [el, en, undefined, !id, id]));
   }
 
   // ---- what it is worth
@@ -478,7 +505,7 @@ export class Talk {
     if (R.weighed === R.turns) return R.verdict;
     R.weighed = R.turns;
     const talk = R.talk.slice(-40);
-    return (R.verdict = json('judge', { talk }).then((v) => (this.f.ride === R && !this.can.quick && this.mark(v), v)).catch((e) => (console.warn('[talk] judge:', e.message), null)));
+    return (R.verdict = json('judge', { ride: R.key, talk }).then((v) => (this.f.ride === R && !this.can.quick && this.mark(v), v)).catch((e) => (console.warn('[talk] judge:', e.message), null)));
   }
   /** Remembers a good one: word gets around. */
   keep(v, w) {

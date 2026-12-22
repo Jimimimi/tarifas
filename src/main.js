@@ -21,15 +21,19 @@ import { People } from './actors/people.js';
 import { Hud, PaperMap } from './ui/hud.js';
 import { TOUCH, Touch } from './ui/touch.js';
 import { Tips } from './game/tips.js';
+import { Record } from './game/record.js';
 import { warmUp } from './warm.js';
 import { Street } from './street/index.js';
+import { Smoke } from './cab/smoke.js'; // smoking
 
 const LEVELS = {
-  high: { pixelRatio: 1.5, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 46, people: 60 },
+  // pixels: a small window is drawn finer than pixelRatio, up to this many
+  high: { pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 46, people: 60 },
   medium: { pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 36, people: 44 },
   low: { pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 24, people: 26, near: 32, close: 46, skyline: 1500 },
   phone: { pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 18, people: 18, near: 24, close: 36, skyline: 900, slow: 34 },
 };
+const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
 const Q = LEVELS[params.get('q')] || (TOUCH ? LEVELS.phone : LEVELS.high);
 
@@ -85,9 +89,11 @@ const clock = { hour: 17.3 };
 const beam = new THREE.SpotLight(0xffecd0, 0, 70, 0.52, 0.7, 0.9);
 scene.add(beam, beam.target);
 
-const game = { city, nav, car, traffic, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
+const stats = { ms: 16 }, record = new Record(stats);
+const game = { record, city, nav, car, traffic, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
 const fares = (game.fares = new Fares(game));
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, Object.keys(LEVELS).find((k) => LEVELS[k] === Q)));
+const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.on));
 hud.onNew = () => fares.newHere();
@@ -194,6 +200,7 @@ function readInput(dt) {
     gas = Math.max(gas, pad.buttons[7]?.value || 0);
     brake = Math.max(brake, pad.buttons[6]?.value || 0);
     if (Math.abs(pad.axes[0]) > 0.12) steer = pad.axes[0];
+    if (gas || brake || steer) record.input = performance.now();
   }
   if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
   if (map.open) gas = steer = 0;
@@ -211,6 +218,7 @@ function readInput(dt) {
 function begin(hour, mode) {
   sound.start();
   if (touch) Touch.settle();
+  record.start({ touch: !!TOUCH, quality: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), hour, weather: mode, loadMs: hud.readyAt || 0 });
   fares.talk.ready.then(() => fares.talk.allow());
   clock.hour = hour;
   weather.set(mode);
@@ -230,7 +238,6 @@ const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE
 const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI / 2, 0, 'YXZ'));
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
 let last = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
-const stats = { ms: 16 };
 let warm = false; // nothing is drawn before the shaders are ready
 const mirror = {
   beforeRear: () => cabin.hideRear.forEach((o) => (o.visible = false)),
@@ -264,7 +271,7 @@ function tick(dt, now) {
   car.gaze = car.h - gaze.yaw;
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour);
   signals.update(traffic.time);
-  if (playing) fares.update(dt), tips.update(dt);
+  if (playing) fares.update(dt), tips.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   if (fares.ride) people.setRider(fares.ride.p, -car.lateral);
   weather.update(dt, car, sky);
@@ -287,13 +294,13 @@ function tick(dt, now) {
   camera.position.copy(eye).applyQuaternion(car.quat).add(car.pos);
   camera.quaternion.copy(car.quat).multiply(local);
   camera.updateMatrixWorld();
-  if (import.meta.env.DEV && window.dbg?.eye) {
+  if (DEBUG && window.dbg?.eye) {
     // free camera for looking at things from outside
     camera.position.set(...dbg.eye.at);
     camera.lookAt(...dbg.eye.to);
     camera.updateMatrixWorld();
   }
-  cabin.scene.visible = !(import.meta.env.DEV && window.dbg?.eye);
+  cabin.scene.visible = !(DEBUG && window.dbg?.eye);
   view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
   view.rearCam.quaternion.copy(car.quat).multiply(back);
   view.rearCabCam.position.copy(REAR);
@@ -305,6 +312,7 @@ function tick(dt, now) {
     wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
     sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
   }, sky);
+  smoke.update(dt, playing); // smoking: after the cabin, before the sounds
   if (now - dialAt > 50) {
     dialAt = now;
     if (playing && Math.abs(car.v) > 1) {
@@ -329,9 +337,9 @@ function tick(dt, now) {
 }
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) {
+if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: begin };
+  window.dbg = { smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: begin };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

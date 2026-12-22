@@ -1,0 +1,18 @@
+'use client';
+import { useState } from 'react';
+
+export function Forget() {
+  const [state, set] = useState<'' | 'busy' | 'done' | 'none' | 'failed'>('');
+  const forget = async () => {
+    set('busy');
+    const r = await fetch('/play/forget', { method: 'POST' }).catch(() => null);
+    set(r?.ok ? 'done' : r?.status === 403 ? 'none' : 'failed');
+  };
+  const says = { '': '', busy: '', done: 'Σβήστηκαν όλα.', none: 'Δεν έχουμε κρατήσει τίποτα από αυτόν τον browser.', failed: 'Δεν έγινε η διαγραφή. Δοκιμάστε ξανά σε λίγο.' }[state];
+  return (
+    <>
+      <button onClick={forget} disabled={state === 'busy' || state === 'done'}>Σβήστε ό,τι έχετε από εμένα</button>
+      <p role="status" style={{ marginTop: 12 }}>{says}</p>
+    </>
+  );
+}

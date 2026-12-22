@@ -72,14 +72,14 @@ export class Fares {
   }
 
   /** Says something at once. who: 'me' is the driver, 'base' the dispatcher, otherwise the passenger. aside: not part of the conversation. */
-  say(el, en, who, aside) {
+  say(el, en, who, aside, prompt) {
     const R = who ? null : this.ride;
     if (R?.p.woman) el = HERS[el] ?? el;
     if (who === 'me') this.g.sound.hushNow();
     const secs = R ? this.g.sound.say(R.tourist ? en : el, R.p.voice) : 0;
     this.show(el, who);
     this.hush = Math.max(this.hush, secs + 0.4);
-    if (who !== 'base' && !aside) this.talk.note(who === 'me' ? 'd' : 'p', this.ride?.tourist ? en : el);
+    if (who !== 'base' && !aside) this.talk.note(who === 'me' ? 'd' : 'p', this.ride?.tourist ? en : el, prompt);
   }
   /** The words alone. */
   show(el, who) {
@@ -88,7 +88,7 @@ export class Fares {
   }
   /** Lines that wait their turn. */
   tell(lines, who, keep) {
-    for (const [el, en] of lines) this.queue.push([el, en, who, keep]);
+    for (const [el, en, , , prompt] of lines) this.queue.push([el, en, who, keep, prompt]);
   }
   /** Something that matters more than small talk. */
   cut(el, en, cry) {
@@ -362,6 +362,7 @@ export class Fares {
     hud.prompt('');
     this.g.map.mark = this.rank ? null : { x: dest.px, z: dest.pz }; // later on it takes a question
     this.talk.board(this.ride);
+    this.g.record.board(this.ride);
   }
 
   riding(dt, speed) {
@@ -620,6 +621,7 @@ export class Fares {
     this.money += fare + tip + story - cut;
     this.done++;
     if (stars >= 3) this.good++;
+    this.g.record.end(R, 'paid', { fare, tip, story, cut, stars, times });
     this.stars.push(stars);
     this.save();
     this.say(...(times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));

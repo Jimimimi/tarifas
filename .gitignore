@@ -1,6 +1,11 @@
 node_modules
-dist
-data/raw
-public/map
+.next*
+next-env.d.ts
+*.tsbuildinfo
+.data
+data
 .env*
+!.env.example
 .phone
+.vercel
+.DS_Store

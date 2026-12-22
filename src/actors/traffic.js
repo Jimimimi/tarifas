@@ -49,6 +49,7 @@ export class Traffic {
   constructor(scene, city, nav, vehicles, count) {
     Object.assign(this, { city, nav, vehicles, usual: count, count });
     this.pools = vehicles.pool(scene, Math.ceil(count * RUSH) + 2);
+    this.shade = vehicles.shade(scene, Math.ceil(count * RUSH) + 2);
     this.cars = [];
     this.time = 0;
     this.pieces = new Map();
@@ -565,10 +566,15 @@ export class Traffic {
   }
 
   draw() {
-    for (const p of this.pools) (p.n = 0), p.low && (p.low.n = 0);
+    for (const p of this.pools) (p.n = 0), p.low && (p.low.n = p.least.n = 0);
+    let shades = 0;
     const eye = this.playerAt, on = (this.time * 1.5) % 1 < 0.5;
     for (const c of this.cars) {
-      const full = this.pools[c.kind], p = full.low && eye && Math.hypot(c.x - eye.x, c.z - eye.z) > 38 ? full.low : full, i = p.n++;
+      const full = this.pools[c.kind], d = full.low && eye ? Math.hypot(c.x - eye.x, c.z - eye.z) : 0;
+      let p = full;
+      if (d > 80) p = full.least;
+      else if (d > 38) p = full.low;
+      const i = p.n++;
       const cs = Math.cos(c.h), sn = Math.sin(c.h);
       this.city.normal(c.x, c.z, _u);
       _f.set(cs, 0, sn);
@@ -582,6 +588,7 @@ export class Traffic {
         continue;
       }
       p.mesh.setMatrixAt(i, _m);
+      if (full.low) this.shade.setMatrixAt(shades++, _m);
       c.paint.toArray(p.paint.array, i * 3);
       // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit
       p.state.array.set([c.lights, c.brake, c.spin % 6.2832, (c.taxi ? 1 : 0) + (on ? (c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
@@ -589,14 +596,19 @@ export class Traffic {
     for (const full of this.pools) {
       if (full.instanceColor) {
         full.count = full.n;
+        full.visible = full.n > 0;
         full.instanceMatrix.needsUpdate = full.instanceColor.needsUpdate = true;
         continue;
       }
-      for (const p of [full, full.low]) {
+      for (const p of [full, full.low, full.least]) {
         if (!p) continue;
-        p.mesh.count = p.blob.count = p.n;
+        p.mesh.count = p.n;
+        p.mesh.visible = p.n > 0;
         p.mesh.instanceMatrix.needsUpdate = p.paint.needsUpdate = p.state.needsUpdate = true;
       }
     }
+    this.shade.count = shades;
+    this.shade.visible = shades > 0;
+    this.shade.instanceMatrix.needsUpdate = true;
   }
 }

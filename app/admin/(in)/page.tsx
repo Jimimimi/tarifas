@@ -1,0 +1,82 @@
+import Link from 'next/link';
+import { inArray } from 'drizzle-orm';
+import { prompts } from '@/db/schema';
+import { requireAdmin } from '@/lib/admin';
+import { db } from '@/lib/db';
+import { stats } from '@/lib/stats';
+import { Columns, Steps } from './charts';
+
+const n1 = (v: number) => v.toLocaleString('el', { maximumFractionDigits: 1 });
+const dayName = (iso: string) => new Date(iso + 'T12:00Z').toLocaleDateString('el', { weekday: 'short', day: 'numeric', month: 'short' });
+const country = new Intl.DisplayNames('el', { type: 'region' });
+
+export default async function Page({ searchParams }: PageProps<'/admin'>) {
+  await requireAdmin();
+  const asked = +((await searchParams).days || 30), days = [7, 30, 90].includes(asked) ? asked : 30;
+  const s = await stats(days), { now, before } = s;
+  const names = new Map(s.asked.length ? (await (await db()).select({ id: prompts.id, el: prompts.el }).from(prompts).where(inArray(prompts.id, s.asked.map((q) => q.id)))).map((p) => [p.id, p.el]) : []);
+  const ends = [dayName(s.daily[0].day), dayName(s.daily.at(-1)!.day)];
+  const was = (v: number, f = n1) => <small>{before.shifts ? `πριν: ${f(v)}` : '\u00a0'}</small>;
+  return (
+    <>
+      <div className="head">
+        <h1>Στατιστικά</h1>
+        <span className={'live' + (s.live ? '' : ' none')}>{s.live === 1 ? 'Παίζει 1 τώρα' : s.live ? `Παίζουν ${s.live} τώρα` : 'Δεν παίζει κανείς τώρα'}</span>
+        <nav className="pick" aria-label="Διάστημα">{[7, 30, 90].map((d) => <Link key={d} href={`/admin?days=${d}`} aria-current={d === days ? 'true' : undefined}>{d} μέρες</Link>)}</nav>
+      </div>
+      <dl className="figures">
+        <div><dt>Παίκτες</dt><dd>{n1(now.players)}</dd>{was(before.players)}</div>
+        <div><dt>Καινούργιοι</dt><dd>{n1(now.fresh)}</dd>{was(before.fresh)}</div>
+        <div><dt>Ώρες παιχνιδιού</dt><dd>{n1(now.hours)}</dd>{was(before.hours)}</div>
+        <div><dt>Λεπτά ανά βάρδια</dt><dd>{n1(now.median)}</dd><small>η μεσαία από {n1(now.shifts)}</small></div>
+        <div><dt>Ξανάρθαν άλλη μέρα</dt><dd>{now.back === null ? '–' : Math.round(now.back * 100) + '%'}</dd><small>των παικτών</small></div>
+        <div><dt>Πληρωμένες κούρσες</dt><dd>{n1(now.paid)}</dd>{was(before.paid)}</div>
+        <div><dt>Απαντήσεις οδηγών</dt><dd>{n1(now.answers)}</dd>{was(before.answers)}</div>
+        <div><dt>Μέση ιστορία</dt><dd>{now.score === null ? '–' : '×' + n1(now.score)}</dd><small>με άριστα το ×3</small></div>
+      </dl>
+      <div className="two">
+        <Columns title="Παίκτες την ημέρα" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.players }))} unit={['παίκτης', 'παίκτες']} ends={ends} />
+        <Columns title="Λεπτά παιχνιδιού την ημέρα" sub="Μετράει μόνο όσο κάποιος οδηγεί" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.minutes }))} unit={['λεπτό', 'λεπτά']} ends={ends} />
+      </div>
+      <div className="two">
+        <section>
+          <h2 style={{ marginBottom: 14 }}>Πόσο μακριά φτάνουν</h2>
+          <Steps data={[['Άνοιξαν τη σελίδα', s.steps.opened], ['Ξεκίνησαν βάρδια', s.steps.started], ['Πήραν πελάτη', s.steps.boarded], ['Του μίλησαν', s.steps.spoke], ['Πληρώθηκαν', s.steps.paid]]} />
+        </section>
+        <Columns title="Τι ώρα παίζουν" sub="Βάρδιες ανά ώρα, ώρα Αθήνας" data={s.hours.map((h) => ({ at: `${h.hour}:00–${h.hour + 1}:00`, n: h.shifts }))} unit={['βάρδια', 'βάρδιες']} ends={['0:00', '6:00', '12:00', '18:00', '24:00']} />
+      </div>
+      <section>
+        <h2>Τι ρωτάνε οι πελάτες</h2>
+        {s.asked.length ? (
+          <div className="wide table asked"><table>
+            <thead><tr><th>Ερώτηση</th><th className="n">Ειπώθηκε</th><th className="n">Απαντήθηκε</th><th className="n">Μέση ιστορία</th></tr></thead>
+            <tbody>{s.asked.slice(0, 15).map((q) => (
+              <tr key={q.id}><td>{names.has(q.id) ? <Link href={`/admin/stories?prompt=${encodeURIComponent(q.id)}`}>{names.get(q.id)}</Link> : 'Σβησμένη ερώτηση'}</td><td className="n">{q.asked}</td><td className="n">{q.asked ? Math.round((q.answered / q.asked) * 100) + '%' : '–'}</td><td className="n">{q.score === null ? '–' : '×' + n1(q.score)}</td></tr>
+            ))}</tbody>
+          </table></div>
+        ) : <p className="soft">Μόλις μιλήσει κάποιος με πελάτη, θα φανεί εδώ ποιες ερωτήσεις βγάζουν τις καλύτερες ιστορίες.</p>}
+      </section>
+      <div className="two">
+        <section>
+          <h2>Συσκευές</h2>
+          <div className="table"><table>
+            <thead><tr><th></th><th className="n">Βάρδιες</th><th className="n">Λεπτά</th><th className="n">Φόρτωση</th><th className="n">Καρέ/δευτ.</th></tr></thead>
+            <tbody>{s.machines.map((m) => <tr key={String(m.touch)}><td>{m.touch ? 'Κινητό ή τάμπλετ' : 'Υπολογιστής'}</td><td className="n">{m.shifts}</td><td className="n">{n1(m.minutes)}</td><td className="n">{m.load ? n1(m.load) + '″' : '–'}</td><td className="n">{m.ms ? Math.round(1000 / m.ms) : '–'}</td></tr>)}</tbody>
+          </table></div>
+        </section>
+        <section>
+          <h2>Χώρες</h2>
+          <div className="table"><table><tbody>{s.countries.map((c) => <tr key={c.country || '-'}><td>{c.country ? country.of(c.country) : 'Άγνωστη'}</td><td className="n">{c.players}</td></tr>)}</tbody></table></div>
+        </section>
+        <section>
+          <h2>Σήμερα ξοδέψαμε</h2>
+          <div className="table"><table><tbody>
+            <tr><td>Απαντήσεις οδηγών</td><td className="n">{n1(s.today.answers)} από {n1(s.limit)}</td></tr>
+            <tr><td>Claude, περίπου</td><td className="n">${s.today.claude.toFixed(2)}</td></tr>
+            <tr><td>Γράμματα που έγιναν φωνή</td><td className="n">{n1(s.today.letters)}</td></tr>
+          </tbody></table></div>
+        </section>
+      </div>
+    </>
+  );
+}

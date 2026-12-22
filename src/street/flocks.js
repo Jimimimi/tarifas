@@ -1,5 +1,6 @@
 // Pigeons on the squares, which run, peck, watch and take off; and the great flocks over the roofs at dusk.
 import * as THREE from 'three';
+import { casts, CLOSE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
 import { pigeon } from './models.js';
@@ -39,7 +40,8 @@ export class Pigeons {
     });
     this.mesh = new THREE.InstancedMesh(g, mat, this.max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    Object.assign(this.mesh, { frustumCulled: false, castShadow: true, receiveShadow: true, count: 0 });
+    Object.assign(this.mesh, { frustumCulled: false, receiveShadow: true, count: 0 });
+    casts(this.mesh, CLOSE);
     scene.add(this.mesh);
     this.flocks = new Set();
   }
