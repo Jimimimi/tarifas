@@ -27,7 +27,6 @@ With 5 cabs within 1.2 km the nearest is 500 m away. So:
 |---|---|---|---|---|
 | half the shifts over 15 min | 0–3 | 3–11 | 8–19 | 19–36 |
 | half over 30 min | 0–6 | 7–21 | 17–39 | 39–72 |
-| half over 30 min, none over 45 | 0–3 | 4–11 | 10–19 | 23–35 |
 
 These shift lengths are assumptions. The real one is in `/admin`, "Λεπτά ανά βάρδια".
 
@@ -52,7 +51,7 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 | from the player | from the city |
 |---|---|
 | `join`, `leave` | `wait {place, eta}` |
-| `at [x, z, heading, speed, flags]`, 10 a second | `seat {licence, spawn, until}` |
+| `at [x, z, heading, speed, flags]`, 10 a second | `seat {licence, spawn}` |
 | `alive` when somebody touches something | `cabs [[licence, x, z, heading, speed, flags], …]`, 10 a second; once a second to those who wait |
 | `talk`, `over`, voice | `air {licence}`, voice |
 | `radio on/off`, `mute licence` | `out {why}`, `settings` |
@@ -70,7 +69,7 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 - A licence offered to somebody is held for 45 seconds. The page plays a sound and changes its title. No answer: it goes to the next in line.
 - Connection lost: the licence, or the place in the queue, is kept for 60 seconds. A reload costs nothing.
 - **Somebody waiting and a driver idle for 3 minutes:** a warning, 30 seconds, then the licence moves on. A hidden tab counts as idle.
-- **Somebody waiting and a shift over 45 minutes:** the driver finishes the ride they are on, then the licence moves on. Nobody waiting: no limit.
+- **No limit on a shift.** Whoever is driving drives for as long as they like, however many are waiting. A licence comes free only when its driver stops, goes idle or loses the connection.
 - If the city server restarts, everybody comes back with a signed ticket saying what they had. For the first 20 seconds only those are let in.
 - **If it does not answer**, whoever is driving goes on, with the other cabs gone, and the page keeps trying. Whoever wants to start sees «Η πόλη δεν απαντάει, ξαναδοκιμάζουμε…». Nobody starts without a licence, not even then.
 - The queue is sorted by `priority`, then by time. `priority` is always 0 until people can pay.
@@ -91,7 +90,7 @@ It is a pure function, `server/eta.ts`, tested against the simulation. What was 
 - **Smooth movement:** they are drawn 150 ms in the past, between two known positions. Without news they roll on for half a second, then fade. Height comes from the terrain everybody has.
 - **Traffic must learn there is more than one cab.** `traffic.step`, `mayEnter` and `room` take a single `player`; they need the nearest of several. `people.js` needs them in the two places where walkers look before crossing.
 - **Collisions:** each page pushes its own cab out of the others. After 3 seconds of contact, in the first 5 seconds after starting, or when the other is idle, cabs pass through each other, so nobody can block a street.
-- **One clock and one weather for all**, from the server. A day lasts an hour, as now. Choosing the hour and the weather goes from the menu, and a shift that is picked up again (`last.js`) takes the city's.
+- **One clock and one weather for all**, from the server. A day lasts an hour, as now. The weather is not that of the real Athens: it is worked out from the city's clock, by two slow waves of 17 and 7 minutes that never meet the same way twice, so every page has the same rain without being told. Over a simulated month it rains 22% of the time, in showers of 2 to 4 minutes with 4 to 17 dry minutes between them, at any hour of the day alike. Choosing the hour and the weather goes from the menu, and a shift that is picked up again (`last.js`) takes the city's.
 - **Traffic lights** already depend only on the time (`lightState` in `nav.js`). They only need the city's clock instead of `traffic.time`.
 - **Starting points:** Σύνταγμα, Ζάππειο, Προπύλαια, Κλαυθμώνος, Ομόνοια, Βαρβάκειος, Κολωνάκι, Μουσείο Μπενάκη, Καλλιμάρμαρο, Ευαγγελισμός, Μουσείο Ακρόπολης. Each has a main road right there (checked against the map). A new driver gets the free one closest to somebody else, but at least 40 m away.
 
@@ -118,7 +117,7 @@ Shown before every first shift, and again whenever the radio has been switched o
 >
 > Όσα λέτε στους πελάτες δεν τα ακούν οι άλλοι οδηγοί.
 >
-> Όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά ή μετά από 45 λεπτά βάρδιας.
+> Όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά. Αλλιώς οδηγείτε όσο θέλετε.
 
 Only when the radio is on:
 
@@ -132,7 +131,7 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 ## Admin
 
-A tab «Πόλη»: the radio on or off, licences (1 to 20; fewer than are driving throws nobody out), longest shift. Below, who is driving: licence, minutes, on the air or not, and buttons to take away the licence or the radio. How many wait, and how good the ETAs were.
+A tab «Πόλη»: the radio on or off, licences (1 to 20; fewer than are driving throws nobody out). Below, who is driving: licence, minutes, on the air or not, and buttons to take away the licence or the radio. How many wait, and how good the ETAs were.
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 
@@ -156,7 +155,7 @@ The address stays **www.tarifas.cab**. It is live on Vercel already, and its DNS
 
 - **Going back** means pointing the DNS at Vercel again. Vercel and Neon stay as they are for two weeks. What was played on the droplet in between would be missing there.
 - **Backups:** `pg_dump` every night to somewhere other than the droplet, and one restore tried before the switch.
-- **Deploying** stays "push to main": a GitHub Action builds and restarts `web`, and `city` only when its files changed.
+- **Deploying** stays "push": every minute the droplet asks GitHub for the newest commit of its branch and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server. `city` restarts only when its files changed.
 - **No Cloudflare at first.** It would need other name servers, which can take a day, and 4 TB is plenty. It can come later, in front of everything.
 
 ## Order of work
@@ -178,6 +177,7 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 
 - **There is no way back to playing alone.** If multiplayer has a bad evening, so has the game. That is why robots fill the city before people do.
 - **An empty city is sadder than no city.** With 3 players nobody meets. The menu keeps quiet about the others below 3, as now, and new drivers start near somebody.
+- **A full evening can mean a long wait.** With no limit on shifts, 20 people who play for an hour hold the city for an hour. The ETA says so honestly. If it happens often, raise the licences or start with paying to move up.
 - **Money.** 20 cabs at one answer a minute use up the 3000 answers of the day in two and a half hours. Look at the real rate after the first evening and set the licences by it.
 - **Strangers talking live**, some of them children. That is why the radio is off, unrecorded and easy to leave. Before it is ever switched on, the privacy page needs its part about it, shown only while it is on.
 - **We look after the server now.** Updates install themselves, and something outside checks every minute that the game answers.
