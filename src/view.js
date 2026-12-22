@@ -364,6 +364,14 @@ export class View {
     this.enlarge = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: ENLARGE }));
     this.sharpen = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }));
     this.frame = 0;
+    // The commands go to the graphics card in pieces, as soon as each part of the picture is described. Firefox shows a picture
+    // only once the card has finished it, so a card that waits for the last command before it starts makes the game stutter.
+    const gl = renderer.getContext(), shadows = renderer.shadowMap.render;
+    this.send = () => gl.flush();
+    renderer.shadowMap.render = (...a) => {
+      shadows.apply(renderer.shadowMap, a);
+      this.send();
+    };
     this.scale = keptScale();
     Object.assign(this, { times: [], span: 0, screen: 50, rest: 6, good: 0, bad: 0, wait: 6, from: null, tried: 0 }); // see adapt
     this.resize();
@@ -372,10 +380,11 @@ export class View {
   resize() {
     // the canvas has every pixel of the screen; the street may be drawn smaller and enlarged at the end
     const w = innerWidth, h = innerHeight, full = Math.min(devicePixelRatio, 2), pr = Math.min(full, Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h)))) * this.scale;
-    this.renderer.setPixelRatio(full);
+    const out = this.scale < 0.79 ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
+    this.renderer.setPixelRatio(out);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(pr);
-    this.sharpen.material.uniforms.k.value = THREE.MathUtils.clamp(1.15 - 0.4 * full / pr, 0.35, 0.7); // the more it is enlarged, the less, or edges break into dashes
+    this.sharpen.material.uniforms.k.value = THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7); // the more it is enlarged, the less, or edges break into dashes
     this.composer.setSize(w, h);
     this.bloom.setSize(w * pr * 0.5, h * pr * 0.5); // glow is soft anyway
     // Made afresh each time: resizing a target that owns a depth texture leaves it broken.
@@ -507,6 +516,7 @@ export class View {
     U.prevDepth.value = prev.depthTexture;
     r.setRenderTarget(this.current);
     r.render(this.scene, this.camera);
+    this.send();
     this.air.render(r, this.current, this.camera, this.sky);
     U.prevVP.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     if (this.eyes) {
@@ -514,6 +524,7 @@ export class View {
       r.toneMappingExposure = this.sky.exposure * this.eyes.adapt;
       this.sky.uniforms.dim.value = Math.pow(Math.max(1, this.eyes.adapt), -0.55); // as a camera's graduated filter would
     }
+    this.send();
     this.composer.render(dt);
     const show = (quad, from, to) => ((quad.material.uniforms.t.value = from.texture), r.setRenderTarget(to), quad.render(r));
     this.grade.material.uniforms.toneMappingExposure.value = r.toneMappingExposure;
