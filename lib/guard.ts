@@ -7,9 +7,9 @@ import { key, secret } from './keys';
 
 export const today = sql`(now() at time zone 'Europe/Athens')::date`;
 /** The hour in Athens when everybody gets new conversations. */
-export const OPENS = 7;
-/** What is counted for the limits is counted from that hour until the same hour of the next day, under the date it began. */
-export const round = sql`((now() at time zone 'Europe/Athens') - ${OPENS} * interval '1 hour')::date`;
+export const OPENS = 19;
+/** What is counted for the limits is counted from that hour until the same hour of the next day, under the date it ends. */
+export const round = sql`((now() at time zone 'Europe/Athens') - ${OPENS} * interval '1 hour')::date + 1`;
 
 export const sign = (what: string) => createHmac('sha256', secret()).update(what).digest('base64url');
 /** «value.signature», if we signed it ourselves. */

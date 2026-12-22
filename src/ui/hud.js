@@ -98,7 +98,7 @@ export class Hud {
     m.classList.toggle('mute', !think && !full);
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
-    const at = `στις ${opens} το πρωί`;
+    const at = opens > 12 ? `στις ${opens - 12} το απόγευμα` : `στις ${opens} το πρωί`;
     if (full) m.querySelector('.shutter').textContent = {
       you: `Για σήμερα τα είπατε όλα. Έχετε νέες κουβέντες ${at}.`,
       dry: 'Τα credits μας για τις κουβέντες τελείωσαν. Δοκιμάστε ξανά αργότερα.',
