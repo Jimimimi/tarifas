@@ -2,7 +2,7 @@
 //   ear    a one-time pass, so the browser can stream the microphone to ElevenLabs
 //   quick  Jev: which recorded reaction fits, and is a full answer due?
 //   think  Claude: the passenger's own words
-//   judge  Claude: marks for the whole conversation
+//   judge  Claude Haiku: marks for the whole conversation
 //   voice  ElevenLabs: those words, spoken
 import type Anthropic from '@anthropic-ai/sdk';
 import { existsSync } from 'node:fs';
@@ -12,6 +12,8 @@ import { JUDGE, MARKS, PASSENGER, WHICH, lines, quickAsk, scene, type Question, 
 import { RATE, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
+/** Forty times cheaper, and good enough to give marks. */
+const SMALL = 'claude-haiku-5-5';
 const ONCE = { model: MODEL, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } satisfies Partial<Anthropic.Beta.MessageCreateParams>;
 
 /** What the services answer once an account has nothing left. */
@@ -21,6 +23,7 @@ export type Verdict = { absurd: number; real: number; taxi: number; funny: numbe
 export type Quick = { theme?: string | null; way?: string | null; mood?: string | null; follow?: string | null; reply?: boolean; marks?: { absurd: number; real: number; taxi: number; mean: boolean }; error?: string };
 export type Voice = ReturnType<Services['voice']>;
 export type Services = ReturnType<typeof services>;
+type Used = Pick<Anthropic.Beta.BetaUsage, 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens'>;
 type Jev = Record<string, { choice: string; confidence: number; score: number; noul: number }>;
 
 /** key: where the keys are. spent: told how much was used, for the statistics. */
@@ -35,7 +38,13 @@ export function services(key: (name: string) => string, spent: (what: string, n:
     }
     return claude;
   };
-  const bill = (u: { input_tokens: number; output_tokens: number }) => (spent('claude-in', u.input_tokens), spent('claude-out', u.output_tokens));
+  /** What was read again from the cache, and what was put there, has its own price: see PRICE in lib/stats.ts. */
+  const bill = (u: Used, who: 'claude' | 'haiku' = 'claude') => {
+    spent(who + '-in', u.input_tokens);
+    spent(who + '-write', u.cache_creation_input_tokens || 0);
+    spent(who + '-read', u.cache_read_input_tokens || 0);
+    spent(who + '-out', u.output_tokens);
+  };
   const jev = async (state: object, questions: object, ms: number): Promise<Jev> => {
     const r = await fetch('https://api.typesafe.ai/v1/systemone', {
       method: 'POST', signal: AbortSignal.timeout(ms), headers: { authorization: 'Bearer ' + key('TYPESAFE_API_KEY'), 'content-type': 'application/json' }, body: JSON.stringify({ model: 'jev-latest', state, questions }),
@@ -78,13 +87,14 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       const ask = scene(q) + '\n\nWhat do you say next?';
       const s = (await client()).beta.messages.stream({
         ...ONCE, max_tokens: 1500, output_config: { effort: 'low' },
-        system: PASSENGER, messages: [{ role: 'user', content: ask }],
+        // the same for every passenger and every player: whoever asks within five minutes of the last one reads it for a twentieth of the price
+        system: [{ type: 'text', text: PASSENGER, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: ask }],
       }, { signal });
       // dropped half way it costs what was read and written until then; before the first word of it arrives, that is a guess
-      const u = { input_tokens: Math.round((PASSENGER.length + ask.length) / 3.5), output_tokens: 0 };
+      let u: Used = { input_tokens: Math.round(ask.length / 3.5), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round(PASSENGER.length / 3.5), output_tokens: 0 };
       try {
         for await (const e of s) {
-          if (e.type === 'message_start') u.input_tokens = e.message.usage.input_tokens;
+          if (e.type === 'message_start') u = { ...e.message.usage, output_tokens: 0 };
           if (e.type === 'message_delta') {
             u.output_tokens = e.usage.output_tokens;
             if (e.delta.stop_reason === 'refusal') throw new Error('declined');
@@ -99,13 +109,13 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       }
     },
     async judge(talk: Said[]): Promise<Verdict> {
-      const r = await (await client()).beta.messages.create({
-        ...ONCE, max_tokens: 2500, output_config: { effort: 'low', format: { type: 'json_schema', schema: MARKS } },
-        system: JUDGE, messages: [{ role: 'user', content: `<conversation>\n${lines(talk)}\n</conversation>` }],
-      });
-      bill(r.usage);
+      const ask = { max_tokens: 4000, system: JUDGE, messages: [{ role: 'user' as const, content: `<conversation>\n${lines(talk)}\n</conversation>` }] }, format = { type: 'json_schema' as const, schema: MARKS };
+      let r: Anthropic.Message | Anthropic.Beta.BetaMessage = await (await client()).messages.create({ ...ask, model: SMALL, output_config: { effort: 'medium', format } });
+      bill(r.usage, 'haiku');
+      // agents and plots can sound worse than they are, and the small one has nobody to pass them on to
+      if (r.stop_reason === 'refusal') bill((r = await (await client()).beta.messages.create({ ...ask, ...ONCE, output_config: { effort: 'low', format } })).usage);
       if (r.stop_reason !== 'end_turn') throw new Error('no verdict: ' + r.stop_reason);
-      const m = JSON.parse(r.content.find((b) => b.type === 'text')!.text) as Verdict;
+      const m = JSON.parse(r.content.map((b) => (b.type === 'text' ? b.text : '')).join('')) as Verdict;
       for (const k of ['absurd', 'real', 'taxi', 'funny'] as const) m[k] = Math.min(10, Math.max(0, m[k]));
       return m;
     },

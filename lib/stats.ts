@@ -4,8 +4,8 @@ import { rows } from './db';
 import { EVERYBODY, round, today } from './guard';
 
 const day = (col: string) => sql.raw(`(${col} at time zone 'Europe/Athens')::date`);
-/** Claude Opus 5.6, dollars per token. */
-const PRICE = { in: 4 / 1e6, out: 20 / 1e6 };
+/** Dollars per million tokens. claude is Opus 5.6, haiku is Haiku 5.5; write and read are what goes into the cache and what comes out of it. */
+const PRICE = { 'claude-in': 4, 'claude-write': 5, 'claude-read': 0.2, 'claude-out': 20, 'haiku-in': 0.1, 'haiku-write': 0.125, 'haiku-read': 0.01, 'haiku-out': 0.5 };
 
 type Totals = { players: number; fresh: number; shifts: number; hours: number; median: number; paid: number; answers: number; score: number | null; back: number | null };
 
@@ -58,7 +58,7 @@ export async function stats(days: number) {
   const u = Object.fromEntries(used.map((r) => [r.key, r.n]));
   return {
     now, before, daily, steps: steps[0], hours, machines, countries, asked, limit: EVERYBODY(), time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
-    today: { answers: u['all:turn'] || 0, own: u['all:own-turn'] || 0, claude: (u['used:claude-in'] || 0) * PRICE.in + (u['used:claude-out'] || 0) * PRICE.out, letters: u['used:voice-letters'] || 0 },
+    today: { answers: u['all:turn'] || 0, own: u['all:own-turn'] || 0, claude: Object.entries(PRICE).reduce((sum, [what, price]) => sum + ((u['used:' + what] || 0) * price) / 1e6, 0), letters: u['used:voice-letters'] || 0 },
   };
 }
 
