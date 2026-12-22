@@ -222,7 +222,7 @@ export class Fares {
 
   destination() {
     const { nav, car } = this.g, P = nav.places, r = this.rank;
-    const span = [Math.min(900, 450 + this.good * 50), Math.min(6500, 1500 + this.good * 330)]; // close by at first, all over town in the end
+    const span = [Math.min(900, 350 + this.good * 60), Math.min(6500, 900 + this.good * 380)]; // close by at first, all over town in the end
     const ok = (x, z) => {
       const d = Math.hypot(x / 10 - car.x, z / 10 - car.z);
       return d > span[0] && d < span[1];

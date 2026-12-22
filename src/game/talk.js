@@ -351,7 +351,7 @@ export class Talk {
   }
 
   // ---- hold to talk
-  /** finger: a tap is enough, a second tap or a pause ends the story, because the thumbs are needed for driving. */
+  /** Held down, or a tap to begin and another tap or a pause to end. */
   press(finger) {
     const { hud, sound } = this.g, R = this.f.ride;
     if (this.state === 'listening') return this.latched && this.release();
@@ -365,7 +365,7 @@ export class Talk {
     this.state = 'listening';
     this.latched = false;
     this.finger = finger;
-    this.t = this.quietFor = this.loud = 0;
+    this.t = this.quietFor = this.loud = this.most = 0;
     this.peak = 0.02;
     if (!this.next || performance.now() - this.passAt > 13 * 60e3) this.pass();
     const ear = (this.ear = new Ear(this.next, { english: R.tourist, onText: () => this.ear === ear && (this.quietFor = 0) }));
@@ -373,14 +373,16 @@ export class Talk {
     for (const pcm of just) ear.hear(pcm);
     this.mic.on = ({ pcm, level, last }) => {
       this.peak = Math.max(this.peak * 0.995, level);
+      this.most = Math.max(this.most, level);
       this.loud = level / this.peak; // microphones differ: loud is loud for this one
       ear.hear(pcm, !!last);
     };
     hud.advice(null);
   }
-  async release(finger) {
+  /** tap: letting go at once means that it was a tap. */
+  async release(tap) {
     if (this.state !== 'listening' || this.letGo) return;
-    if (finger && !this.latched && this.t < 0.45) return void (this.latched = true);
+    if (tap && !this.latched && this.t < 0.45) return void (this.latched = true);
     const { ear } = this, R = this.f.ride, held = this.t;
     this.letGo = true;
     await wait(180); // the last syllable often comes after the finger
@@ -404,6 +406,7 @@ export class Talk {
     if (text.length < 2) {
       this.state = 'idle';
       if (held < 0.35) return this.g.hud.toast(this.finger ? 'Πείτε και κάτι' : 'Κρατήστε το Space όσο μιλάτε');
+      if (this.most < 0.001) return this.g.record.use('dead microphone'), this.g.hud.toast('Το μικρόφωνο δεν δίνει ήχο. Δείτε αν είναι κλειστό, ή διαλέξτε άλλο από τις ρυθμίσεις του browser.', 9);
       return this.f.say(...pick(PARDON));
     }
     this.turn(text, heard);

@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { U } from './world/materials.js';
+import { lower } from './level.js';
 import { NEW } from './look.js';
 import { ambient, AMBIENT_GLSL } from './world/ambient.js';
 import { roads } from './world/roads.js';
@@ -373,6 +374,7 @@ export class View {
       this.send();
     };
     this.scale = keptScale();
+    this.hard = 0;
     Object.assign(this, { times: [], span: 0, screen: 50, rest: 6, good: 0, bad: 0, wait: 6, from: null, tried: 0 }); // see adapt
     this.resize();
   }
@@ -414,7 +416,7 @@ export class View {
   /** Trades resolution for smoothness. Judged every 0.7 s by all frames but the slowest tenth, so that a hitch costs nothing. A screen never
       says how much faster it could go, so the way back up is by trying; and when fewer pixels do not help, the picture was not to blame. */
   adapt(ms) {
-    if (document.hidden || ms > 250) {
+    if (document.hidden || ms > 1000) {
       this.times.length = this.span = 0;
       return;
     }
@@ -442,6 +444,7 @@ export class View {
   }
   coarser(mean) {
     this.good = 0;
+    if (mean > 50 && ++this.hard === 30) lower(); // twenty seconds of this: next time with less in it
     if (++this.bad < 2) return;
     if (this.tried) {
       // the last step up was too much

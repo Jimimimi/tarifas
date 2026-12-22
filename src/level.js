@@ -22,8 +22,21 @@ function known() {
     return null;
   }
 }
+/** Graphics built into the processor, or ten years old. On the full picture they gave 3 to 10 pictures a second. */
+function weak() {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return false;
+  const plain = String(gl.getParameter(gl.RENDERER)), more = /^WebKit/.test(plain) && gl.getExtension('WEBGL_debug_renderer_info');
+  const card = more ? String(gl.getParameter(more.UNMASKED_RENDERER_WEBGL)) : plain;
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return /Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Graphics|R[4-9]\b|Vega)|SwiftShader|llvmpipe/i.test(card);
+}
 const asked = new URLSearchParams(location.search).get('q');
-export const LEVEL = LEVELS[asked] ? asked : known() || (TOUCH ? 'phone' : 'high');
+function first() {
+  if (TOUCH) return 'phone';
+  return weak() ? 'low' : 'high';
+}
+export const LEVEL = LEVELS[asked] ? asked : known() || first();
 
 /** Phones get smaller pictures: a third of the download and a quarter of the memory. */
 export const SMALL = LEVEL === 'phone' || LEVEL === 'light';

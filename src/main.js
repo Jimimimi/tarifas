@@ -124,7 +124,7 @@ hud.onAnswer = (i) => fares.answer(i);
     hold(b, e);
     fares.talk.press(TOUCH);
   });
-  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => fares.talk.release(TOUCH));
+  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => fares.talk.release(true));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 traffic.onHonk = (c) => sound.toot(Math.hypot(c.x - car.x, c.z - car.z));
@@ -188,7 +188,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (e.code === 'KeyH') sound.horn(false);
-  if (e.code === 'Space') fares.talk.release();
+  if (e.code === 'Space') fares.talk.release(true);
 });
 addEventListener('blur', () => (keys.clear(), sound.horn(false), fares.talk.release()));
 // Looking around: click once and the mouse turns your head, click again (or Esc) to let go. Dragging works too.
@@ -244,7 +244,7 @@ function readInput(dt) {
   input.stay = fares.state === 'boarding' || fares.state === 'paying'; // nobody rolls back while somebody is getting in or out
   input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed;
   const talk = !!pad?.buttons[4]?.pressed;
-  if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release();
+  if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release(true);
   gaze.glance = (on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0);
 }
 
