@@ -73,7 +73,7 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
     const tired = await limited(what as keyof typeof ASK, player, req.headers);
     if (tired) return json({ error: 'enough', who: tired }, 429);
 
-    if (what === 'ear') return json({ token: await S.ear() });
+    if (what === 'ear') return json(await S.ear());
     if (what === 'nod') return json({ nod: can.quick ? await S.nod((parsed.data as z.infer<typeof Nod>).said) : null });
     if (what === 'judge') {
       const { ride, talk } = parsed.data as z.infer<typeof Judge>, own = await said(player, ride);

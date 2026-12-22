@@ -34,15 +34,23 @@ export default async function Page({ searchParams }: PageProps<'/admin/stories'>
       <div>
         {shown.map((r) => {
           const mine = told.filter((a) => a.rideId === r.id);
+          // the headline is one question and its answer: the one that was searched for, or the first
+          const has = (a: (typeof mine)[number]) => (!prompt || a.promptId === prompt) && (!q || a.text.toLocaleLowerCase('el').includes(q.toLocaleLowerCase('el')));
+          const top = mine.find(has) || mine[0], more = mine.length - 1;
           // the whole conversation arrives at the end of the ride; until then, what the server heard
           const lines: Line[] = r.transcript.length ? r.transcript : mine.flatMap((a): Line[] => [{ who: 'p', text: a.asked }, { who: 'd', text: a.text }, { who: 'p', text: a.reply }]).filter((l, i, all) => l.text && l.text !== all[i - 1]?.text);
           return (
             <details key={r.id} className="ride">
               <summary>
                 <span className="mark">{r.score === null ? '–' : '×' + n1(r.score)}</span>
-                <span><h3>{r.title || mine[0].text.slice(0, 120)}</h3><span className="soft small">{when(r.startedAt)}, {r.passenger || 'πελάτης'}{r.destination && `, ${r.destination}`}</span></span>
+                <span>
+                  {top.asked && <span className="asked">{r.passenger || 'Πελάτης'}: «{top.asked}»</span>}
+                  <h3>{top.text.length > 220 ? top.text.slice(0, 220) + '…' : top.text}</h3>
+                  <span className="soft small">{when(r.startedAt)}{r.destination && `, ${r.destination}`}{more > 0 && `, και ${more === 1 ? 'άλλη μία απάντηση' : `άλλες ${more} απαντήσεις`}`}</span>
+                </span>
               </summary>
               <div className="inside">
+                {r.title && <p><b>{r.title}</b></p>}
                 <div className="said">{lines.map((l, i) => <p key={i} className={l.who}>{l.text}</p>)}</div>
                 {r.remark && <p>Ο πελάτης σκέφτηκε: «{r.remark}»</p>}
                 <p className="facts">

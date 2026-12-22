@@ -96,6 +96,7 @@ const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, .
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.on));
+hud.onAllow = () => (sound.start(), fares.talk.allow());
 hud.onNew = () => fares.newHere();
 hud.onAnswer = (i) => fares.answer(i);
 {
@@ -103,11 +104,9 @@ hud.onAnswer = (i) => fares.answer(i);
   const b = hud.tk.querySelector('.hold');
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (fares.talk.deaf) return;
     b.setPointerCapture(e.pointerId);
     fares.talk.press(TOUCH);
   });
-  b.addEventListener('click', () => fares.talk.deaf && fares.talk.press()); // phones only open the keyboard for a click
   for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => fares.talk.release(TOUCH));
   b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
@@ -136,7 +135,7 @@ const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
 let playing = false, wasReady = false;
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (/^(Arrow|Space|Enter)/.test(e.code) && playing) e.preventDefault();
+  if (/^(Arrow|Space)/.test(e.code) && playing) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return hud.help();
@@ -144,7 +143,6 @@ addEventListener('keydown', (e) => {
   tips.used(e.code);
   if (e.code === 'KeyH') sound.horn(true);
   if (e.code === 'Space') fares.talk.press();
-  if (e.code === 'Enter') keys.clear(), fares.talk.write();
   if (e.code === 'KeyR') fares.repeat();
   if (e.code === 'KeyT') fares.newHere();
   if (e.code === 'Digit1' || e.code === 'Digit2') fares.answer(+e.code[5] - 1);
@@ -219,7 +217,6 @@ function begin(hour, mode) {
   sound.start();
   if (touch) Touch.settle();
   record.start({ touch: !!TOUCH, quality: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), hour, weather: mode, loadMs: hud.readyAt || 0 });
-  fares.talk.ready.then(() => fares.talk.allow());
   clock.hour = hour;
   weather.set(mode);
   if (mode !== 'auto') weather.snap();

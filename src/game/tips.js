@@ -10,10 +10,9 @@ const TIPS = [
   { id: 'map', key: 'M', el: 'Χάρτης. Δεν δείχνει πού είστε', touch: 'Πάνω δεξιά έχει χάρτη. Δεν δείχνει πού είστε' },
   { id: 'look', key: 'Κλικ', el: 'Κοιτάτε γύρω με το ποντίκι', touch: 'Σύρετε το δάχτυλο για να κοιτάξετε γύρω' },
   { id: 'rain', el: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', touch: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', when: (g) => g.weather.rain > 0.25 },
-  { id: 'write', key: 'Enter', el: 'Δεν μπορείτε να μιλήσετε; Γράψτε το', when: (g) => g.fares.ride && g.fares.talk.on },
   { id: 'horn', key: 'H', el: 'Κόρνα, για όποιον δεν ξεκινάει στο πράσινο', touch: 'Πάνω δεξιά έχει και κόρνα' },
 ];
-const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', Enter: 'write', KeyH: 'horn' };
+const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn' };
 const FIRST = 40, EVERY = 80, TIMES = 2, STORE = 'tarifas-tips';
 
 export class Tips {

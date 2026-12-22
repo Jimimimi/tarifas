@@ -7,7 +7,7 @@ const el = (tag, cls, html = '') => {
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 
-const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['Enter', 'Γράφετε αντί να μιλήσετε'], ['T', 'Ρωτάτε τον δρόμο'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
+const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Ρωτάτε τον δρόμο'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
 
 export class Hud {
@@ -43,19 +43,18 @@ export class Hud {
     this.subT = setTimeout(() => this.sub.classList.remove('on'), secs ? secs * 1000 : 3200 + text.length * 55);
   }
   // ---- talking
-  /** What the talk key does now. key: Space, or Enter where there is no microphone. */
+  /** What the talk key does now. key: Space, or Tap on a phone. */
   mic(state, key, loud = 0) {
     this.tk.classList.toggle('on', !!state);
     if (!state) return (this.micOn = null);
-    if (state === 'listening') this.tk.style.setProperty('--loud', Math.min(1, loud * 2.2).toFixed(2));
+    if (state === 'listening') this.tk.style.setProperty('--loud', loud.toFixed(2));
     if (this.micOn === state + key) return;
     this.micOn = state + key;
     this.tk.dataset.state = state;
     const tap = key === 'Tap', new_ = !this.spoken; // spelled out until it has been done once
     this.spoken ||= state === 'answering';
-    const say = { listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (key === 'Enter' ? 'Γράψτε' : !new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
+    const say = { listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (!new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
     this.tk.querySelector('kbd').textContent = key;
-    this.tk.classList.toggle('typed', key === 'Enter');
     this.tk.querySelector('.hold b').textContent = say;
   }
   /** How many times the fare the conversation is worth so far. */
@@ -71,22 +70,6 @@ export class Hud {
     if (!line && !go) return;
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
-  }
-  /** A line to type into, for those who cannot or will not talk. */
-  write(done) {
-    if (this.wr) return;
-    const f = (this.wr = el('form', 'write', '<input type="text" maxlength="400" autocomplete="off" placeholder="Χθες μπαίνει ένας μουστακαλής και…" aria-label="Η ιστορία σας">')), i = f.firstChild;
-    const close = (text) => {
-      if (this.wr !== f) return;
-      this.wr = null;
-      f.remove();
-      done(text.trim());
-    };
-    f.onsubmit = (e) => (e.preventDefault(), close(i.value));
-    i.onkeydown = (e) => (e.stopPropagation(), e.key === 'Escape' && close(''));
-    i.onblur = () => close('');
-    this.root.append(f);
-    i.focus();
   }
   /** Whether the keys for talking are there, for the menu. */
   talks(on) {
@@ -193,12 +176,23 @@ export class Hud {
           <label><input type="radio" name="w" value="auto" checked><span>Άστατος</span></label>
           <label><input type="radio" name="w" value="clear"><span>Καθαρός</span></label>
           <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
+        <p class="need" role="status">Παίζεται με τη φωνή σας. Θα σας ζητηθεί το μικρόφωνο.</p>
         <button class="go" disabled>Φορτώνει η Αθήνα…</button>
         <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
       </div>`);
     this.root.append(m);
-    const b = m.querySelector('.go');
-    b.onclick = () => {
+    const b = m.querySelector('.go'), need = m.querySelector('.need'), go = 'Ξεκινήστε τη βάρδια';
+    b.onclick = async () => {
+      b.disabled = true;
+      b.textContent = 'Περιμένει το μικρόφωνο…';
+      const why = await this.onAllow?.();
+      if (why) {
+        need.textContent = why;
+        need.classList.add('no');
+        b.disabled = false;
+        b.textContent = go;
+        return;
+      }
       const v = (n) => m.querySelector(`[name=${n}]:checked`).value;
       m.classList.add('off');
       setTimeout(() => m.remove(), 700);
@@ -209,7 +203,7 @@ export class Hud {
     this.ready = () => {
       this.readyAt = Math.round(performance.now());
       b.disabled = false;
-      b.textContent = 'Ξεκινήστε τη βάρδια';
+      b.textContent = go;
       b.focus({ preventScroll: true });
     };
     this.progress = (p) => b.disabled && (b.textContent = `Φορτώνει η Αθήνα… ${Math.round(p * 100)}%`);

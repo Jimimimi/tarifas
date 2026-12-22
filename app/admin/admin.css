@@ -115,6 +115,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .ride > summary::-webkit-details-marker { display: none; }
 .ride > summary:hover h3 { text-decoration: underline; text-underline-offset: 3px; }
 .ride h3 { font-size: 17px; line-height: 1.35; font-weight: 600; }
+.asked { display: block; margin-bottom: 3px; color: var(--soft); }
 .mark { font: 700 27px/1.1 var(--cond); font-variant-numeric: tabular-nums; }
 .inside { padding: 4px 0 26px 80px; display: grid; gap: 18px; max-width: 860px; }
 @media (max-width: 620px) { .inside { padding-left: 0; } }

@@ -22,7 +22,8 @@ export class Sound {
     this.out = A.createDynamicsCompressor();
     this.master = A.createGain();
     this.master.gain.value = 0.7;
-    this.out.connect(this.master).connect(A.destination);
+    this.street = A.createGain(); // everything but the voices
+    this.out.connect(this.street).connect(this.master).connect(A.destination);
     const len = A.sampleRate * 3;
     this.noise = A.createBuffer(1, len, A.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -194,9 +195,10 @@ export class Sound {
   level() {
     return this.listening ? 0.02 : this.speaking ? 0.14 : 0.42;
   }
-  /** The driver talks: nobody else does, and the radio is all but off. */
+  /** The driver talks: nobody else does, the radio is off and the street is turned down, or the microphone hears them too. */
   listen(on) {
     if (on) this.hushNow();
+    this.street.gain.setTargetAtTime(on ? 0.2 : 1, this.ctx.currentTime, 0.05);
     this.listening = on;
     this.duck(false);
   }

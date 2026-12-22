@@ -5,7 +5,7 @@ A game about driving a cab in Athens, on the real map of the city. Half of it is
     npm install
     npm run dev        # http://localhost:5180, and http://localhost:5180/admin
 
-Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nobody talks. `/admin` opens once `ADMIN_PASSWORD` is set. At home the database is a folder, `.data/db`, and needs no setup.
+Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nobody talks. With them the game asks for the microphone and does not start without it. `/admin` opens once `ADMIN_PASSWORD` is set. At home the database is a folder, `.data/db`, and needs no setup.
 
 `npm run phone`, next to `npm run dev`, opens the game to phones on the same Wi-Fi.
 

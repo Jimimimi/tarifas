@@ -45,15 +45,24 @@ const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
   }
 });`;
 
-/** The microphone, as 16 kHz pieces of a tenth of a second. It is only open while the key is down. */
+const NO_MIC = {
+  NotAllowedError: 'Χωρίς μικρόφωνο δεν παίζεται. Επιτρέψτε το από το εικονίδιο δίπλα στη διεύθυνση της σελίδας και πατήστε ξανά.',
+  NotFoundError: 'Δεν βρέθηκε μικρόφωνο. Συνδέστε ένα και πατήστε ξανά.',
+  NotReadableError: 'Το μικρόφωνο το κρατάει άλλο πρόγραμμα. Κλείστε το και πατήστε ξανά.',
+};
+
+/** The microphone, as 16 kHz pieces of a tenth of a second. It is open while there is a passenger, but only what is said with the key down goes anywhere. */
 class Mic {
+  just = []; // the last moment before the key: people start talking as they press it
   /** However often it is asked for, only one is opened. */
   allow(ctx) {
     return (this.asked ??= this.start(ctx).finally(() => (this.asked = null)));
   }
   async start(ctx) {
     if (this.node) return;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    if (!navigator.mediaDevices) throw Object.assign(new Error('no microphone on this page'), { name: 'NotFoundError' });
+    // As it comes. With the browser's own clean-up switched on, Firefox takes the voice for noise and hands over silence.
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
@@ -63,25 +72,37 @@ class Mic {
   }
   listen(ctx, source) {
     this.node = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0 });
-    this.node.port.onmessage = ({ data }) => this.on?.(data);
-    source.connect(this.node);
+    this.node.port.onmessage = ({ data }) => {
+      if (this.on) this.on(data);
+      else this.just = [...this.just, data.pcm].slice(-2);
+      if (data.last) this.flushed?.();
+    };
+    // what 16 kHz cannot hold would come back as a hiss
+    const low = [0.54, 1.31].map((Q) => new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 7000, Q: 20 * Math.log10(Q) }));
+    source.connect(low[0]).connect(low[1]).connect(this.node);
     this.open(false);
   }
   open(on) {
+    this.just = [];
     for (const t of this.tracks || []) t.enabled = on;
   }
+  /** Settles when everything said so far has been handed over. */
   flush() {
+    const done = new Promise((ok) => (this.flushed = ok));
     this.node.port.postMessage(0);
+    return Promise.race([done, wait(300)]);
   }
 }
 
-/** One press of the key, written down by ElevenLabs while it is being said. Sound waits here until the line is up. */
+/**
+ * One press of the key, written down by ElevenLabs twice: while it is being said, for the small «ναι;» in a pause and as a spare,
+ * and all of it once more at the end, by the model that hears best.
+ */
 class Ear {
-  constructor(pass, { english, before, onText }) {
-    this.queue = [];
-    this.text = this.part = '';
-    this.said = new Promise((ok) => (this.finish = ok));
-    pass.then((token) => {
+  constructor(pass, { english, onText }) {
+    Object.assign(this, { pass, english, queue: [], all: [], sure: '', part: '' });
+    this.live = new Promise((ok) => (this.finish = ok));
+    pass.then(({ token }) => {
       const u = new URL('wss://api.elevenlabs.io/v1/speech-to-text/realtime');
       const set = { model_id: 'scribe_v3_live', token, audio_format: 'pcm_16000', commit_strategy: 'manual' };
       for (const k in set) u.searchParams.set(k, set[k]);
@@ -91,28 +112,57 @@ class Ear {
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
         if (m.message_type === 'session_started') (this.up = true), this.drain();
-        else if (m.message_type === 'partial_transcript') onText((this.part = m.text));
-        else if (m.message_type === 'committed_transcript') this.finish(m.text);
-        else if (/error|exceeded|limited|unaccepted|insufficient/i.test(m.message_type)) (this.error = m.error || m.message_type), this.finish(this.part);
+        else if (m.message_type === 'partial_transcript') {
+          // the same words come again and again while nobody speaks
+          if (m.text !== this.part) onText();
+          this.part = m.text;
+        } else if (m.message_type === 'committed_transcript') {
+          // a long story is written down in more than one go
+          this.sure += ' ' + m.text;
+          this.part = '';
+          if (this.over) this.finish();
+        } else if (/error|exceeded|limited|unaccepted|insufficient/i.test(m.message_type)) (this.error = m.error || m.message_type), this.finish();
       };
-      ws.onclose = ws.onerror = () => this.finish(this.part);
-      this.before = before;
-    }).catch((e) => ((this.error = e.message), this.finish('')));
+      ws.onclose = ws.onerror = () => this.finish();
+    }).catch((e) => ((this.error = e.message), this.finish()));
+  }
+  /** What has been understood so far. */
+  get text() {
+    return `${this.sure} ${this.part}`.trim();
   }
   hear(pcm, last) {
+    this.all.push(pcm);
     this.queue.push([pcm, last]);
     this.drain();
-    if (last) setTimeout(() => this.finish(this.part), 2500);
   }
   drain() {
     if (this.up && this.ws.readyState === 1) for (const [pcm, last] of this.queue.splice(0)) {
       const b = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
-      this.ws.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: btoa(String.fromCharCode(...b)), commit: last, sample_rate: 16000, ...(this.before && { previous_text: this.before.slice(-300) }) }));
-      this.before = null;
+      this.ws.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: btoa(String.fromCharCode(...b)), commit: last, sample_rate: 16000 }));
+      if (last) this.over = true;
     }
   }
+  /** The final word, when the key is up. */
+  async words() {
+    const best = await this.whole().catch((e) => void (this.error = e.message));
+    if (best) return best;
+    await Promise.race([this.live, wait(1500)]);
+    return this.text;
+  }
+  async whole() {
+    const { whole } = await this.pass, u = new URL('https://api.elevenlabs.io/v1/speech-to-text'), f = new FormData();
+    if (!whole) throw new Error('no pass for the whole story');
+    u.searchParams.set('token', whole);
+    const set = { model_id: 'scribe_v3', file_format: 'pcm_s16le_16', tag_audio_events: false, timestamps_granularity: 'none' };
+    for (const k in set) f.set(k, set[k]);
+    if (!this.english) f.set('language_code', 'el'), TERMS.forEach((t) => f.append('keyterms', t));
+    f.set('file', new Blob(this.all), 'story.pcm');
+    const r = await fetch(u, { method: 'POST', body: f, signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error('scribe ' + r.status);
+    return (await r.json()).text.replace(/\[[^\]]*\]/g, '').trim(); // [γέλια] is not something the driver said
+  }
   close() {
-    this.finish('');
+    this.finish();
     this.ws?.close();
   }
 }
@@ -125,7 +175,7 @@ export class Talk {
     this.can = {};
     this.mic = new Mic();
     this.state = 'idle';
-    this.opened = [];
+    this.opened = JSON.parse(localStorage.getItem('tarifas-opened') || '[]'); // what was asked lately, on earlier shifts too
     this.tales = JSON.parse(localStorage.getItem('tarifas-tales') || '[]');
     this.log = []; // how long each step took, for tuning
     this.openers = { greek: OPENERS, tourist: OPENERS_EN };
@@ -137,10 +187,6 @@ export class Talk {
   get on() {
     return !!this.can.think;
   }
-  /** No microphone, or not allowed to use it: stories are typed. */
-  get deaf() {
-    return !this.can.hear || !!this.refused;
-  }
   /** Somebody is telling something, or an answer is on its way. */
   get busy() {
     return this.state !== 'idle';
@@ -149,21 +195,24 @@ export class Talk {
   get still() {
     return this.busy ? 0 : this.f.ride?.still || 0;
   }
-  /** Asks for the microphone, once, at the start of the shift. */
+  /** Asks for the microphone, before the shift starts: the game is played by talking. Says what is wrong, if anything is. */
   async allow() {
-    if (!this.on || !this.can.hear) return;
+    await this.ready;
+    if (!this.on || !this.can.hear) return ''; // conversations are closed, and nobody would listen
     try {
       await this.mic.allow(this.g.sound.ctx);
-      this.pass();
-    } catch {
-      this.refused = true;
-      this.g.hud.toast(this.g.touch ? 'Χωρίς μικρόφωνο: πατήστε το κουμπί και γράψτε την ιστορία σας' : 'Χωρίς μικρόφωνο: πατήστε Enter και γράψτε την ιστορία σας');
+    } catch (e) {
+      console.warn('[talk] microphone:', e.name, e.message);
+      return NO_MIC[e.name] || NO_MIC.NotAllowedError;
     }
+    this.mic.open(!!this.f.ride?.person);
+    if (!this.next) this.pass();
+    return '';
   }
   /** A one-time pass for the next press, fetched ahead of time. They last fifteen minutes. */
   pass() {
     this.passAt = performance.now();
-    this.next = json('ear', {}).then((v) => v.token);
+    this.next = json('ear', {});
     this.next.catch((e) => this.enough(e));
   }
 
@@ -182,10 +231,12 @@ export class Talk {
     Object.assign(R, { talk: [], asked: [], used: new Set(), worth: 0, turns: 0, openAt: 14 + Math.random() * 7, still: 0, run: 0, shy: 0 });
     const known = this.tales.filter((t) => t.worth >= 2 && t.title);
     if (known.length && Math.random() < 0.3) R.rumour = pick(known).title;
+    this.mic.open(this.on);
     if (this.on) this.g.sound.preload([...all(REACT), ...all(ASK), ...all(NODS)].map((l) => l[R.tourist ? 1 : 0]), R.p.voice);
   }
   leave() {
     this.stop();
+    this.mic.open(false);
     this.g.hud.thirst(null);
     this.g.hud.advice(null);
     this.g.hud.mic(null);
@@ -195,7 +246,6 @@ export class Talk {
     this.abort?.abort();
     this.ear?.close();
     this.mic.on = this.ear = this.abort = null;
-    this.mic.open(false);
     if (this.state === 'listening') this.g.sound.listen(false);
     this.state = 'idle';
   }
@@ -210,7 +260,7 @@ export class Talk {
   update(dt, d) {
     const R = this.f.ride, { hud } = this.g;
     if (!this.on || !R?.person) return;
-    hud.mic(this.state, !this.can.hear || !this.mic.node ? 'Enter' : this.g.touch ? 'Tap' : 'Space', this.loud);
+    hud.mic(this.state, this.g.touch ? 'Tap' : 'Space', this.loud);
     if (this.state === 'listening') return this.listening(dt);
     if (this.busy || this.f.hush > -0.7 || this.f.queue.length || this.f.asking) return (R.still = 0);
     if (this.saw(R, d)) return;
@@ -246,9 +296,12 @@ export class Talk {
   /** The passenger brings something up. */
   open(R) {
     const c = this.f.scene(), pool = this.openers[R.tourist ? 'tourist' : 'greek'], suits = (o) => MOMENTS[o.when]?.ok;
-    const fits = pool.filter((o) => !this.opened.includes(o.id) && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
-    const now = fits.filter(suits), o = pick(now.length && Math.random() < 0.6 ? now : fits.length ? fits : pool);
+    // the shift always starts at the same place, next to Parliament: the first question does not go by the place
+    const fits = pool.filter((o) => !this.opened.includes(o.id) && (this.begun || o.when !== 'parliament') && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
+    const now = this.begun ? fits.filter(suits) : [], o = pick(now.length && Math.random() < 0.4 ? now : fits.length ? fits : pool);
     this.opened = [...this.opened, o.id].slice(-Math.max(1, Math.min(26, pool.length - 2)));
+    this.begun = true;
+    localStorage.setItem('tarifas-opened', JSON.stringify(this.opened));
     R.waiting = o;
     R.still = R.run = 0;
     // a new question has no recording: a live voice reads it
@@ -264,8 +317,8 @@ export class Talk {
     if (this.state === 'listening') return this.latched && this.release();
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
-    if (this.deaf) return this.write();
-    if (!this.mic.node) return this.allow();
+    if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));
+    const just = sound.speaking ? [] : this.mic.just; // not the end of what the passenger was saying
     this.stop();
     this.f.hold();
     sound.listen(true);
@@ -273,12 +326,16 @@ export class Talk {
     this.latched = false;
     this.finger = finger;
     this.t = this.quietFor = this.nodAt = this.words = this.loud = 0;
+    this.peak = 0.02;
     if (!this.next || performance.now() - this.passAt > 13 * 60e3) this.pass();
-    const before = R.talk.filter((l) => l.who === 'p').at(-1)?.text;
-    const ear = (this.ear = new Ear(this.next, { english: R.tourist, before, onText: (t) => this.ear === ear && (hud.subtitle(t, 'me', 60), (this.quietFor = 0)) }));
+    const ear = (this.ear = new Ear(this.next, { english: R.tourist, onText: () => this.ear === ear && (this.quietFor = 0) }));
     this.next = null;
-    this.mic.on = ({ pcm, level, last }) => ((this.loud = level), ear.hear(pcm, !!last));
-    this.mic.open(true);
+    for (const pcm of just) ear.hear(pcm);
+    this.mic.on = ({ pcm, level, last }) => {
+      this.peak = Math.max(this.peak * 0.995, level);
+      this.loud = level / this.peak; // microphones differ: loud is loud for this one
+      ear.hear(pcm, !!last);
+    };
     hud.advice(null);
   }
   async release(finger) {
@@ -290,13 +347,13 @@ export class Talk {
     this.letGo = false;
     if (this.ear !== ear) return;
     const t0 = performance.now();
-    this.mic.node ? this.mic.flush() : ear.finish(ear.part);
-    await wait(30);
-    this.mic.open(false);
+    if (this.mic.node) await this.mic.flush();
+    else ear.hear(new Int16Array(), true);
+    if (this.ear !== ear) return;
     this.mic.on = null;
     this.g.sound.listen(false);
     this.state = 'thinking';
-    const text = held < 0.35 ? '' : (await Promise.race([ear.said, wait(4000).then(() => ear.part)])).trim();
+    const text = held < 0.35 ? '' : await ear.words();
     if (this.ear !== ear || R !== this.f.ride) return;
     ear.close();
     this.ear = null;
@@ -314,10 +371,10 @@ export class Talk {
     const R = this.f.ride;
     this.t += dt;
     this.quietFor += dt;
-    if (this.t > LONGEST || (this.latched && this.quietFor > (this.ear?.part ? 1.9 : 6))) return this.release();
+    if (this.t > LONGEST || (this.latched && this.quietFor > (this.ear?.text ? 1.9 : 6))) return this.release();
     // a breath in the middle of a story: maybe a small «ναι;» from the back seat
-    const said = this.ear?.part || '', n = said.split(/\s+/).length;
-    if (!this.can.quick || this.latched || this.quietFor < 0.6 || this.loud > 0.05 || n < this.words + 5 || this.t < this.nodAt + 3.5) return;
+    const said = this.ear?.text || '', n = said.split(/\s+/).length;
+    if (!this.can.quick || this.latched || this.quietFor < 0.6 || this.loud > 0.25 || n < this.words + 5 || this.t < this.nodAt + 3.5) return;
     this.words = n;
     this.nodAt = this.t;
     const ear = this.ear;
@@ -327,13 +384,6 @@ export class Talk {
       this.g.sound.say(l[R.tourist ? 1 : 0], R.p.voice, 'soft');
     }).catch(() => {});
   }
-  /** No microphone, or a quiet room: type it. */
-  write() {
-    const R = this.f.ride;
-    if (!this.on || !R?.person || this.state === 'listening') return;
-    this.g.hud.write((text) => text && R === this.f.ride && (this.stop(), this.g.sound.hushNow(), this.f.hold(), this.turn(text, 0, true)));
-  }
-
   // ---- an answer
   line(set) {
     // one that this passenger has not said yet
@@ -341,19 +391,18 @@ export class Talk {
     R.used.add(l[0]);
     return l;
   }
-  async turn(text, heard, typed) {
-    const R = this.f.ride, { hud } = this.g, my = (this.abort = new AbortController());
+  async turn(text, heard) {
+    const R = this.f.ride, my = (this.abort = new AbortController());
     this.state = 'thinking';
     this.note('d', text);
     R.turns++;
     R.run++;
     R.shy = 0;
     R.waiting = null;
-    hud.subtitle(text, 'me');
     // ask, tell something, ask... and after a few rounds let the subject go
     const asks = /[;?]\s*$/.test(text), rhythm = R.run > 4 && !asks ? 'rest' : R.questioned ? 'give' : 'ask';
     R.questioned = rhythm !== 'give';
-    await this.answer(R, rhythm, { heard, words: text.length, asks, typed }, my);
+    await this.answer(R, rhythm, { heard, words: text.length, asks }, my);
     if (rhythm === 'rest') R.run = 0;
     R.openAt = R.t + (rhythm === 'rest' ? 45 : 32) + Math.random() * 20; // the next subject, if this one is over
   }
@@ -381,7 +430,7 @@ export class Talk {
     const alive = () => (clearTimeout(quiet), (quiet = setTimeout(() => net.abort(), 12e3)));
     alive();
     try {
-      const q = { session: this.g.record.session, ride: R.key, prompt: R.topic, typed: !!log.typed, who: R.p.voice, english: !!R.tourist, person: R.person, scene: this.ride(R), talk: R.talk.slice(-16), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm };
+      const q = { session: this.g.record.session, ride: R.key, prompt: R.topic, who: R.p.voice, english: !!R.tourist, person: R.person, scene: this.ride(R), talk: R.talk.slice(-16), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm };
       const res = await post('turn', q, AbortSignal.any([my.signal, net.signal]));
       if (res.status === 429) return this.enough({ message: 'enough', ...(await res.json()) });
       if (!res.ok) throw new Error('talk ' + res.status);

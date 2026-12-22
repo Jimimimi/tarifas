@@ -63,7 +63,9 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .go:disabled { background: #4a4c52; color: #c9cbd0; cursor: default; }
 .kept { margin: 12px 0 0; max-width: 48ch; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.82); }
 .kept a { color: #fff; }
-.mute .kept { display: none; }
+.need { margin: 14px 0 0; max-width: 44ch; line-height: 1.45; }
+.need.no { background: var(--paper); color: var(--ink); border-left: 5px solid #c8321f; border-radius: 3px; padding: 10px 14px; }
+.mute .kept, .mute .need { display: none; }
 .map { position: absolute; left: 7vw; top: 6vh; width: 86vw; height: 84vh; translate: 0 106vh; transition: translate .4s cubic-bezier(.2,.8,.2,1); box-shadow: 0 20px 70px rgba(0,0,0,.6); cursor: grab; }
 .map.on { translate: 0 0; }
 .error { position: absolute; inset: 0; display: grid; place-content: center; background: #0d1016; padding: 40px; max-width: none; text-align: center; }
@@ -116,9 +118,6 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .advice p { margin: 0; }
 .advice b + p { margin-top: 11px; padding-top: 10px; border-top: 1px dashed #a39d8a; }
 .advice p { font: italic 500 15px/1.35 var(--text); }
-.write { position: absolute; left: 50%; bottom: 74px; translate: -50% 0; width: min(620px, 90vw); }
-.write input { width: 100%; pointer-events: auto; border: 0; border-radius: 4px; padding: 14px 16px; font: 500 18px var(--text); color: var(--ink); background: var(--paper); box-shadow: 0 6px 26px rgba(0,0,0,.5); }
-.write input:focus { outline: 3px solid var(--cab); }
 .receipt .tale { display: block; border-top: 1px dashed #8b8879; margin-top: 8px; padding-top: 8px; font-family: var(--text); line-height: 1.35; }
 .receipt .tale b { display: block; font-size: 14px; }
 .receipt .tale i { display: block; margin-top: 7px; font-size: 13px; }
@@ -186,7 +185,6 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .touch .receipt.on { translate: -50% -50%; }
 .touch .map { left: 3%; top: 4%; width: 94%; height: 92%; touch-action: none; }
 .touch .map.on ~ .pads .extras { z-index: 1; }
-.touch .write { bottom: auto; top: 16px; }
 .touch .lead { font-size: 15px; margin-bottom: 14px; }
 @media (max-height: 520px) {
   .menu h1 { font-size: 46px; margin-bottom: 7px; }

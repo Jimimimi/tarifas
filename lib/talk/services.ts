@@ -46,10 +46,14 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       hear: !!key('ELEVENLABS_API_KEY'), speak: !!key('ELEVENLABS_API_KEY'), quick: !!key('TYPESAFE_API_KEY'),
       think: !!key('ANTHROPIC_API_KEY') || existsSync(join(homedir(), '.config/anthropic/credentials')),
     }),
-    async ear(): Promise<string> {
-      const r = await fetch('https://api.elevenlabs.io/v1/single-use-token/realtime_scribe?max_session_duration_seconds=120', { method: 'POST', headers: { 'xi-api-key': key('ELEVENLABS_API_KEY') } });
-      if (!r.ok) throw new Error('ElevenLabs ' + r.status);
-      return (await r.json()).token;
+    /** Passes for one press of the key: for writing it down as it is said, and for the whole of it afterwards. */
+    async ear(): Promise<{ token: string; whole: string }> {
+      const [token, whole] = await Promise.all(['realtime_scribe?max_session_duration_seconds=120', 'batch_scribe'].map(async (what) => {
+        const r = await fetch('https://api.elevenlabs.io/v1/single-use-token/' + what, { method: 'POST', headers: { 'xi-api-key': key('ELEVENLABS_API_KEY') } });
+        if (!r.ok) throw new Error('ElevenLabs ' + r.status);
+        return (await r.json()).token as string;
+      }));
+      return { token, whole };
     },
     async nod(said: string) {
       const a = await jev({ driver_said_so_far: said }, nodAsk, 900);
