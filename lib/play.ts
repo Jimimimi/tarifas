@@ -61,14 +61,20 @@ export async function finish(player: string, r: z.infer<typeof Ride>) {
   await (await db()).update(rides).set({ outcome: r.outcome, endedAt: sql`now()`, seconds: Math.round(r.seconds), km: r.km, transcript: r.talk, ...r.paid }).where(and(mine(player, r.ride), sql`${rides.outcome} <> 'paid'`));
 }
 
+/** What the driver is answering: the subject the passenger brought up, or else the last question. Remarks about the driving may have come after it. */
+function question(talk: Turn['talk'], opener?: { el: string; en: string | null }): string {
+  const before = talk.slice(0, -1), since = before.slice(before.findLastIndex((l) => l.who === 'd') + 1);
+  const subject = since.findLast((l) => l.text === opener?.el || l.text === opener?.en), asks = since.findLast((l) => /[;?]/.test(l.text));
+  return (subject || asks || since[0])?.text || '';
+}
 /** Writes down what the driver said, before anybody answers it. */
 export async function heard(player: string, t: Turn) {
   const said = t.talk.at(-1)!;
   if (t.rhythm === 'alone' || said.who !== 'd' || !(await open(player, t))) return null;
   const d = await db(), [own] = await d.select({ id: rides.id }).from(rides).where(mine(player, t.ride));
   if (!own) return null;
-  const known = t.prompt && (await d.select({ id: prompts.id }).from(prompts).where(eq(prompts.id, t.prompt))).length;
-  const [a] = await d.insert(answers).values({ rideId: t.ride, playerId: player, promptId: known ? t.prompt : null, asked: t.talk.at(-2)?.text || '', text: said.text, typed: t.typed }).returning({ id: answers.id });
+  const [opener] = t.prompt ? await d.select({ id: prompts.id, el: prompts.el, en: prompts.en }).from(prompts).where(eq(prompts.id, t.prompt)) : [];
+  const [a] = await d.insert(answers).values({ rideId: t.ride, playerId: player, promptId: opener?.id ?? null, asked: question(t.talk, opener), text: said.text, typed: t.typed }).returning({ id: answers.id });
   return a.id;
 }
 export async function replied(id: string, reply: string, q: Quick) {

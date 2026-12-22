@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from 'next';
+import { ABOUT, NAME, shared } from '@/lib/site';
 import '../../src/ui/style.css';
 
 export const metadata: Metadata = {
-  title: 'Ταρίφας',
-  description: 'Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS, και λέτε ιστορίες στους πελάτες.',
-  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Ταρίφας' },
+  ...shared('Ταρίφας: οδηγείτε ταξί στην αληθινή Αθήνα', ABOUT, '/'),
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: NAME },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, maximumScale: 1, viewportFit: 'cover', themeColor: '#0d1016' };
 

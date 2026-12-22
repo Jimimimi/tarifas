@@ -95,8 +95,9 @@ class Mic {
 }
 
 /**
- * One press of the key, written down by ElevenLabs twice: while it is being said, for the small «ναι;» in a pause and as a spare,
+ * One press of the key, written down by ElevenLabs twice: while it is being said, to notice when the driver has stopped and as a spare,
  * and all of it once more at the end, by the model that hears best.
+ * The passenger is silent meanwhile: the microphone would take a «ναι;» from the speakers for the driver's own.
  */
 class Ear {
   constructor(pass, { english, onText }) {
@@ -232,7 +233,7 @@ export class Talk {
     const known = this.tales.filter((t) => t.worth >= 2 && t.title);
     if (known.length && Math.random() < 0.3) R.rumour = pick(known).title;
     this.mic.open(this.on);
-    if (this.on) this.g.sound.preload([...all(REACT), ...all(ASK), ...all(NODS)].map((l) => l[R.tourist ? 1 : 0]), R.p.voice);
+    if (this.on) this.g.sound.preload([...all(REACT), ...all(ASK), ...NODS].map((l) => l[R.tourist ? 1 : 0]), R.p.voice);
   }
   leave() {
     this.stop();
@@ -325,7 +326,7 @@ export class Talk {
     this.state = 'listening';
     this.latched = false;
     this.finger = finger;
-    this.t = this.quietFor = this.nodAt = this.words = this.loud = 0;
+    this.t = this.quietFor = this.loud = 0;
     this.peak = 0.02;
     if (!this.next || performance.now() - this.passAt > 13 * 60e3) this.pass();
     const ear = (this.ear = new Ear(this.next, { english: R.tourist, onText: () => this.ear === ear && (this.quietFor = 0) }));
@@ -368,21 +369,9 @@ export class Talk {
     this.turn(text, heard);
   }
   listening(dt) {
-    const R = this.f.ride;
     this.t += dt;
     this.quietFor += dt;
     if (this.t > LONGEST || (this.latched && this.quietFor > (this.ear?.text ? 1.9 : 6))) return this.release();
-    // a breath in the middle of a story: maybe a small «ναι;» from the back seat
-    const said = this.ear?.text || '', n = said.split(/\s+/).length;
-    if (!this.can.quick || this.latched || this.quietFor < 0.6 || this.loud > 0.25 || n < this.words + 5 || this.t < this.nodAt + 3.5) return;
-    this.words = n;
-    this.nodAt = this.t;
-    const ear = this.ear;
-    json('nod', { said }).then(({ nod }) => {
-      if (!nod || !NODS[nod] || this.ear !== ear || this.letGo) return;
-      const l = pick(NODS[nod]);
-      this.g.sound.say(l[R.tourist ? 1 : 0], R.p.voice, 'soft');
-    }).catch(() => {});
   }
   // ---- an answer
   line(set) {
@@ -457,7 +446,7 @@ export class Talk {
           // a recorded word at once, but only one that fits. When in doubt a small «μμμ», and the answer itself does the rest.
           if (!m.reply) react(ASK[m.follow], true);
           else if (REACT[m.mood] && !log.asks && (m.mood !== 'curious' || rhythm === 'ask')) react(REACT[m.mood]);
-          else sound.say(pick(NODS.agree)[R.tourist ? 1 : 0], R.p.voice, 'soft');
+          else sound.say(pick(NODS)[R.tourist ? 1 : 0], R.p.voice, 'soft');
         } else if (m.t === 'say') {
           line += m.text;
           if (showAt) show();

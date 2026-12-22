@@ -77,8 +77,8 @@ export const ASK = {
   they: [['Κι εκείνος τι είπε;', 'And what did he say?'], ['Τι άνθρωπος ήταν αυτός;', 'What sort of person was that?']],
   do: [['Κι εμείς τι πρέπει να κάνουμε;', 'And what should we do about it?'], ['Να ανησυχώ;', 'Should I be worried?']],
 };
-/** Soft sounds while the driver is still talking. */
-export const NODS = { agree: [['Ναι…', 'Yes…'], ['Μμμ.', 'Mmm.']], wow: [['Όχι!', 'No!'], ['Ελάτε!', 'Come on!']], curious: [['Ναι; Και;', 'Yes? And?'], ['Α…', 'Ah…']] };
+/** Soft sounds that only say «σας ακούω». */
+export const NODS = [['Ναι…', 'Yes…'], ['Μμμ.', 'Mmm.']];
 /** The recogniser caught nothing. */
 export const PARDON = [['Πώς; Δεν σας άκουσα.', "Pardon? I didn't hear you."], ['Τι είπατε;', 'What did you say?']];
 /** Paying: a line while the story is being weighed, and one for how it went. */
@@ -90,26 +90,26 @@ export const PARTING = {
 
 /** Who gets in. `is`: which voice they have. The description goes to whoever writes their answers. */
 export const PEOPLE = [
-  { is: 'anna', name: 'Δέσποινα', about: 'a young lawyer who quietly takes notes and asks for names, dates and number plates, as if building a case' },
-  { is: 'anna', name: 'Μαρίνα', about: 'a yoga teacher who explains everything with energies and blocked chakras, and believes every word' },
-  { is: 'anna', name: 'Έλενα', about: 'a physics PhD student, sceptical for exactly one sentence, then completely hooked by any technical-sounding detail' },
-  { is: 'anna', name: 'Ιωάννα', about: 'works in a call centre, loves gossip, relates everything to her flatmate and her ex' },
-  { is: 'anna', name: 'Κατερίνα', about: 'a night nurse, tired and deadpan, who has seen worse and tops each story with one line from the ward' },
-  { is: 'chrysa', name: 'κυρία Σούλα', about: 'a retired woman who reads coffee cups, crosses herself and connects every story to a relative in the village' },
-  { is: 'chrysa', name: 'κυρία Μαρίκα', about: 'a widow of a naval officer who "knows people" and hints that she has heard the same from an admiral' },
-  { is: 'chrysa', name: 'κυρία Βάσω', about: 'a retired schoolteacher, strict and precise, who asks follow-up questions as if examining a pupil and is secretly delighted' },
-  { is: 'chrysa', name: 'κυρία Φωφώ', about: 'kept a kiosk for forty years, has a rival theory for everything, and hates being out-gossiped' },
-  { is: 'stavros', name: 'Μάριος', about: 'a trainee journalist desperate for a scoop, already typing the headline on his phone' },
-  { is: 'stavros', name: 'Νίκος', about: 'a football fan who thinks every conspiracy in the world leads back to a referee' },
-  { is: 'stavros', name: 'Θάνος', about: 'a barista who has not slept, easily frightened, checks whether they are being followed' },
-  { is: 'stavros', name: 'Γιώργος', about: 'a start-up founder who wants to turn each story into an app and asks about the numbers' },
-  { is: 'miltiadis', name: 'κύριος Παντελής', about: 'a retired tax inspector, suspicious, wants receipts for everything, warms up when somebody else is to blame' },
-  { is: 'miltiadis', name: 'κύριος Αριστείδης', about: 'a history professor who gravely confirms the maddest claims with a dubious ancient precedent' },
-  { is: 'miltiadis', name: 'κύριος Μήτσος', about: 'down from his village for a medical appointment, amazed by Athens, compares everything to his goats' },
-  { is: 'miltiadis', name: 'κύριος Λευτέρης', about: 'an ex-merchant seaman who has been to every port and once saw something similar in Valparaíso' },
-  { is: 'sloane', name: 'Chloe', about: 'a true-crime podcaster on holiday, recording everything, always asking "and they never found out?"' },
-  { is: 'sloane', name: 'Emma', about: 'a primary school teacher from Leeds, polite, believes all of it and wants to tell her class' },
-  { is: 'sloane', name: 'Grace', about: 'an archaeology student who knows it cannot be true but cannot find the flaw' },
+  { is: 'anna', name: 'Δέσποινα', about: 'a young lawyer on her way back from court, dry, likes to get the facts in the right order' },
+  { is: 'anna', name: 'Μαρίνα', about: 'a yoga teacher, relaxed and friendly, trusts her feeling about people' },
+  { is: 'anna', name: 'Έλενα', about: 'a physics PhD student, sceptical but curious, and glad to talk about anything except her thesis' },
+  { is: 'anna', name: 'Ιωάννα', about: 'works in a call centre, talkative, loves gossip' },
+  { is: 'anna', name: 'Κατερίνα', about: 'a nurse going home after a night shift, tired, deadpan, hard to impress' },
+  { is: 'chrysa', name: 'κυρία Σούλα', about: 'a retired seamstress, warm, worries about everybody, believes a little in the evil eye' },
+  { is: 'chrysa', name: 'κυρία Μαρίκα', about: 'the widow of a navy officer, polite and a little formal, lives alone and enjoys the company' },
+  { is: 'chrysa', name: 'κυρία Βάσω', about: 'a retired schoolteacher, precise, strict in tone and quietly amused' },
+  { is: 'chrysa', name: 'κυρία Φωφώ', about: 'kept a kiosk for forty years, has seen all kinds of people and has an opinion on most things' },
+  { is: 'stavros', name: 'Μάριος', about: 'a trainee journalist, badly paid, curious about everything' },
+  { is: 'stavros', name: 'Νίκος', about: 'works in an office, easy-going, follows football' },
+  { is: 'stavros', name: 'Θάνος', about: 'a barista who slept three hours, a little anxious' },
+  { is: 'stavros', name: 'Γιώργος', about: 'runs a small start-up, short of money, practical' },
+  { is: 'miltiadis', name: 'κύριος Παντελής', about: 'a retired tax inspector, suspicious by habit, grumbles about the state' },
+  { is: 'miltiadis', name: 'κύριος Αριστείδης', about: 'a retired history teacher, calm, enjoys a good story' },
+  { is: 'miltiadis', name: 'κύριος Μήτσος', about: 'down from his village for a medical appointment, not used to Athens, a bit shy' },
+  { is: 'miltiadis', name: 'κύριος Λευτέρης', about: 'a retired seaman, a man of few words who is not easily surprised' },
+  { is: 'sloane', name: 'Chloe', about: 'on holiday from London, chatty, listens to true-crime podcasts' },
+  { is: 'sloane', name: 'Emma', about: 'a primary school teacher from Leeds, polite and easily impressed' },
+  { is: 'sloane', name: 'Grace', about: 'an archaeology student, polite, doubts it but does not like to say so' },
 ];
 
 /** Advice for the driver. The first one always comes first. */

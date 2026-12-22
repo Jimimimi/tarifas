@@ -1,6 +1,5 @@
 // The services behind the conversations.
 //   ear    a one-time pass, so the browser can stream the microphone to ElevenLabs
-//   nod    Jev: a small sound while the driver is still talking?
 //   quick  Jev: which recorded reaction fits, and is a full answer due?
 //   think  Claude: the passenger's own words
 //   judge  Claude: marks for the whole conversation
@@ -9,7 +8,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { JUDGE, MARKS, PASSENGER, WHICH, lines, nodAsk, quickAsk, scene, type Question, type Said } from './ask';
+import { JUDGE, MARKS, PASSENGER, WHICH, lines, quickAsk, scene, type Question, type Said } from './ask';
 import { RATE, VOICE } from './voices';
 
 export const MODEL = 'claude-opus-5-6';
@@ -54,10 +53,6 @@ export function services(key: (name: string) => string, spent: (what: string, n:
         return (await r.json()).token as string;
       }));
       return { token, whole };
-    },
-    async nod(said: string) {
-      const a = await jev({ driver_said_so_far: said }, nodAsk, 900);
-      return a.nod.choice === 'none' || a.nod.confidence < 0.3 ? null : a.nod.choice;
     },
     async quick(q: Question): Promise<Quick> {
       const said = q.talk.at(-1)!.text, before = q.talk.at(-2)?.text || '';

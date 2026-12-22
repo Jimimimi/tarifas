@@ -47,10 +47,15 @@ export class Touch {
   }
   /** The whole screen, sideways, where the browser allows it, and no dimming halfway through a story. */
   static async settle() {
-    try {
-      await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
-      await screen.orientation?.lock?.('landscape');
-    } catch {}
+    const wide = async () => {
+      try {
+        await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' });
+        await screen.orientation?.lock?.('landscape');
+      } catch {}
+    };
+    await wide();
+    // by the time the microphone has been allowed, the tap that started the shift may be too old for this: then the next one will do
+    if (document.fullscreenEnabled && !document.fullscreenElement) addEventListener('pointerup', wide, { once: true });
     const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
     wake();
     document.addEventListener('visibilitychange', () => !document.hidden && wake());

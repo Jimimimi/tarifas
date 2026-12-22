@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { shared } from '@/lib/site';
 import { Forget } from './forget';
 
-export const metadata: Metadata = { title: 'Τι κρατάμε – Ταρίφας' };
+export const metadata: Metadata = shared('Τι κρατάμε – Ταρίφας', 'Τι γράφεται από όσα λέτε στους πελάτες και πώς το σβήνετε.', '/aporrito');
 
 export default function Page() {
   return (

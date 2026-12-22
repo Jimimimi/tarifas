@@ -21,11 +21,11 @@ const write = () => {
 const json = (v: object, status = 200) => Response.json(v, { status, headers: { 'cache-control': 'no-store' } });
 const OFF = { hear: false, speak: false, quick: false, think: false };
 
-const Ear = z.object({}), Nod = z.object({ said: z.string().max(3000) });
+const Ear = z.object({});
 const Speak = z.object({ who: Turn.shape.who, english: z.boolean().default(false), text: z.string().min(1).max(500) });
 const Judge = z.object({ ride: z.uuid(), talk: z.array(line).max(40) });
 
-const ASK = { turn: Turn, ear: Ear, speak: Speak, nod: Nod, judge: Judge };
+const ASK = { turn: Turn, ear: Ear, speak: Speak, judge: Judge };
 
 /** Lines of JSON, one at a time, while they are being made. `work` goes on being waited for if the driver hangs up. */
 function lines(req: Request, work: (out: (m: object) => void, gone: AbortSignal) => Promise<unknown>) {
@@ -74,7 +74,6 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
     if (tired) return json({ error: 'enough', who: tired }, 429);
 
     if (what === 'ear') return json(await S.ear());
-    if (what === 'nod') return json({ nod: can.quick ? await S.nod((parsed.data as z.infer<typeof Nod>).said) : null });
     if (what === 'judge') {
       const { ride, talk } = parsed.data as z.infer<typeof Judge>, own = await said(player, ride);
       const v = await S.judge(own.length ? own : talk);
