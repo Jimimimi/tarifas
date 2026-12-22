@@ -87,6 +87,7 @@ const weather = new Weather(scene, city, nav);
 const car = new Car(city, nav);
 car.len = 4.6;
 const sound = new Sound();
+sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
 const map = new PaperMap(root, nav);
 const clock = { hour: 17.3 };
 

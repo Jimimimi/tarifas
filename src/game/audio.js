@@ -15,7 +15,44 @@ export const STATIONS = [
   { name: 'ΣΚΑΪ', fm: '100.3', url: 'https://skai.live24.gr/skai1003' },
   { name: 'ΚΑΣΕΤΑ', fm: 'ρεμπέτικα' }, // played by the game itself, works without internet
 ];
+/** Decibels, as tools/voice-pack.py measures them: what the recordings are at, and what live voices arrive at. */
+const LEVEL = -17, LIVE = { anna: -37 }, USUAL = -20;
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/** Brings a live voice to the level of the recordings while it arrives. From one voice to the next they are up to twenty decibels apart. */
+class Leveller {
+  constructor(who) {
+    this.dB = LIVE[who] ?? USUAL;
+    this.gain = this.wanted;
+    this.line();
+  }
+  /** A new line: what is known about the voice counts as one second of it. */
+  line() {
+    this.secs = 1;
+    this.top = 0;
+  }
+  get wanted() {
+    return Math.min(16, Math.max(0.4, 10 ** ((LEVEL - this.dB) / 20)));
+  }
+  run(d, rate) {
+    const n = Math.round(rate / 50);
+    for (let at = 0; at + n <= d.length; at += n) {
+      let p = 0;
+      for (let i = at; i < at + n; i++) p += d[i] * d[i];
+      p /= n;
+      this.top = Math.max(this.top, p);
+      if (p < this.top * 0.04 || p < 1e-7) continue; // a pause
+      this.secs += n / rate;
+      this.dB += ((10 * Math.log10(p) + 2.5 - this.dB) * n) / rate / this.secs; // the mean of decibels is lower than the level by about so much
+    }
+    const from = this.gain, to = this.wanted;
+    for (let i = 0; i < d.length; i++) d[i] *= from + ((to - from) * i) / d.length;
+    this.gain = to;
+  }
+}
+
 export class Sound {
+  report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
     const A = (this.ctx = new AudioContext());
@@ -24,6 +61,11 @@ export class Sound {
     this.master.gain.value = 0.7;
     this.street = A.createGain(); // everything but the voices
     this.out.connect(this.street).connect(this.master).connect(A.destination);
+    // the passenger: evened out and kept under the ceiling, so that every word is louder than the street
+    this.voice = A.createGain();
+    const even = new DynamicsCompressorNode(A, { threshold: -28, knee: 12, ratio: 4, attack: 0.004, release: 0.2 });
+    const cap = new DynamicsCompressorNode(A, { threshold: -4, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
+    this.voice.connect(even).connect(cap).connect(new GainNode(A, { gain: 1.6 })).connect(this.master);
     const len = A.sampleRate * 3;
     this.noise = A.createBuffer(1, len, A.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -54,9 +96,14 @@ export class Sound {
     this.loadVoices();
     // a call or a locked screen stops the sound on phones
     const wake = () => !document.hidden && A.state !== 'running' && A.resume().catch(() => {});
+    A.addEventListener('statechange', wake);
     document.addEventListener('visibilitychange', wake);
     addEventListener('pointerdown', wake);
     addEventListener('keydown', wake);
+    // on iPhones only the buttons at the side change the volume of the radio. It looks changed at first
+    const a = new Audio();
+    a.volume = 0.5;
+    setTimeout(() => (this.fixedVolume = a.volume !== 0.5), 300);
   }
   loop(type, f, q) {
     const A = this.ctx, s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain();
@@ -193,19 +240,21 @@ export class Sound {
     a.play().catch((e) => e.name !== 'AbortError' && fail());
   }
   level() {
-    return this.listening ? 0.02 : this.speaking ? 0.14 : 0.42;
+    return this.listening ? 0.02 : this.speaking ? 0.06 : 0.38;
   }
   /** The driver talks: nobody else does, the radio is off and the street is turned down, or the microphone hears them too. */
   listen(on) {
     if (on) this.hushNow();
-    this.street.gain.setTargetAtTime(on ? 0.2 : 1, this.ctx.currentTime, 0.05);
     this.listening = on;
     this.duck(false);
   }
+  /** While the passenger speaks the radio and the street go down. */
   duck(on) {
+    const t = this.ctx.currentTime;
     this.speaking = on;
-    if (this.live) (this.live.volume = this.level()), (this.live.muted = !!this.listening); // iPhones ignore the volume
-    this.radioIn?.gain.setTargetAtTime(this.listening ? 0 : on ? 0.12 : 0.3, this.ctx.currentTime, 0.05);
+    this.street.gain.setTargetAtTime(this.listening ? 0.2 : on ? 0.5 : 1, t, 0.06);
+    if (this.live) (this.live.volume = this.level()), (this.live.muted = !!this.listening || (on && this.fixedVolume));
+    this.radioIn?.gain.setTargetAtTime(this.listening ? 0 : on ? 0.12 : 0.3, t, 0.05);
   }
 
   // ---- the cassette: plucked strings improvising in Hijaz over a 9/8 zeibekiko
@@ -278,9 +327,13 @@ export class Sound {
 
   // ---- voices: recorded lines, see tools/voice-lines.mjs and tools/voice-pack.py
   async loadVoices() {
-    const r = await fetch(file('voices/voices.json')).catch(() => null);
-    if (!r?.ok) return; // subtitles alone, then
-    const { lines, secs } = await r.json();
+    let list;
+    for (let i = 0; i < 4 && !list; i++) {
+      if (i) await wait(i * 1500);
+      list = await fetch(file('voices/voices.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    }
+    if (!list) return this.report('fault', { where: 'sound', why: 'no list of recordings' }); // subtitles alone, then
+    const { lines, secs } = list;
     this.cast = {};
     for (const [who, sets] of Object.entries(secs)) {
       const all = (this.cast[who] = new Map());
@@ -311,7 +364,11 @@ export class Sound {
     this.heard ??= new Set();
     this.heard.delete(c), this.heard.add(c);
     if (this.heard.size > 60) { const old = this.heard.values().next().value; this.heard.delete(old), (old.buf = null); }
-    return (c.buf ??= fetch(c.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b)).catch(() => (c.buf = null)));
+    const load = () => fetch(c.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b));
+    return (c.buf ??= load().catch(() => wait(500).then(load)).catch((e) => {
+      this.report('fault', { where: 'sound', why: `${c.url.split('?')[0]} ${e.message}` });
+      return (c.buf = null);
+    }));
   }
   /**
    * Speaks a line and returns how long it takes.
@@ -321,16 +378,21 @@ export class Sound {
     if (!this.ctx || this.mute) return 0;
     const list = this.clips(text, who), soft = outside === 'soft';
     if (!outside) this.hushNow();
+    if (!outside && !list.length) this.report('unspoken', text.length);
     if (!list.length) return 0;
-    const A = this.ctx, turn = { on: [] };
+    const A = this.ctx, secs = list.reduce((s, c) => s + c.secs + 0.1, 0), asked = performance.now();
+    const turn = { on: [], secs, giveUp: asked + 5000 };
     if (!outside) this.turn = turn;
+    if (A.state !== 'running') this.report('fault', { where: 'sound', why: A.state });
     const g = A.createGain(), f = A.createBiquadFilter();
     f.type = 'lowpass';
     f.frequency.value = outside && !soft ? 2200 : 9000;
-    g.gain.value = soft ? 0.6 : outside ? 1.1 * outside : 1.25;
-    f.connect(g).connect(this.master);
+    g.gain.value = soft ? 0.6 : outside ? 1.1 * outside : 1;
+    f.connect(g).connect(outside ? this.master : this.voice);
     Promise.all(list.map((c) => this.clip(c))).then((bufs) => {
-      if (turn.off || this.mute) return;
+      const ms = Math.round(performance.now() - asked);
+      if (!outside && ms > 600) this.report('late', { ms, ...(turn.off && { unheard: true }) });
+      if (turn.off || turn.spoke || this.mute) return; // too late: the talk has moved on
       if (!outside) this.duck(true);
       let t = A.currentTime + 0.02;
       for (const b of bufs) {
@@ -348,18 +410,23 @@ export class Sound {
       if (last) last.onended = () => this.turn === turn && !turn.live && this.hushNow();
       else if (this.turn === turn) this.hushNow();
     });
-    return list.reduce((s, c) => s + c.secs + 0.1, 0);
+    return secs;
+  }
+  /** Seconds of the passenger's line that are still to be heard. A recording that has not arrived yet is waited for, within reason. */
+  get left() {
+    const T = this.turn, now = performance.now();
+    if (!T?.secs || T.off || this.ctx.state !== 'running' || now > T.giveUp + T.secs * 1000) return 0;
+    if (T.end) return Math.max(0, T.end - this.ctx.currentTime);
+    return now < T.giveUp ? T.secs : 0;
   }
   /**
    * A voice that is still being made: raw sound arrives in pieces and plays without gaps, after whatever is being said now.
-   * onstart gets the seconds until the first piece is heard; `done` settles when it has all been said or was cut off.
+   * who: whose voice it is. onstart gets the seconds until the first piece is heard; `done` settles when it has all been said or was cut off.
    */
-  stream(rate, onstart) {
-    const A = this.ctx, turn = (this.turn ??= { on: [] });
+  stream(rate, who, onstart) {
+    const A = this.ctx, turn = (this.turn ??= { on: [] }), even = ((this.levels ??= {})[who] ??= new Leveller(who));
+    even.line();
     turn.live = true;
-    const g = A.createGain();
-    g.gain.value = 1.25;
-    g.connect(this.master);
     let finish, ended = false, left = 0;
     const done = new Promise((ok) => (finish = turn.cut = ok));
     const over = () => ended && !left && (finish(), this.turn === turn && this.hushNow());
@@ -371,8 +438,9 @@ export class Sound {
         if (!n) return;
         const b = A.createBuffer(1, n, rate), d = b.getChannelData(0), s = A.createBufferSource();
         for (let i = 0; i < n; i++) d[i] = pcm.getInt16(i * 2, true) / 32768;
+        even.run(d, rate);
         s.buffer = b;
-        s.connect(g);
+        s.connect(this.voice);
         const first = !turn.spoke, t = Math.max(A.currentTime + (first ? 0.06 : 0.01), turn.end || 0);
         if (first) (turn.spoke = true), this.duck(true), onstart?.(t - A.currentTime);
         s.start(t);

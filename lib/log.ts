@@ -37,7 +37,7 @@ const GUIDE = {
     board: 'passenger got in. alone: seconds without one before that', arrow: 'paid for the arrow', way: 'asked the way by voice', missed: 'missed a turn the passenger had given', astray: 'passenger complained of the way',
     asks: 'passenger brought up a question', silence: 'and got no answer', said: 'let go of the talk key. held: seconds, letters: understood, 0 is nothing; heard: ms until the words were clear; loudest: 0.02 means the microphone gave no sound',
     answer: 'ms until a recorded reaction, the first word, the live voice, the end. cut: the driver spoke over it', enough: 'conversations used up for the day, for you or all',
-    paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', radio: 'station', fault: 'something broke',
+    paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', late: 'a recording took so many ms to arrive; unheard: the talk had moved on by then', unspoken: 'a line of so many letters was only shown, there is no recording of it', radio: 'station', fault: 'something broke',
     away: 'the page was hidden, and in the middle of what', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
   },
 };

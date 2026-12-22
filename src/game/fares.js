@@ -157,6 +157,8 @@ export class Fares {
   }
   converse(dt) {
     this.hush -= dt;
+    const left = this.g.sound.left; // on a slow connection a line is heard later than it is read
+    if (left) this.hush = Math.max(this.hush, left + 0.3);
     if (this.hush > 0 || this.talk.busy) return;
     if (this.queue.length) {
       const q = this.queue.shift();
@@ -363,6 +365,7 @@ export class Fares {
     this.drop(p);
     people.setRider(p);
     sound.door();
+    if (sound.mute) hud.toast('Οι φωνές είναι κλειστές. Με το V ανοίγουν.');
     this.state = 'ride';
     const plan = this.ways.plan(car, dest), dist = plan ? plan.dist : Math.hypot(dest.x - car.x, dest.z - car.z) * 1.4;
     this.ride = {

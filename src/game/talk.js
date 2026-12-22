@@ -236,7 +236,8 @@ export class Talk {
     const known = this.tales.filter((t) => t.worth >= 2 && t.title);
     if (known.length && Math.random() < 0.3) R.rumour = pick(known).title;
     this.mic.open(this.on);
-    if (this.on) this.g.sound.preload([...all(REACT), ...all(ASK), ...NODS].map((l) => l[R.tourist ? 1 : 0]), R.p.voice);
+    // what may be needed later, once the address has had the connection to itself
+    if (this.on) setTimeout(() => this.f.ride === R && this.g.sound.preload([...all(REACT), ...all(ASK), ...NODS].map((l) => l[R.tourist ? 1 : 0]), R.p.voice), 4000);
   }
   leave() {
     this.stop();
@@ -465,7 +466,7 @@ export class Talk {
           log.first = m.first;
           if (showAt) show();
         } else if (m.t === 'pcm') {
-          voice ??= sound.ctx && !sound.mute ? sound.stream(RATE, (s) => ((log.voice = at() + Math.round(s * 1000)), setTimeout(() => ((showAt = 1), show()), s * 1000))) : { push() {}, end() {} };
+          voice ??= sound.ctx && !sound.mute ? sound.stream(RATE, R.p.voice, (s) => ((log.voice = at() + Math.round(s * 1000)), setTimeout(() => ((showAt = 1), show()), s * 1000))) : { push() {}, end() {} };
           this.state = 'answering';
           voice.push(m.a);
         } else if (m.t === 'end') {
@@ -518,11 +519,16 @@ export class Talk {
         at += l[i].length / 14;
       }
     };
-    const slow = setTimeout(() => voice || my.abort(), 2500);
+    // directions cannot wait, and most of each is recorded. Anything else would be left without a voice
+    const slow = setTimeout(() => {
+      if (voice || my.signal.aborted) return;
+      this.g.record.fault('talk speak', 'too slow');
+      my.abort();
+    }, lines.every((l) => sound.clips(l[i], R.p.voice).length) ? 2500 : 7000);
     try {
       const res = await post('speak', { who: R.p.voice, english: !!R.tourist, text: lines.map((l) => l[i]).join(' ') }, my.signal);
       if (!res.ok) throw new Error('speak ' + res.status);
-      for await (const m of rows(res)) if (m.t === 'pcm') (voice ??= sound.stream(RATE, captions)).push(m.a);
+      for await (const m of rows(res)) if (m.t === 'pcm') (voice ??= sound.stream(RATE, R.p.voice, captions)).push(m.a);
       if (voice) voice.end(), await voice.done;
     } catch (e) {
       if (!my.signal.aborted) this.g.record.fault('talk speak', e);
