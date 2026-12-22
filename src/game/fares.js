@@ -25,6 +25,7 @@ export const RANKS = [
   { from: 15, el: 'Ταρίφας', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 60 },
 ];
 const MOST = 0.6; // of the tip, however much was asked
+const ARROW = 0.5; // of the fare, for the arrow that shows the way
 
 export const OUCH = [
   ['Προσέχετε, άνθρωπέ μου!', 'Watch it, man!'],
@@ -235,8 +236,9 @@ export class Fares {
 
   // ---------------------------------------------------------------- one tick
   update(dt) {
-    const { car, nav, people, hud, sound, weather, cabin, clock } = this.g;
+    const { car, nav, people, hud, sound, weather, cabin, clock } = this.g, R = this.ride;
     this.t += dt;
+    hud.arrow(this.state === 'ride' && R.arrow ? Math.atan2(R.dest.z - car.z, R.dest.x - car.x) - car.h : null);
     this.converse(dt);
     const speed = Math.abs(car.v);
     this.stopFor = speed < 0.6 ? this.stopFor + dt : 0;
@@ -358,7 +360,7 @@ export class Fares {
     this.queue.length = 0;
     this.hush = 0.7;
     this.tell([dest.ask]);
-    this.offer();
+    hud.job(dest, true);
     hud.prompt('');
     this.g.map.mark = this.rank ? null : { x: dest.px, z: dest.pz }; // later on it takes a question
     this.talk.board(this.ride);
@@ -469,23 +471,13 @@ export class Fares {
   price(R) {
     return R.lead || R.asks < this.level.free ? 0 : Math.max(0, Math.min(this.level.cost, MOST - R.help));
   }
-  /** The button for the lost, with its price. */
-  offer() {
-    const R = this.ride, cost = Math.round(this.price(R) * 100);
-    this.g.hud.job(R.dest, R.asks ? 'Και τώρα από πού;' : 'Είμαι νέος, πού είναι αυτό;', cost ? `−${cost}% τιπ` : '');
-  }
-  /** «Είμαι νέος στη δουλειά, πού είναι αυτό;» with the button. The second time, just which way to go now. */
-  newHere() {
+  /** The button for the lost: an arrow over the road until the cab gets there, for half the fare. */
+  arrow() {
     const R = this.ride;
-    if (this.state !== 'ride' || this.t < (R.askAt || 0)) return;
-    R.askAt = this.t + 2;
-    this.talk.stop();
-    this.queue.length = 0;
-    this.answer(null);
-    if (R.asks) this.say('Και τώρα από πού;', 'And which way now?', 'me', true);
-    else this.say('Είμαι νέος στη δουλειά, πού είναι αυτό;', "I'm new on the job, where is that?", 'me', true);
-    this.hush = Math.min(this.hush, 1.3);
-    this.ask(R.asks ? 'turn' : 'place');
+    if (this.state !== 'ride' || R.arrow) return;
+    R.arrow = true;
+    this.g.hud.job(R.dest, false);
+    this.g.hud.toast('Το βέλος δείχνει τον προορισμό. Η κούρσα πάει μισή.', 4);
   }
   /** A question about the way. kind: place, turn, right (am I going right?), far or again. */
   ask(kind) {
@@ -505,7 +497,6 @@ export class Fares {
     if (!R.lead) R.asks++, (R.lead = this.level.lead); // asking again while being led does not start it over
     const w = this.way(R);
     if (w) this.follow(R, w);
-    this.offer();
   }
   lines(R, kind) {
     const w = this.way(R);
@@ -553,7 +544,7 @@ export class Fares {
   follow(R, w) {
     const t = w.turns[0];
     R.next = t ? { exit: t.exit, left: w.dist, told: t.at < 45 } : null;
-    if (!t && R.lead) (R.lead = 0), this.offer();
+    if (!t) R.lead = 0;
   }
   guide(R, d, speed) {
     const { car } = this.g, w = this.way(R);
@@ -573,7 +564,6 @@ export class Fares {
       // that one is done
       if (--R.lead > 0 && t) (R.next = null), this.follow(R, w), t.at < 25 + speed * 3.4 ? this.nudge(R, w) : this.guideTo(R, w);
       else (R.lead = 0), (R.next = null);
-      this.offer();
     } else if (other) {
       // another street than the one that was meant: just as good, or a small detour
       const longer = w.back || w.dist > N.left + 30;
@@ -616,16 +606,17 @@ export class Fares {
     times = Math.round(this.thrill(times) * 10) / 10;
     const story = Math.round(fare * times * 10) / 10;
     const cut = Math.round((tip + story) * R.help * 10) / 10; // what the questions about the way cost
+    const half = R.arrow ? Math.round(fare * ARROW * 10) / 10 : 0;
     if (R.turns) this.talk.keep(verdict, times);
     const before = this.rank;
-    this.money += fare + tip + story - cut;
+    this.money += fare + tip + story - cut - half;
     this.done++;
     if (stars >= 3) this.good++;
-    this.g.record.end(R, 'paid', { fare, tip, story, cut, stars, times });
+    this.g.record.end(R, 'paid', { fare, tip, story, cut: cut + half, stars, times });
     this.stars.push(stars);
     this.save();
-    this.say(...(times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
-    hud.receipt({ to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, rank: this.rank > before ? this.level : null });
+    this.say(...(times >= 2 ? pick(PARTING.great) : times >= 0.8 ? pick(PARTING.good) : stars >= 4.5 ? pick([['Ευχαριστώ πολύ, κρατήστε τα ρέστα!', 'Thank you, keep the change!'], ...(R.arrow ? [] : [['Τέλεια, ούτε GPS δεν χρειαστήκατε!', "Perfect, you didn't even need GPS!"]])]) : stars >= 3 ? [['Ευχαριστώ, καλή συνέχεια.', 'Thanks, have a good one.']][0] : [['Επιτέλους. Αντίο.', 'Finally. Goodbye.']][0]));
+    hud.receipt({ to: plain(R.dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, '')), fare, tour, tip, cut, half, stars, story: R.turns ? { sum: story, times, el: verdict?.title, remark: verdict?.remark } : null, rank: this.rank > before ? this.level : null });
     sound.cash();
     sound.door();
     people.setRider(null);

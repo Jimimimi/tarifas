@@ -20,10 +20,12 @@ export class Record {
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && this.beat(true));
     addEventListener('pagehide', () => (this.beat(true), this.ride && this.end(this.ride, 'left', null, true)));
   }
-  async start(data) {
+  /** car: where it is goes along with every word about the shift. */
+  async start(data, car) {
+    this.car = car;
     for (const pause of [1000, 3000, 0]) {
       try {
-        this.session = (await send('start', data)).session;
+        this.session = (await send('start', { ...data, ...this.place })).session;
         break;
       } catch (e) {
         console.warn('[record]', e.message);
@@ -44,9 +46,12 @@ export class Record {
   beat(last) {
     this.at = performance.now();
     if (!this.session || (last && this.secs < 1)) return;
-    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: this.stats.ms };
+    const data = { session: this.session, seconds: this.secs, km: this.km, frameMs: this.stats.ms, ...this.place };
     this.secs = this.km = 0;
     this.pass('beat', data, last);
+  }
+  get place() {
+    return { x: this.car.x, z: this.car.z };
   }
   pass(what, data, last) {
     if (last && navigator.sendBeacon?.('play/' + what, new Blob([JSON.stringify(data)], { type: 'application/json' }))) return;

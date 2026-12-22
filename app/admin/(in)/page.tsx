@@ -3,8 +3,10 @@ import { inArray } from 'drizzle-orm';
 import { prompts } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
+import { live } from '@/lib/live';
 import { stats } from '@/lib/stats';
 import { Columns, Steps } from './charts';
+import { LiveMap } from './live';
 
 const n1 = (v: number) => v.toLocaleString('el', { maximumFractionDigits: 1 });
 const dayName = (iso: string) => new Date(iso + 'T12:00Z').toLocaleDateString('el', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -13,7 +15,7 @@ const country = new Intl.DisplayNames('el', { type: 'region' });
 export default async function Page({ searchParams }: PageProps<'/admin'>) {
   await requireAdmin();
   const asked = +((await searchParams).days || 30), days = [7, 30, 90].includes(asked) ? asked : 30;
-  const s = await stats(days), { now, before } = s;
+  const [s, playing] = await Promise.all([stats(days), live()]), { now, before } = s;
   const names = new Map(s.asked.length ? (await (await db()).select({ id: prompts.id, el: prompts.el }).from(prompts).where(inArray(prompts.id, s.asked.map((q) => q.id)))).map((p) => [p.id, p.el]) : []);
   const ends = [dayName(s.daily[0].day), dayName(s.daily.at(-1)!.day)];
   const was = (v: number, f = n1) => <small>{before.shifts ? `πριν: ${f(v)}` : '\u00a0'}</small>;
@@ -21,19 +23,21 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
     <>
       <div className="head">
         <h1>Στατιστικά</h1>
-        <span className={'live' + (s.live ? '' : ' none')}>{s.live === 1 ? 'Παίζει 1 τώρα' : s.live ? `Παίζουν ${s.live} τώρα` : 'Δεν παίζει κανείς τώρα'}</span>
         <nav className="pick" aria-label="Διάστημα">{[7, 30, 90].map((d) => <Link key={d} href={`/admin?days=${d}`} aria-current={d === days ? 'true' : undefined}>{d} μέρες</Link>)}</nav>
       </div>
-      <dl className="figures">
-        <div><dt>Παίκτες</dt><dd>{n1(now.players)}</dd>{was(before.players)}</div>
-        <div><dt>Καινούργιοι</dt><dd>{n1(now.fresh)}</dd>{was(before.fresh)}</div>
-        <div><dt>Ώρες παιχνιδιού</dt><dd>{n1(now.hours)}</dd>{was(before.hours)}</div>
-        <div><dt>Λεπτά ανά βάρδια</dt><dd>{n1(now.median)}</dd><small>η μεσαία από {n1(now.shifts)}</small></div>
-        <div><dt>Ξανάρθαν άλλη μέρα</dt><dd>{now.back === null ? '–' : Math.round(now.back * 100) + '%'}</dd><small>των παικτών</small></div>
-        <div><dt>Πληρωμένες κούρσες</dt><dd>{n1(now.paid)}</dd>{was(before.paid)}</div>
-        <div><dt>Απαντήσεις οδηγών</dt><dd>{n1(now.answers)}</dd>{was(before.answers)}</div>
-        <div><dt>Μέση ιστορία</dt><dd>{now.score === null ? '–' : '×' + n1(now.score)}</dd><small>με άριστα το ×3</small></div>
-      </dl>
+      <div className="now">
+        <LiveMap first={playing} />
+        <dl className="figures">
+          <div><dt>Παίκτες</dt><dd>{n1(now.players)}</dd>{was(before.players)}</div>
+          <div><dt>Καινούργιοι</dt><dd>{n1(now.fresh)}</dd>{was(before.fresh)}</div>
+          <div><dt>Ώρες παιχνιδιού</dt><dd>{n1(now.hours)}</dd>{was(before.hours)}</div>
+          <div><dt>Λεπτά ανά βάρδια</dt><dd>{n1(now.median)}</dd><small>η μεσαία από {n1(now.shifts)}</small></div>
+          <div><dt>Ξανάρθαν άλλη μέρα</dt><dd>{now.back === null ? '–' : Math.round(now.back * 100) + '%'}</dd><small>των παικτών</small></div>
+          <div><dt>Πληρωμένες κούρσες</dt><dd>{n1(now.paid)}</dd>{was(before.paid)}</div>
+          <div><dt>Απαντήσεις οδηγών</dt><dd>{n1(now.answers)}</dd>{was(before.answers)}</div>
+          <div><dt>Μέση ιστορία</dt><dd>{now.score === null ? '–' : '×' + n1(now.score)}</dd><small>με άριστα το ×3</small></div>
+        </dl>
+      </div>
       <div className="two">
         <Columns title="Παίκτες την ημέρα" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.players }))} unit={['παίκτης', 'παίκτες']} ends={ends} />
         <Columns title="Λεπτά παιχνιδιού την ημέρα" sub="Μετράει μόνο όσο κάποιος οδηγεί" data={s.daily.map((d) => ({ at: dayName(d.day), n: d.minutes }))} unit={['λεπτό', 'λεπτά']} ends={ends} />

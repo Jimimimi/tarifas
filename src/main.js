@@ -97,7 +97,7 @@ const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the dri
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.on));
 hud.onAllow = () => (sound.start(), fares.talk.allow());
-hud.onNew = () => fares.newHere();
+hud.onArrow = () => fares.arrow();
 hud.onAnswer = (i) => fares.answer(i);
 {
   // the talk button works with a finger or the mouse as well
@@ -144,7 +144,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') sound.horn(true);
   if (e.code === 'Space') fares.talk.press();
   if (e.code === 'KeyR') fares.repeat();
-  if (e.code === 'KeyT') fares.newHere();
+  if (e.code === 'KeyT') fares.arrow();
   if (e.code === 'Digit1' || e.code === 'Digit2') fares.answer(+e.code[5] - 1);
   if (e.code === 'KeyV') sound.quiet(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές');
   if (e.code === 'KeyM') map.toggle();
@@ -216,7 +216,7 @@ function readInput(dt) {
 function begin(hour, mode) {
   sound.start();
   if (touch) Touch.settle();
-  record.start({ touch: !!TOUCH, quality: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), hour, weather: mode, loadMs: hud.readyAt || 0 });
+  record.start({ touch: !!TOUCH, quality: Object.keys(LEVELS).find((k) => LEVELS[k] === Q), hour, weather: mode, loadMs: hud.readyAt || 0 }, car);
   clock.hour = hour;
   weather.set(mode);
   if (mode !== 'auto') weather.snap();

@@ -28,9 +28,8 @@ async function totals(from: number, to: number): Promise<Totals> {
 
 export async function stats(days: number) {
   const recent = (col: string) => sql`${day(col)} > ${today} - ${days}::int`;
-  const [now, before, live, daily, steps, hours, machines, countries, asked, used] = await Promise.all([
+  const [now, before, daily, steps, hours, machines, countries, asked, used] = await Promise.all([
     totals(days, 0), totals(days * 2, days),
-    rows<{ n: number }>(sql`select count(*)::int as n from sessions where seen_at > now() - interval '75 seconds'`),
     rows<{ day: string; players: number; minutes: number }>(sql`
       select to_char(d, 'YYYY-MM-DD') as day, count(distinct s.player_id)::int as players, round(coalesce(sum(s.seconds), 0) / 60.0)::int as minutes
       from generate_series(${today} - ${days - 1}::int, ${today}, interval '1 day') d left join sessions s on ${day('s.started_at')} = d::date group by d order by d`),
@@ -52,7 +51,7 @@ export async function stats(days: number) {
   ]);
   const u = Object.fromEntries(used.map((r) => [r.key, r.n]));
   return {
-    now, before, live: live[0].n, daily, steps: steps[0], hours, machines, countries, asked, limit: EVERYBODY(),
+    now, before, daily, steps: steps[0], hours, machines, countries, asked, limit: EVERYBODY(),
     today: { answers: u['all:turn'] || 0, claude: (u['used:claude-in'] || 0) * PRICE.in + (u['used:claude-out'] || 0) * PRICE.out, letters: u['used:voice-letters'] || 0 },
   };
 }

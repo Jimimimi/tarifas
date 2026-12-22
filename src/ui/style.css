@@ -90,6 +90,12 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .new i { font: 600 13px/1.3 var(--text); color: #a02c22; margin-left: 7px; white-space: nowrap; }
 .new i:empty { display: none; }
 .new kbd { border-color: var(--ink); }
+.job .new[hidden] { display: none; }
+/* it lies flat over the road, seen from behind: up is ahead */
+.arrow { position: absolute; left: 50%; top: 78px; width: 104px; height: 104px; translate: -50% 0; transform: perspective(260px) rotateX(48deg); filter: drop-shadow(0 7px 0 rgba(0,0,0,.45)); pointer-events: none; opacity: 0; transition: opacity .3s; }
+.playing .arrow.on { opacity: 1; }
+.arrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.arrow path { fill: var(--cab); stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
 .plate { position: absolute; left: 50%; top: 20px; translate: -50% 0; background: var(--plate); outline: 1.5px solid #fff; outline-offset: -5px; border-radius: 3px; padding: 9px 18px; text-align: center; opacity: 0; transition: opacity .35s; }
 .playing .plate.on { opacity: 1; }
 .plate b { display: block; font: 700 16px/1.2 var(--cond); }
@@ -187,6 +193,7 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
 .touch .map.on ~ .pads .extras { z-index: 1; }
 .touch .lead { font-size: 15px; margin-bottom: 14px; }
 @media (max-height: 520px) {
+  .arrow { top: 68px; width: 84px; height: 84px; }
   .menu h1 { font-size: 46px; margin-bottom: 7px; }
   .how { font-size: 14px; margin-bottom: 14px; }
   .menu { padding: 14px max(26px, env(safe-area-inset-right)) 12px max(26px, env(safe-area-inset-left)); align-items: center; background: rgba(8,11,18,.72); }
@@ -213,6 +220,8 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
   .touch .advice { top: 178px; width: calc(100% - 28px); max-width: none; }
   .touch .plate { top: 74px; }
   .touch .prompt { top: 142px; left: 14px; right: 14px; }
+  .touch .arrow { top: 196px; }
+  .touch .playing:has(.arrow.on) .advice { top: 296px; }
   .touch .receipt { top: 42%; }
   .touch .wheel { height: 220px; }
 }
@@ -227,3 +236,24 @@ legend { float: left; width: 108px; font-size: 14px; font-weight: 600; padding: 
   .menu label span { padding: 7px 13px; }
 }
 .go { position: sticky; bottom: 0; box-shadow: 0 0 0 6px rgba(8,11,18,.35); }
+
+/* who else is driving: a paper map on the seat, or just the number where there is no room for one */
+.others { margin: 18px 0 0; width: max-content; background: var(--paper); color: var(--ink); padding: 9px 14px; box-shadow: 0 5px 18px rgba(0,0,0,.42); text-shadow: none; }
+.others[hidden] { display: none; }
+.others figcaption { font: 700 19px/1.2 var(--cond); }
+.others .athens { display: none; position: relative; aspect-ratio: 1; margin-top: 6px; }
+.athens::before { content: ''; position: absolute; inset: 0; background: #6d6552; -webkit-mask: url(/icons/athens.svg) center / contain; mask: url(/icons/athens.svg) center / contain; }
+.athens i { position: absolute; translate: -50% -50%; min-width: 14px; height: 14px; border-radius: 11px; background: var(--cab); box-shadow: 0 0 0 2px var(--ink); font: 700 13px/22px var(--cond); text-align: center; }
+.athens i:not(:empty) { min-width: 22px; height: 22px; padding: 0 5px; }
+@media (min-width: 1080px) and (min-height: 521px) {
+  .others { position: absolute; right: clamp(20px, 5vw, 64px); bottom: clamp(34px, 5vw, 64px); margin: 0; padding: 14px 16px 12px; rotate: 1.2deg; }
+  .others .athens { display: block; width: min(300px, 38vh); }
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  .others { width: 100%; }
+  .others .athens { display: block; max-width: 340px; margin-inline: auto; }
+}
+@media (max-height: 520px) {
+  .others { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 12px; margin: 0; padding: 5px 11px; }
+  .others figcaption { font-size: 16px; }
+}

@@ -9,12 +9,15 @@ import type { Question } from './talk/ask';
 import type { Quick, Verdict } from './talk/services';
 
 const words = (max: number) => z.string().transform((s) => s.slice(0, max)), num = (max: number) => z.number().transform((n) => Math.min(max, Math.max(0, n)));
+/** Metres from Syntagma. A page from before this was added does not send them. */
+const metres = z.number().transform((n) => Math.round(Math.min(9000, Math.max(-9000, n)))).optional();
+const place = { x: metres, z: metres };
 /** Forty-five seconds of a fast talker are about 850 letters. */
 export const line = z.object({ who: z.enum(['d', 'p']), text: words(1200), prompt: words(40).optional() });
 const ride = { session: z.uuid(), ride: z.uuid() };
 
-export const Start = z.object({ touch: z.boolean(), quality: words(10), hour: num(24), weather: words(10), loadMs: num(600_000) });
-export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000) });
+export const Start = z.object({ touch: z.boolean(), quality: words(10), hour: num(24), weather: words(10), loadMs: num(600_000), ...place });
+export const Beat = z.object({ session: z.uuid(), seconds: num(120), km: num(10), frameMs: num(1000), ...place });
 export const Board = z.object({ ...ride, passenger: words(60), voice: words(20), tourist: z.boolean(), destination: words(120) });
 export const Ride = z.object({
   ...ride, outcome: z.enum(['paid', 'left']), seconds: num(20_000), km: num(200), talk: z.array(line).max(200),
@@ -37,7 +40,7 @@ export async function start(player: string | null, country: string | null, s: z.
 /** Time played, as the game tells it, but never more than has really gone by. */
 export async function beat(player: string, b: z.infer<typeof Beat>) {
   await (await db()).update(sessions).set({
-    seenAt: sql`now()`, km: sql`${sessions.km} + ${b.km}`, ...(b.frameMs && { frameMs: b.frameMs }),
+    seenAt: sql`now()`, x: b.x, z: b.z, km: sql`${sessions.km} + ${b.km}`, ...(b.frameMs && { frameMs: b.frameMs }),
     seconds: sql`least(${sessions.seconds} + ${Math.round(b.seconds)}, extract(epoch from now() - ${sessions.startedAt})::int + 5)`,
   }).where(and(eq(sessions.id, b.session), eq(sessions.playerId, player)));
 }

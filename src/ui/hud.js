@@ -1,3 +1,5 @@
+import { dots } from './cabs.js';
+
 const el = (tag, cls, html = '') => {
   const e = document.createElement(tag);
   e.className = cls;
@@ -7,7 +9,7 @@ const el = (tag, cls, html = '') => {
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 
-const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Ρωτάτε τον δρόμο'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
+const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
 
 export class Hud {
@@ -25,14 +27,15 @@ export class Hud {
     this.hp.onclick = () => this.help(false);
     this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
     this.jb = el('div', 'job'); // the passenger's note: where to, and the button for the lost
+    this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5 93 51H67V95H33V51H7Z"/></svg>');
     this.note = el('button', 'note');
-    this.new = el('button', 'new', '<kbd>T</kbd><span><b></b><i></i></span>');
+    this.new = el('button', 'new', '<kbd>T</kbd><span><b>Βέλος ως εκεί</b><i>μισή κούρσα</i></span>');
     this.ch = el('div', 'choices');
     this.plate = el('div', 'plate');
-    this.new.onclick = () => (this.new.blur(), this.onNew?.());
+    this.new.onclick = () => (this.new.blur(), this.onArrow?.());
     this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button>');
     this.ad = el('div', 'advice');
-    root.append(this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ch, this.plate);
+    root.append(this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate);
     this.jb.append(this.note, this.new);
   }
   subtitle(text, who, secs) {
@@ -76,12 +79,17 @@ export class Hud {
     this.root.querySelector('.menu')?.classList.toggle('mute', !on);
   }
   /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
-  job(dest, ask, price) {
+  job(dest, lost) {
     this.jb.classList.toggle('on', !!dest);
     if (!dest) return;
     this.note.innerHTML = `<b>${esc(dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''))}</b>`;
-    this.new.querySelector('b').textContent = ask;
-    this.new.querySelector('i').textContent = price;
+    this.new.hidden = !lost;
+  }
+  /** Points at the destination. angle: from straight ahead, to the right, or null for no arrow. */
+  arrow(angle) {
+    const on = angle !== null;
+    if (on !== this.arOn) this.ar.classList.toggle('on', (this.arOn = on));
+    if (on) this.ar.firstChild.style.rotate = `${angle.toFixed(3)}rad`;
   }
   /** Two things the driver could answer. */
   choices(list) {
@@ -149,8 +157,8 @@ export class Hud {
     const row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`;
     const { story } = r, x = (n) => '×' + n.toFixed(1).replace('.', ',');
     this.rc.innerHTML = `<h2>ΑΠΟΔΕΙΞΗ</h2><p>${esc(r.to)}</p><hr>
-      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}
-      <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut)}</span></div>
+      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}${r.half ? row('Το βέλος', '−' + euro(r.half)) : ''}
+      <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut - r.half)}</span></div>
       <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
       ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : ''}
       ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}`;
@@ -164,7 +172,7 @@ export class Hud {
         <div class="how">
           <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</p>
           <ul><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul>
-          <p>Χαθήκατε; Ρωτήστε τον πελάτη. Στην αρχή είναι δωρεάν, μετά κόβει από το τιπ.</p>
+          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα.</p>
           <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
           <details class="for-keys"><summary>Όλα τα πλήκτρα <kbd>?</kbd></summary><p class="all">${keyList()}</p></details>
         </div></div>
@@ -179,8 +187,10 @@ export class Hud {
         <p class="need" role="status">Παίζεται με τη φωνή σας. Θα σας ζητηθεί το μικρόφωνο.</p>
         <button class="go" disabled>Φορτώνει η Αθήνα…</button>
         <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
-      </div>`);
+      </div>
+      <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
     this.root.append(m);
+    this.others(m);
     const b = m.querySelector('.go'), need = m.querySelector('.need'), go = 'Ξεκινήστε τη βάρδια';
     b.onclick = async () => {
       b.disabled = true;
@@ -207,6 +217,16 @@ export class Hud {
       b.focus({ preventScroll: true });
     };
     this.progress = (p) => b.disabled && (b.textContent = `Φορτώνει η Αθήνα… ${Math.round(p * 100)}%`);
+  }
+  /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
+  async others(m) {
+    if (!document.hidden) {
+      const { n, cabs } = await fetch('live').then((r) => r.json()).catch(() => ({ n: 0, cabs: [] })), f = m.querySelector('.others');
+      f.hidden = !n;
+      f.firstChild.textContent = `Παίζουν τώρα ${n} ταρίφες`;
+      f.lastChild.innerHTML = dots(cabs).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
+    }
+    setTimeout(() => m.isConnected && this.others(m), 30_000);
   }
 }
 

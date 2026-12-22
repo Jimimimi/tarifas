@@ -25,7 +25,9 @@ export const sessions = pgTable('sessions', {
   loadMs: integer('load_ms'),
   hour: real(), // in the game
   weather: text(),
-}, (t) => [index('sessions_player').on(t.playerId), index('sessions_started').on(t.startedAt)]);
+  x: integer(), // where the cab is in the game's Athens, in metres east and south of Syntagma
+  z: integer(),
+}, (t) => [index('sessions_player').on(t.playerId), index('sessions_started').on(t.startedAt), index('sessions_seen').on(t.seenAt)]);
 
 export type Line = { who: 'd' | 'p'; text: string; prompt?: string };
 
