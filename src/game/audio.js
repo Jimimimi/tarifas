@@ -1,0 +1,408 @@
+// Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
+const ERT = 'https://radiostreaming.ert.gr/ert-';
+export const STATIONS = [
+  { name: 'ΔΕΥΤΕΡΟ', fm: '103.7', url: ERT + 'deftero' },
+  { name: 'ΑΘΗΝΑ 9.84', fm: '98.4', url: 'https://athina984.live24.gr/athina984' },
+  { name: 'SFERA', fm: '102.2', url: 'https://sfera.live24.gr/sfera4132' },
+  { name: 'ΡΥΘΜΟΣ', fm: '94.9', url: 'https://stream.radiojar.com/aw1w2xfx1vduv' },
+  { name: 'KOSMOS', fm: '93.6', url: ERT + 'kosmos' },
+  { name: 'PEPPER', fm: '96.6', url: 'https://stream.radiojar.com/pepper' },
+  { name: 'ΤΡΙΤΟ', fm: '90.9', url: ERT + 'trito' },
+  { name: 'ZEPPELIN', fm: '106.7', url: ERT + 'zeppelin' },
+  { name: 'ΕΡΑ ΣΠΟΡ', fm: '101.8', url: ERT + 'erasport' },
+  { name: 'ΣΚΑΪ', fm: '100.3', url: 'https://skai.live24.gr/skai1003' },
+  { name: 'ΚΑΣΕΤΑ', fm: 'ρεμπέτικα' }, // played by the game itself, works without internet
+];
+export class Sound {
+  start() {
+    if (this.ctx) return this.ctx.resume();
+    const A = (this.ctx = new AudioContext());
+    this.out = A.createDynamicsCompressor();
+    this.master = A.createGain();
+    this.master.gain.value = 0.7;
+    this.out.connect(this.master).connect(A.destination);
+    const len = A.sampleRate * 3;
+    this.noise = A.createBuffer(1, len, A.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+
+    // engine: harmonics through a low-pass, plus a rumble
+    this.eng = A.createGain();
+    this.eng.gain.value = 0;
+    this.engLp = A.createBiquadFilter();
+    this.engLp.type = 'lowpass';
+    this.engLp.Q.value = 0.8;
+    this.eng.connect(this.engLp).connect(this.out);
+    this.osc = [[0.5, 'triangle', 0.5], [1, 'sawtooth', 0.32], [1.5, 'triangle', 0.16], [2, 'sawtooth', 0.12]].map(([m, type, g]) => {
+      const o = A.createOscillator(), v = A.createGain();
+      o.type = type;
+      v.gain.value = g;
+      o.connect(v).connect(this.eng);
+      o.start();
+      return { o, m };
+    });
+    this.road = this.loop('bandpass', 420, 0.6);
+    this.wind = this.loop('lowpass', 500, 0.3);
+    this.rain = this.loop('highpass', 1800, 0.2);
+    this.roof = this.loop('bandpass', 620, 0.8);
+    this.skid = this.loop('bandpass', 1050, 5);
+    this.town = this.loop('lowpass', 190, 0.4);
+    this.town.gain.value = 0.05;
+    this.loadVoices();
+    // a call or a locked screen stops the sound on phones
+    const wake = () => !document.hidden && A.state !== 'running' && A.resume().catch(() => {});
+    document.addEventListener('visibilitychange', wake);
+    addEventListener('pointerdown', wake);
+    addEventListener('keydown', wake);
+  }
+  loop(type, f, q) {
+    const A = this.ctx, s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain();
+    s.buffer = this.noise;
+    s.loop = true;
+    s.playbackRate.value = 0.9 + Math.random() * 0.2;
+    b.type = type;
+    b.frequency.value = f;
+    b.Q.value = q;
+    g.gain.value = 0;
+    s.connect(b).connect(g).connect(this.out);
+    s.start(0, Math.random() * 2);
+    g.filter = b;
+    return g;
+  }
+  update(car, gas, rain, wet) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
+    const f = 26 + car.rpm * 21, sp = Math.abs(car.v);
+    for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
+    set(this.eng.gain, 0.05 + 0.055 * gas + car.rpm * 0.009);
+    set(this.engLp.frequency, 210 + car.rpm * 105 + gas * 260);
+    set(this.road.gain, Math.min(0.11, sp * 0.0052));
+    set(this.road.filter.frequency, 280 + sp * 16 + wet * 900);
+    set(this.wind.gain, Math.min(0.1, sp * sp * 0.00016));
+    set(this.rain.gain, rain * 0.035 + wet * Math.min(0.05, sp * 0.0035));
+    set(this.roof.gain, rain * 0.13);
+    set(this.skid.gain, Math.min(0.13, Math.max(0, (car.slip || 0) - 0.7) * 0.09) * (1 - wet * 0.6));
+  }
+  burst(freq, q, dur, vol, type = 'bandpass', to = freq) {
+    if (!this.ctx) return;
+    const A = this.ctx, t = A.currentTime, s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain();
+    s.buffer = this.noise;
+    b.type = type;
+    b.Q.value = q;
+    b.frequency.setValueAtTime(freq, t);
+    b.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    s.connect(b).connect(g).connect(this.out);
+    s.start(t, Math.random() * 2, dur + 0.05);
+  }
+  tone(freq, dur, vol, type = 'sine', when = 0, dest = this.out) {
+    if (!this.ctx) return;
+    const A = this.ctx, t = A.currentTime + when, o = A.createOscillator(), g = A.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.setValueAtTime(vol, t + Math.max(0.012, dur - 0.05));
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(g).connect(dest);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+  crash(force) {
+    const v = Math.min(0.9, 0.18 + force * 0.07);
+    this.burst(190, 0.7, 0.32, v, 'lowpass', 60);
+    this.burst(2600, 0.8, 0.22, v * 0.35, 'bandpass', 900);
+  }
+  door() {
+    this.burst(260, 1, 0.13, 0.5, 'lowpass', 80);
+    setTimeout(() => this.burst(1900, 3, 0.04, 0.16), 60);
+  }
+  wipe() {
+    this.burst(760, 2.2, 0.34, 0.035, 'bandpass', 480);
+  }
+  kerb(f) {
+    this.burst(120, 0.8, 0.14, 0.45 * f, 'lowpass', 50);
+  }
+  meter() {
+    this.tone(1720, 0.05, 0.03, 'square');
+  }
+  cash() {
+    [1318, 1760].forEach((f, i) => this.tone(f, 0.22, 0.07, 'triangle', i * 0.09));
+  }
+  horn(on) {
+    if (!this.ctx) return;
+    if (on && !this.h) {
+      const A = this.ctx, g = A.createGain();
+      g.gain.setTargetAtTime(0.13, A.currentTime, 0.01);
+      const os = [408, 512].map((f) => {
+        const o = A.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = f;
+        o.connect(g);
+        o.start();
+        return o;
+      });
+      const b = A.createBiquadFilter();
+      b.type = 'lowpass';
+      b.frequency.value = 1900;
+      g.connect(b).connect(this.out);
+      this.h = { g, os };
+    } else if (!on && this.h) {
+      const { g, os } = this.h, t = this.ctx.currentTime;
+      g.gain.setTargetAtTime(0, t, 0.02);
+      os.forEach((o) => o.stop(t + 0.15));
+      this.h = null;
+    }
+  }
+  /** Somebody else's horn. dist in metres. */
+  toot(dist) {
+    const v = 0.1 / (1 + dist * 0.09), f = 350 + Math.random() * 130;
+    for (const k of [0, 0.26]) this.tone(f, k ? 0.42 : 0.16, v, 'sawtooth', k), this.tone(f * 1.25, k ? 0.42 : 0.16, v * 0.8, 'sawtooth', k);
+  }
+
+  /** Turns the dial: next station, or off after the last one. tell(station, state) updates the display. */
+  dial(tell, to = (this.dialAt ?? -1) + 1) {
+    if (!this.ctx) return;
+    this.live?.pause();
+    this.live?.removeAttribute('src');
+    this.live?.load();
+    this.live = null;
+    clearTimeout(this.lateT);
+    this.radio(false);
+    this.burst(2400, 0.7, 0.22, 0.05, 'bandpass', 900); // static between stations
+    const st = STATIONS[to];
+    this.dialAt = st ? to : -1;
+    if (!st) return tell(null);
+    if (!st.url) return this.radio(true), tell(st, 'on');
+    tell(st, 'tuning');
+    const a = (this.live = new Audio());
+    a.preload = 'none';
+    a.src = st.url;
+    a.volume = this.level();
+    a.muted = !!this.listening;
+    const fail = () => a === this.live && this.dial(tell);
+    a.onplaying = () => a === this.live && (clearTimeout(this.lateT), tell(st, 'on'));
+    a.onerror = fail;
+    this.lateT = setTimeout(fail, 12000);
+    a.play().catch((e) => e.name !== 'AbortError' && fail());
+  }
+  level() {
+    return this.listening ? 0.02 : this.speaking ? 0.14 : 0.42;
+  }
+  /** The driver talks: nobody else does, and the radio is all but off. */
+  listen(on) {
+    if (on) this.hushNow();
+    this.listening = on;
+    this.duck(false);
+  }
+  duck(on) {
+    this.speaking = on;
+    if (this.live) (this.live.volume = this.level()), (this.live.muted = !!this.listening); // iPhones ignore the volume
+    this.radioIn?.gain.setTargetAtTime(this.listening ? 0 : on ? 0.12 : 0.3, this.ctx.currentTime, 0.05);
+  }
+
+  // ---- the cassette: plucked strings improvising in Hijaz over a 9/8 zeibekiko
+  pluck(freq, when, vol, dur = 1.6) {
+    const A = this.ctx;
+    const key = Math.round(freq * 10);
+    this.strings ??= new Map();
+    let buf = this.strings.get(key);
+    if (!buf) {
+      const n = Math.floor(A.sampleRate * dur), p = Math.round(A.sampleRate / freq);
+      buf = A.createBuffer(1, n, A.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < p; i++) d[i] = Math.random() * 2 - 1;
+      for (let i = p; i < n; i++) d[i] = (d[i - p] * 0.52 + d[Math.max(0, i - p - 1)] * 0.476) * 0.9985;
+      this.strings.set(key, buf);
+    }
+    const s = A.createBufferSource(), g = A.createGain();
+    s.buffer = buf;
+    g.gain.value = vol;
+    s.connect(g).connect(this.radioIn);
+    s.start(when);
+  }
+  radio(on) {
+    if (!this.ctx) return;
+    const A = this.ctx;
+    if (on && !this.playing) {
+      if (!this.radioIn) {
+        this.radioIn = A.createGain();
+        const hp = A.createBiquadFilter(), lp = A.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 170;
+        lp.type = 'lowpass';
+        lp.frequency.value = 3600;
+        this.radioIn.connect(hp).connect(lp).connect(this.out);
+      }
+      this.radioIn.gain.value = 0.3;
+      this.playing = true;
+      this.beat = 0;
+      this.nextAt = A.currentTime + 0.1;
+      this.note = 7;
+      this.timer = setInterval(() => this.compose(), 120);
+    } else if (!on && this.playing) {
+      this.playing = false;
+      clearInterval(this.timer);
+    }
+  }
+  compose() {
+    const A = this.ctx, q = 0.36; // seconds per eighth
+    const scale = [0, 1, 4, 5, 7, 8, 10, 12, 13, 16, 17, 19], root = 146.83;
+    const hz = (s) => root * 2 ** (s / 12);
+    while (this.nextAt < A.currentTime + 0.6) {
+      const b = this.beat % 9, bar = Math.floor(this.beat / 9), t = this.nextAt;
+      const chord = [[0, 4, 7], [0, 4, 7], [1, 5, 8], [0, 4, 7], [-2, 1, 5], [0, 4, 7]][bar % 6];
+      if ([0, 4, 6].includes(b)) this.pluck(hz(chord[0] - 12), t, 0.55);
+      if ([2, 3, 5, 7, 8].includes(b)) chord.forEach((c, i) => this.pluck(hz(c), t + i * 0.012, 0.14));
+      if (bar % 4 !== 3 || b > 4) {
+        const phrase = Math.random();
+        if (phrase < 0.78) {
+          this.note = Math.min(scale.length - 1, Math.max(1, this.note + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)]));
+          const f = hz(scale[this.note] + 12);
+          this.pluck(f, t, 0.4);
+          if (phrase < 0.3) this.pluck(f, t + q / 2, 0.3);
+          else if (phrase < 0.42) for (let k = 1; k < 4; k++) this.pluck(f, t + (q * k) / 4, 0.24);
+        }
+      }
+      this.beat++;
+      this.nextAt += q;
+    }
+  }
+
+  // ---- voices: recorded lines, see tools/voice-lines.mjs and tools/voice-pack.py
+  async loadVoices() {
+    const r = await fetch('voices/voices.json').catch(() => null);
+    if (!r?.ok) return; // subtitles alone, then
+    const { lines, secs } = await r.json();
+    this.cast = {};
+    for (const [who, sets] of Object.entries(secs)) {
+      const all = (this.cast[who] = new Map());
+      for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && all.set(key(lines[set][i]), { url: `voices/${who}/${set}${i}.mp3`, secs: d }));
+    }
+  }
+  /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στην Σταδίου.» is spoken as «Εδώ δεξιά». */
+  clips(text, who) {
+    const all = this.cast?.[who], out = [];
+    for (let rest = key(text); all && rest; ) {
+      let n = rest.length;
+      while (n > 0 && !(all.has(rest.slice(0, n)) && !/^[\p{L}\d]/u.test(rest.slice(n)))) n--;
+      if (!n) break;
+      out.push(all.get(rest.slice(0, n)));
+      rest = rest.slice(n).replace(/^[\s,.;!]+/, '');
+    }
+    return out;
+  }
+  /** Loads recordings that will be needed at a moment's notice. */
+  preload(texts, who) {
+    if (this.ctx) for (const t of texts) for (const c of this.clips(t, who)) this.clip(c);
+  }
+  clip(c) {
+    // only the latest stay decoded: a voice takes thirty megabytes
+    this.heard ??= new Set();
+    this.heard.delete(c), this.heard.add(c);
+    if (this.heard.size > 60) { const old = this.heard.values().next().value; this.heard.delete(old), (old.buf = null); }
+    return (c.buf ??= fetch(c.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b)).catch(() => (c.buf = null)));
+  }
+  /**
+   * Speaks a line and returns how long it takes.
+   * outside: how near somebody in the street is, 0 to 1, heard through the glass; or 'soft': a small sound while the driver talks.
+   */
+  say(text, who, outside) {
+    if (!this.ctx || this.mute) return 0;
+    const list = this.clips(text, who), soft = outside === 'soft';
+    if (!outside) this.hushNow();
+    if (!list.length) return 0;
+    const A = this.ctx, turn = { on: [] };
+    if (!outside) this.turn = turn;
+    const g = A.createGain(), f = A.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = outside && !soft ? 2200 : 9000;
+    g.gain.value = soft ? 0.6 : outside ? 1.1 * outside : 1.25;
+    f.connect(g).connect(this.master);
+    Promise.all(list.map((c) => this.clip(c))).then((bufs) => {
+      if (turn.off || this.mute) return;
+      if (!outside) this.duck(true);
+      let t = A.currentTime + 0.02;
+      for (const b of bufs) {
+        if (!b) continue;
+        const s = A.createBufferSource();
+        s.buffer = b;
+        s.connect(f);
+        s.start(t);
+        t += b.duration + 0.1;
+        turn.on.push(s);
+      }
+      turn.end = t;
+      if (turn.live) return; // a live voice carries on from here
+      const last = turn.on.at(-1);
+      if (last) last.onended = () => this.turn === turn && !turn.live && this.hushNow();
+      else if (this.turn === turn) this.hushNow();
+    });
+    return list.reduce((s, c) => s + c.secs + 0.1, 0);
+  }
+  /**
+   * A voice that is still being made: raw sound arrives in pieces and plays without gaps, after whatever is being said now.
+   * onstart gets the seconds until the first piece is heard; `done` settles when it has all been said or was cut off.
+   */
+  stream(rate, onstart) {
+    const A = this.ctx, turn = (this.turn ??= { on: [] });
+    turn.live = true;
+    const g = A.createGain();
+    g.gain.value = 1.25;
+    g.connect(this.master);
+    let finish, ended = false, left = 0;
+    const done = new Promise((ok) => (finish = turn.cut = ok));
+    const over = () => ended && !left && (finish(), this.turn === turn && this.hushNow());
+    return {
+      done,
+      push: (b64) => {
+        if (turn.off || this.mute) return;
+        const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), n = raw.length >> 1, pcm = new DataView(raw.buffer);
+        if (!n) return;
+        const b = A.createBuffer(1, n, rate), d = b.getChannelData(0), s = A.createBufferSource();
+        for (let i = 0; i < n; i++) d[i] = pcm.getInt16(i * 2, true) / 32768;
+        s.buffer = b;
+        s.connect(g);
+        const first = !turn.spoke, t = Math.max(A.currentTime + (first ? 0.06 : 0.01), turn.end || 0);
+        if (first) (turn.spoke = true), this.duck(true), onstart?.(t - A.currentTime);
+        s.start(t);
+        turn.end = t + b.duration;
+        turn.on.push(s);
+        left++;
+        s.onended = () => (left--, over());
+      },
+      end: () => ((ended = true), over()),
+    };
+  }
+  hushNow() {
+    if (this.turn) {
+      this.turn.off = true;
+      for (const s of this.turn.on) s.onended = null, s.stop();
+      this.turn.cut?.();
+      this.turn = null;
+    }
+    this.duck(false);
+  }
+  quiet(on) {
+    this.mute = on;
+    if (on) this.hushNow();
+  }
+}
+
+const key = (t) => t.toLowerCase().replace(/\.+$/, '').trim();
+/** Who speaks for a person, going by how they look: narrow shoulders, grey hair. */
+export function castFor(p) {
+  p.woman = p.look.kind[0] < 0.94;
+  p.old = p.look.hair.r > 0.15;
+  return p.woman ? (p.old ? 'chrysa' : 'anna') : p.old ? 'miltiadis' : 'stavros';
+}
+/** The same for a passenger, who may turn out to be a tourist. There is one English voice, a young woman. */
+export function voiceFor(p) {
+  if (!p.voice) {
+    p.voice = castFor(p);
+    p.tourist = p.voice === 'anna' && Math.random() < 0.5;
+    if (p.tourist) p.voice = 'sloane';
+  }
+  return p.voice;
+}

@@ -1,0 +1,21 @@
+{
+  "name": "tarifas",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "fetch": "node tools/fetch-osm.mjs",
+    "map": "node tools/build-map.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "phone": "node tools/phone.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "clipper-lib": "^6.4.2",
+    "earcut": "^3.2.5",
+    "pngjs": "^7.0.0",
+    "three": "^0.188.0",
+    "vite": "^8.4.5"
+  }
+}

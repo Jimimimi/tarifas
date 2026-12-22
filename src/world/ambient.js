@@ -1,0 +1,240 @@
+// Light in the shade. A grid of points round the player, eight storeys deep, each knowing how much sky it sees and how much
+// sunlight comes back at it from the house fronts and the street. Worked out on the graphics card from the real building
+// heights and wall colours, a slice per frame, and read by every material.
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { X0, Z0, CHUNK, CELL, HNX, HNZ } from '../../tools/geo.mjs';
+
+const N = 160, STEP = 2; // points across, metres between them
+const HEIGHTS = [0.5, 2.2, 4.6, 8, 12.5, 18.5, 26, 38];
+const M = CHUNK * 4; // the city map wraps round every four chunks, one texel to the metre
+export const RASTER = CHUNK + 50; // what the worker sends: a chunk with 25 m to spare on each side
+
+const quad = 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }';
+const CITY = /* glsl */ `
+  precision highp float; precision highp int; precision highp sampler2D;
+  uniform sampler2D tCity, tGround, tShade; uniform vec3 uSunDir;
+  vec4 city(vec2 p){ return texelFetch(tCity, ivec2(mod(p - vec2(${X0}., ${Z0}.), ${M}.)), 0); }
+  float ground(vec2 p){ return texture(tGround, ((p - vec2(${X0}., ${Z0}.)) / ${CELL}. + .5) / vec2(${HNX}., ${HNZ}.)).r; }
+`;
+
+export class Ambient {
+  constructor() {
+    this.map = new Uint8Array(M * M * 4);
+    this.tCity = new THREE.DataTexture(this.map, M, M);
+    this.tiles = new Map();
+    this.stale = true;
+    const target = () => {
+      const t = new THREE.WebGLRenderTarget(N * 4, N * 2, { count: 4, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      t.scissorTest = true;
+      return t;
+    };
+    this.now = target();
+    this.next = target();
+    this.shade = new THREE.WebGLRenderTarget(M / 2, M / 2, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+    this.at = new THREE.Vector2(1e6, 1e6);
+    this.sun = new THREE.Vector3();
+    this.lit = new THREE.Vector4();
+    this.slice = -1;
+    this.sweeps = 0;
+    this.uniforms = { tA0: { value: null }, tA1: { value: null }, tA2: { value: null }, tA3: { value: null }, uAmb: { value: new THREE.Vector4(1e6, 1e6, 0, 0) } };
+  }
+
+  init(renderer, grid, sky) {
+    this.r = renderer;
+    this.sky = sky;
+    const g = new THREE.DataTexture(Uint16Array.from(grid, (h) => THREE.DataUtils.toHalfFloat(h)), HNX, HNZ, THREE.RedFormat, THREE.HalfFloatType);
+    g.minFilter = g.magFilter = THREE.LinearFilter;
+    g.needsUpdate = true;
+    const common = { tCity: { value: this.tCity }, tGround: { value: g }, tShade: { value: this.shade.texture }, uSunDir: { value: this.sun } };
+    // how high above the street the shadow of the houses reaches
+    this.shadeQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { ...common, uTurn: (this.turn = { value: new THREE.Vector2() }) }, vertexShader: quad,
+      fragmentShader: /* glsl */ `${CITY} uniform vec2 uTurn; out float o;
+        void main(){
+          vec2 p = vec2(${X0}., ${Z0}.) + uTurn + mod(gl_FragCoord.xy * 2. - uTurn, ${M}.); float g = ground(p), s = -1., tanE = uSunDir.y / max(length(uSunDir.xz), .02);
+          vec2 d = normalize(uSunDir.xz + 1e-5); float t = 1.5;
+          for (int i = 0; i < 44; i++) { vec2 q = p + d * t; s = max(s, city(q).a * 63.75 + ground(q) - g - t * tanE); t *= 1.09; t += .6; }
+          o = s;
+        }`,
+    }));
+    const S = sky.uniforms;
+    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, vertexShader: quad,
+      uniforms: {
+        ...common, uOrg: { value: new THREE.Vector2() }, uTile: { value: new THREE.Vector2() }, uH: { value: 0 }, uSunE: { value: new THREE.Vector3() },
+        zenith: S.zenith, horizon: S.horizon, sunCol: S.sunCol, sunAt: S.sunDir, glow: S.glow, cover: S.cover, night: S.night,
+        tOld: { value: null }, uOld: { value: new THREE.Vector4(0, 0, 0, 0) }, uSlice: { value: 0 },
+      },
+      fragmentShader: /* glsl */ `${CITY}
+        uniform vec2 uOrg, uTile; uniform float uH, glow, cover, night, uSlice; uniform vec3 uSunE, zenith, horizon, sunCol, sunAt; uniform sampler2D tOld; uniform vec4 uOld;
+        layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; layout(location = 3) out vec4 o3;
+        const float PI = 3.14159265;
+        vec3 sky(vec3 d){
+          float up = max(d.y, 0.), s = max(dot(d, sunAt), 0.);
+          vec3 c = mix(horizon, zenith, pow(smoothstep(0., .75, up), .55)) + sunCol * (pow(s, 6.) * .12 + pow(s, 24.) * .12) * glow;
+          float lum = dot(mix(horizon, zenith, .4), vec3(.3, .5, .2));
+          c = mix(c, mix(vec3(.74, .78, .84), vec3(1., .74, .52), night * .6) * (lum * .95 + night * .018) * .95, cover);
+          // eyes take the blue of the shade half for granted
+          c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))) * vec3(1.03, 1., .99), c, .26) * 1.55;
+          return c + vec3(.09, .062, .043) * night * exp(-up * 5.);
+        }
+        vec3 L0 = vec3(0.), Lx = vec3(0.), Ly = vec3(0.), Lz = vec3(0.);
+        void add(vec3 L, float a, float b, vec2 dir){
+          float sa = sin(a), sb = sin(b), h = .5 * (b + sb * cos(b) - a - sa * cos(a));
+          L0 += L * (sb - sa); Ly += L * .5 * (sb * sb - sa * sa); Lx += L * h * dir.x; Lz += L * h * dir.y;
+        }
+        // light already falling there, from the last time round
+        vec3 before(vec2 p){
+          vec2 g = (p - uOld.xy) / ${STEP}. + .5; if (uOld.w < .5) return vec3(.25) * dot(zenith + horizon, vec3(.2));
+          g = clamp(g, .5, ${N}. - .5);
+          vec4 c = texture(tOld, (g + uTile * ${N}.) / vec2(${N * 4}., ${N * 2}.)); return c.a > .05 ? c.rgb / c.a : vec3(.1) * dot(zenith + horizon, vec3(.2));
+        }
+        void main(){
+          vec2 ij = floor(gl_FragCoord.xy) - uTile * ${N}., p = uOrg + ij * ${STEP}.;
+          float g = ground(p), y = uH; o1 = vec4(0., 0., 0., g);
+          if (y < city(p).a * 63.75 + .2) { o0 = vec4(0.); o2 = o0; o3 = o0; return; }
+          float turn = mod(ij.x + 2. * ij.y, 4.) * .25, open = 0.;
+          for (int a = 0; a < 16; a++) {
+            float phi = (float(a) + turn) * PI / 8.; vec2 dir = vec2(cos(phi), sin(phi));
+            float th = -PI * .5, d = .8, last = 0.;
+            for (int i = 0; i < 17; i++) {
+              vec2 q = p + dir * d; vec4 c = city(q); float gq = ground(q) - g, b = c.a * 63.75, top = gq + b, el = atan(top - y, d);
+              if (el > th) {
+                vec2 mid = p + dir * mix(last, d, .5); float hh, sun; vec3 L;
+                if (b > 2. && top > y - .5) {
+                  // a house front: sunlit down to where the shadow of the houses opposite begins
+                  hh = clamp(y + tan(max(mix(th, el, .5), -1.3)) * d - gq, .5, b);
+                  vec2 k = vec2(city(q + vec2(1., 0.)).a - city(q - vec2(1., 0.)).a, city(q + vec2(0., 1.)).a - city(q - vec2(0., 1.)).a), n = dot(k, k) > 1e-4 ? -normalize(k) : -dir;
+                  if (dot(n, dir) > .2) n = -dir;
+                  sun = smoothstep(-1.5, 1.5, hh - texture(tShade, (q - dir * 2.5 - vec2(${X0}., ${Z0}.)) / ${M}.).r) * max(dot(uSunDir, vec3(n.x, 0., n.y)), 0.);
+                  L = pow(c.rgb, vec3(2.2)) * .72;
+                } else {
+                  sun = smoothstep(1., -1., texture(tShade, (mid - vec2(${X0}., ${Z0}.)) / ${M}.).r - b) * uSunDir.y;
+                  L = b > 2. ? vec3(.36, .34, .31) : vec3(.215, .205, .19);
+                }
+                L *= uSunE * sun / PI + before(b > 2. ? q - dir * 2.5 : mid);
+                add(L, th, el, dir); th = el;
+              }
+              last = d; d = d * 1.27 + .55;
+            }
+            open += 1. - max(sin(th), 0.);
+            for (int i = 0; i < 3; i++) {
+              float a0 = mix(th, PI * .5, float(i) / 3.), a1 = mix(th, PI * .5, float(i + 1) / 3.), m = .5 * (a0 + a1);
+              add(sky(vec3(dir.x * cos(m), sin(m), dir.y * cos(m))), a0, a1, dir);
+            }
+          }
+          o0 = vec4(L0 / 32., 1.); o1.rgb = Lx * 3. / 32.; o2 = vec4(Ly * 3. / 32., open / 16.); o3 = vec4(Lz * 3. / 32., 1.);
+        }`,
+    }));
+  }
+
+  /** Building heights and colours of a freshly loaded chunk. */
+  put(i, j, data) {
+    this.tiles.set(i + '_' + j, { i, j, data });
+    this.stale = true;
+  }
+  drop(k) {
+    this.tiles.delete(k);
+  }
+
+  compose(x, z) {
+    const i0 = Math.round((x - X0) / CHUNK) - 2, j0 = Math.round((z - Z0) / CHUNK) - 2;
+    if (!this.stale && i0 === this.i0 && j0 === this.j0) return false;
+    Object.assign(this, { i0, j0, stale: false });
+    const out = new Uint32Array(this.map.buffer).fill(0);
+    for (const { i, j, data } of this.tiles.values()) {
+      if (i < i0 - 1 || j < j0 - 1 || i > i0 + 4 || j > j0 + 4) continue;
+      const src = new Uint32Array(data.buffer), lo = (v, v0) => Math.max(0, v0 * CHUNK - (v * CHUNK - 25)), hi = (v, v0) => Math.min(RASTER, (v0 + 4) * CHUNK - (v * CHUNK - 25));
+      for (let b = lo(j, j0); b < hi(j, j0); b++) {
+        const row = (((j * CHUNK - 25 + b) % M) + M) % M;
+        for (let a = lo(i, i0); a < hi(i, i0); a++) {
+          const v = src[b * RASTER + a];
+          if (v) out[row * M + ((((i * CHUNK - 25 + a) % M) + M) % M)] = v;
+        }
+      }
+    }
+    this.tCity.needsUpdate = true;
+    this.turn.value.set(i0 * CHUNK, j0 * CHUNK); // the shade pass counts from the window's own corner
+    return true;
+  }
+
+  /** One slice of work per frame; everything starts again when the player moves on or the sun does. */
+  update(x, z) {
+    if (!this.r) return;
+    const s = this.sky, l = s.csm.lights[0], U = this.quad.material.uniforms;
+    if (this.slice < 0) {
+      const lit = l.intensity * (l.color.r + l.color.g + l.color.b);
+      const built = this.wait > 0 ? (this.wait--, false) : this.compose(x, z);
+      if (built) this.wait = 6;
+      const sunny = this.sun.distanceToSquared(s.csm.lightDirection.clone().negate()) > 1e-4;
+      const sky = s.uniforms.zenith.value.b + s.uniforms.cover.value + s.uniforms.night.value;
+      if (built || sunny) {
+        this.sun.copy(s.csm.lightDirection).negate();
+        this.run(this.shade, this.shadeQuad);
+      }
+      if (built || sunny || Math.hypot(x - this.at.x, z - this.at.y) > 14 || Math.abs(lit - this.lit.x) > 0.02 * (lit + 0.2) || Math.abs(sky - this.lit.y) > 0.01) {
+        this.sweeps = Math.max(this.sweeps, built ? 3 : 1);
+        this.lit.set(lit, sky, 0, 0);
+      }
+      if (!this.sweeps) return;
+      this.sweeps--;
+      this.slice = 0;
+      this.at.set(Math.round(x / STEP) * STEP, Math.round(z / STEP) * STEP);
+      U.uOrg.value.set(this.at.x - (N / 2) * STEP, this.at.y - (N / 2) * STEP);
+      U.uSunE.value.set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.intensity);
+      U.tOld.value = this.now.textures[0];
+      U.uOld.value.copy(this.uniforms.uAmb.value);
+    }
+    const k = this.slice++, a = k % 4, b = k >> 2;
+    U.uTile.value.set(a, b);
+    U.uH.value = HEIGHTS[k];
+    this.next.viewport.set(a * N, b * N, N, N);
+    this.next.scissor.set(a * N, b * N, N, N);
+    this.run(this.next, this.quad);
+    if (this.slice < HEIGHTS.length) return;
+    this.slice = -1;
+    [this.now, this.next] = [this.next, this.now];
+    this.now.textures.forEach((t, q) => (this.uniforms['tA' + q].value = t));
+    this.uniforms.uAmb.value.set(U.uOrg.value.x, U.uOrg.value.y, 0, 1);
+  }
+
+  run(target, q) {
+    const r = this.r, old = r.getRenderTarget(), auto = r.autoClear;
+    r.autoClear = false;
+    r.setRenderTarget(target);
+    q.render(r);
+    r.setRenderTarget(old);
+    r.autoClear = auto;
+  }
+}
+
+export const ambient = new Ambient();
+
+export const AMBIENT_GLSL = /* glsl */ `
+uniform sampler2D tA0, tA1, tA2, tA3; uniform vec4 uAmb;
+vec3 aL0 = vec3(0.), aX = vec3(0.), aY = vec3(0.), aZ = vec3(0.); float aOpen = 1., ambK = 0.;
+void ambientAt(vec3 p, vec3 n){
+  vec2 g = (p.xz + n.xz * 1.35 - uAmb.xy) / ${STEP}. + .5, e = abs(g / ${N}. - .5);
+  ambK = uAmb.w * smoothstep(.495, .42, max(e.x, e.y));
+  if (ambK <= 0.) return;
+  g = clamp(g, .5, ${N}. - .5);
+  const vec2 S = 1. / vec2(${N * 4}., ${N * 2}.);
+  const float H[8] = float[8](${HEIGHTS.map((h) => h.toFixed(1)).join(',')});
+  float h = p.y - texture2D(tA1, g * S).a + n.y * .5; int k = 0;
+  for (int i = 1; i < 7; i++) if (h > H[i]) k = i;
+  float f = clamp((h - H[k]) / (H[k + 1] - H[k]), 0., 1.);
+  vec2 u = (g + vec2(k % 4, k / 4) * ${N}.) * S, v = (g + vec2((k + 1) % 4, (k + 1) / 4) * ${N}.) * S;
+  vec4 c = mix(texture2D(tA0, u), texture2D(tA0, v), f);
+  if (c.a < .02) { ambK = 0.; return; }
+  vec4 y = mix(texture2D(tA2, u), texture2D(tA2, v), f);
+  aL0 = c.rgb / c.a; aY = y.rgb / c.a; aOpen = y.a / c.a;
+  aX = mix(texture2D(tA1, u).rgb, texture2D(tA1, v).rgb, f) / c.a;
+  aZ = mix(texture2D(tA3, u).rgb, texture2D(tA3, v).rgb, f) / c.a;
+}
+/** Light falling on a surface facing n, and light arriving from direction d. */
+vec3 ambientE(vec3 n){ return max(3.14159 * aL0 + 2.0944 * (aX * n.x + aY * n.y + aZ * n.z), aL0 * .85); }
+vec3 ambientL(vec3 d){ return max(aL0 + aX * d.x + aY * d.y + aZ * d.z, aL0 * .15); }
+/** 1 where direction d reaches the open sky. */
+float ambientOpen(vec3 d){ return smoothstep(-.16, .16, d.y - (1. - aOpen)); }
+`;

@@ -1,0 +1,179 @@
+// The street network: lookups, lane positions and routes.
+import { Hash, rnd } from '../../tools/geo.mjs';
+
+export class Nav {
+  async load() {
+    const [g, p] = await Promise.all(['graph', 'places'].map((f) => fetch(`/map/${f}.json`).then((r) => {
+      if (!r.ok) throw new Error(`${f}.json: HTTP ${r.status}`);
+      return r.json();
+    })));
+    this.names = g.names;
+    this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
+    this.hash = new Hash(40);
+    this.edges = g.edges.map(([a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides], i) => {
+      const pts = [], cum = [0];
+      for (let k = 0; k < flat.length; k += 2) {
+        pts.push([flat[k] / 10, flat[k + 1] / 10]);
+        const n = pts.length;
+        if (n > 1) cum.push(cum[n - 2] + Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]));
+      }
+      const e = { i, a, b, cls, name, one, hw: hw / 10, speed, main, lanes, pts, cum, walk: (walk ?? 15) / 10, kerbside: (park || 0) / 10, sides: sides ? [0, 4].map((k) => (sides[k + 1] ? sides.slice(k, k + 4).map((v) => v / 10) : null)) : [null, null], len: cum[cum.length - 1] };
+      this.lanesOf(e);
+      for (let k = 1; k < pts.length; k++) {
+        const p0 = pts[k - 1], p1 = pts[k];
+        this.hash.insert(Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]), Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1]), { e, k });
+      }
+      this.nodes[a].out.push({ e, dir: 1, to: b });
+      if (!one) this.nodes[b].out.push({ e, dir: -1, to: a });
+      for (const n of a === b ? [a] : [a, b]) (this.nodes[n].all ??= []).push(e);
+      if (cls < 6) for (const n of [a, b]) (this.nodes[n].deg = (this.nodes[n].deg || 0) + 1), (this.nodes[n].hw = Math.max(this.nodes[n].hw, e.hw));
+      return e;
+    });
+    this.places = p;
+    this.boundary = [];
+    for (let k = 0; k < g.boundary.length; k += 2) this.boundary.push([g.boundary[k] / 10, g.boundary[k + 1] / 10]);
+    return this;
+  }
+
+  /** Lane centre offsets (to the right of travel) - mirrors the parking rules in the map builder. */
+  lanesOf(e) {
+    const wide = e.hw * 2;
+    let pr = 0, pl = 0;
+    if (e.cls === 4) (pr = wide >= 6.2 ? 2 : 0), (pl = wide >= 8.2 ? 2 : 0);
+    else if (e.cls === 3 && !e.lanes) pr = wide >= 7.6 ? 2 : 0;
+    if (e.kerbside) pr = e.kerbside; // cars left along the right-hand kerb of narrow one-way streets
+    e.free = [pl + 1 - e.hw, e.hw - pr - 1]; // where the middle of a car fits
+    if (e.one) {
+      const free = wide - pr - pl, n = Math.max(1, e.cls > 3 ? 1 : e.lanes || Math.floor(free / 3.1)), lw = Math.min(free / n, 3.6);
+      e.fwd = Array.from({ length: n }, (_, k) => (pl - pr) / 2 + (k - (n - 1) / 2) * lw);
+      e.bwd = [];
+    } else {
+      const mid = (pl - pr) / 2;
+      const room = (wide - pr - pl) / 2;
+      const o = Math.max(room / 2, 0.9);
+      const n = e.lanes >= 4 && e.cls <= 2 ? 2 : 1;
+      const side = (sgn) => Array.from({ length: n }, (_, k) => (n === 1 ? o : room * (0.25 + 0.5 * k)) + sgn * mid);
+      e.fwd = side(1);
+      e.bwd = side(-1);
+    }
+  }
+
+  /** Point at distance s along an edge in direction dir: [x, z, dx, dz]. */
+  at(e, s, dir = 1) {
+    let d = dir > 0 ? s : e.len - s;
+    d = Math.min(Math.max(d, 0), e.len);
+    let k = 1;
+    while (k < e.cum.length - 1 && e.cum[k] < d) k++;
+    const a = e.pts[k - 1], b = e.pts[k], l = e.cum[k] - e.cum[k - 1] || 1, t = (d - e.cum[k - 1]) / l;
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, ((b[0] - a[0]) / l) * dir, ((b[1] - a[1]) / l) * dir];
+  }
+
+  nearest(x, z, R, ok) {
+    let bd = R, hit = null;
+    for (const { e, k } of this.hash.query(x - R, z - R, x + R, z + R)) {
+      if (ok && !ok(e)) continue;
+      const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+      const d = Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
+      if (d < bd) (bd = d), (hit = { e, d, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: a[0] + dx * t, z: a[1] + dz * t });
+    }
+    return hit;
+  }
+
+  offRoad(x, z) {
+    for (const { e, k } of this.hash.query(x - 16, z - 16, x + 16, z + 16)) {
+      const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+      if (Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < e.hw + 0.25) return false;
+    }
+    return true;
+  }
+
+  /** Fastest legal route between two edge positions; returns { dist, legs:[{e,dir}] }. */
+  route(from, heading, to) {
+    const goal = to.e;
+    const open = [], best = new Map(), came = new Map();
+    const gx = to.x, gz = to.z;
+    const push = (n, g, prev, leg) => {
+      if ((best.get(n) ?? Infinity) <= g) return;
+      best.set(n, g);
+      came.set(n, { prev, leg });
+      const N = this.nodes[n], f = g + Math.hypot(N.x - gx, N.z - gz);
+      let i = open.length;
+      open.push([f, n, g]);
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (open[p][0] <= open[i][0]) break;
+        [open[p], open[i]] = [open[i], open[p]];
+        i = p;
+      }
+    };
+    const pop = () => {
+      const top = open[0], last = open.pop();
+      if (open.length) {
+        open[0] = last;
+        for (let i = 0; ; ) {
+          let c = i * 2 + 1;
+          if (c >= open.length) break;
+          if (c + 1 < open.length && open[c + 1][0] < open[c][0]) c++;
+          if (open[c][0] >= open[i][0]) break;
+          [open[c], open[i]] = [open[i], open[c]];
+          i = c;
+        }
+      }
+      return top;
+    };
+    const e = from.e, [, , dx, dz] = this.at(e, from.s, 1);
+    const along = Math.cos(heading) * dx + Math.sin(heading) * dz;
+    if (e === goal && (e.one ? to.s >= from.s : true)) return { dist: Math.abs(to.s - from.s), legs: [{ e, dir: to.s >= from.s ? 1 : -1 }] };
+    if (e.one || along >= 0) push(e.b, e.len - from.s, null, { e, dir: 1 });
+    else push(e.a, from.s, null, { e, dir: -1 });
+    if (!e.one) (along >= 0 ? push(e.a, from.s + 160, null, { e, dir: -1 }) : push(e.b, e.len - from.s + 160, null, { e, dir: 1 }));
+    const ends = [[goal.a, to.s, 1]];
+    if (!goal.one) ends.push([goal.b, goal.len - to.s, -1]);
+    let found = null, bound = Infinity;
+    while (open.length) {
+      const [f, n, g] = pop();
+      if (g > best.get(n)) continue;
+      if (f >= bound) break;
+      for (const [en, rest, dir] of ends) if (n === en && g + rest < bound) (bound = g + rest), (found = [n, dir]);
+      for (const o of this.nodes[n].out) if (o.e.cls < 6 || o.e === goal) push(o.to, g + o.e.len * (o.e.cls <= 3 ? 1 : 1.12) + 6, n, { e: o.e, dir: o.dir });
+    }
+    if (!found) return null;
+    const legs = [{ e: goal, dir: found[1] }];
+    for (let n = found[0]; n !== null; ) {
+      const c = came.get(n);
+      legs.push(c.leg);
+      n = c.prev;
+    }
+    legs.reverse();
+    return { dist: bound, legs };
+  }
+
+  /** What a passenger would say: the next turn on the way. */
+  nextTurn(legs) {
+    let run = 0;
+    for (let k = 0; k < legs.length - 1; k++) {
+      const A = legs[k], B = legs[k + 1];
+      run += A.e.len;
+      const p = this.at(A.e, A.e.len - 0.1, A.dir), q = this.at(B.e, Math.min(6, B.e.len / 2), B.dir);
+      const cross = p[2] * q[3] - p[3] * q[2], dot = p[2] * q[2] + p[3] * q[3];
+      const ang = Math.atan2(cross, dot); // positive = right, because z points south
+      if (Math.abs(ang) > 0.6 && (A.e.name !== B.e.name || Math.abs(ang) > 1.1)) return { ang, name: this.names[B.e.name], dist: run, node: A.dir > 0 ? A.e.b : A.e.a };
+    }
+    return null;
+  }
+
+  signal(node, dirx, dirz, t) {
+    const n = this.nodes[node];
+    if (!n.cl) return 0;
+    const ph = Math.abs(dirx * Math.cos(n.axis) + dirz * Math.sin(n.axis)) > 0.7 ? 0 : 1;
+    return lightState(n.cl, ph, t);
+  }
+}
+
+/** 0 green, 1 amber, 2 red */
+export function lightState(cluster, phase, t) {
+  const c = 46, u = (t + rnd(cluster, 77) * c + phase * (c / 2)) % c;
+  return u < 18 ? 0 : u < 21 ? 1 : 2;
+}

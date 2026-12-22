@@ -1,0 +1,237 @@
+// Arcade-real driving: a bicycle model with grip limits, plus body movement and collisions.
+import * as THREE from 'three';
+
+const G = 9.81;
+const WHEELBASE = 2.7;
+const clamp = THREE.MathUtils.clamp;
+
+export class Car {
+  constructor(city, nav) {
+    this.city = city;
+    this.nav = nav;
+    this.x = this.z = 0;
+    this.h = 0; // heading: angle in the x,z plane, 0 = east, PI/2 = south
+    this.v = 0; // forward speed m/s
+    this.side = 0; // sideways slip m/s
+    this.yaw = 0;
+    this.steer = 0;
+    this.quat = new THREE.Quaternion();
+    this.pos = new THREE.Vector3();
+    this.up = new THREE.Vector3(0, 1, 0);
+    this.lean = { p: 0, vp: 0, r: 0, vr: 0, y: 0, vy: 0 };
+    this.travel = 0;
+    this.lift = 0;
+    this.gear = 1;
+    this.rpm = 0.8;
+    this.hits = [];
+    this.accel = this.lateral = 0;
+    this.sunlit = 1;
+  }
+
+  place(x, z, h) {
+    Object.assign(this, { x, z, h, v: 0, side: 0, yaw: 0, steer: 0 });
+    this.settle(1);
+  }
+
+  update(dt, input, wet, movers) {
+    const n = Math.max(1, Math.ceil(dt / 0.012));
+    this.hits.length = 0;
+    for (let i = 0; i < n; i++) this.step(dt / n, input, wet, movers);
+    this.settle(dt);
+  }
+
+  step(dt, input, wet, movers) {
+    const c = Math.cos(this.h), s = Math.sin(this.h);
+    const mu = 0.95 - 0.34 * wet;
+    const speed = Math.abs(this.v);
+
+    // steering eases in, and full lock shrinks with speed
+    const lock = 0.6 / (1 + speed * speed * 0.011);
+    const want = input.steer * lock;
+    const rate = (Math.abs(want) < Math.abs(this.steer) ? 3.4 : 2.1) / (1 + speed * 0.05);
+    this.steer += clamp(want - this.steer, -rate * dt, rate * dt);
+
+    // engine, brakes, drag, hill
+    const grade = (this.city.H(this.x + c, this.z + s) - this.city.H(this.x - c, this.z - s)) / 2;
+    let a = -G * grade * 0.85 - 0.0011 * this.v * speed - Math.sign(this.v) * 0.14;
+    if (input.gas > 0) {
+      if (this.v < -0.4) a += 7;
+      else a += input.gas * Math.min(3.7, 46 / (speed + 3)) * (this.v > 41 ? 0 : 1);
+    }
+    let brake = 0;
+    if (input.brake > 0) {
+      if (this.v > 0.4) brake = input.brake * 9.2 * mu;
+      else if (this.v > -7) a -= input.brake * 2.6; // reverse
+    }
+    if (input.hand) brake = Math.max(brake, 5.2 * mu);
+    if (!input.gas && !input.brake && speed < 0.35) brake = Math.max(brake, 2.5);
+    if (brake) {
+      const dv = brake * dt;
+      if (speed <= dv) (this.v = 0), (a = 0);
+      else this.v -= Math.sign(this.v) * dv;
+    }
+    this.v += a * dt;
+    this.braking = brake > 1 || (input.brake > 0 && this.v > 0.4);
+
+    // cornering limited by grip; beyond it the car runs wide
+    const grip = mu * G * (input.hand && speed > 5 ? 0.62 : 1);
+    let yaw = (this.v * Math.tan(this.steer)) / WHEELBASE;
+    const latAcc = yaw * this.v;
+    if (Math.abs(latAcc) > grip) yaw *= grip / Math.abs(latAcc);
+    this.yaw += (yaw - this.yaw) * Math.min(1, dt * 11);
+    const slip = Math.abs(latAcc) > grip * 0.92 ? clamp((Math.abs(latAcc) - grip * 0.92) * 0.18, 0, 2.6) : 0;
+    this.side += (-Math.sign(this.steer * this.v) * slip - this.side) * Math.min(1, dt * 5);
+    this.slip = Math.abs(this.side) + (brake > 7.5 * mu && speed > 7 ? 1 : 0);
+    if (input.hand && speed > 5) this.yaw += this.steer * 1.2 * dt * speed * 0.4;
+    this.h += this.yaw * dt;
+
+    this.x += (c * this.v - s * this.side) * dt;
+    this.z += (s * this.v + c * this.side) * dt;
+    this.travel += this.v * dt;
+    this.accel += (a - Math.sign(this.v) * (speed > 0.1 ? brake : 0) - this.accel) * Math.min(1, dt * 9);
+    this.lateral += (this.yaw * this.v - this.lateral) * Math.min(1, dt * 9);
+
+    this.collide(movers);
+
+    // automatic gearbox, for the engine note and rev counter
+    const kmh = speed * 3.6;
+    const ups = [18, 36, 58, 84, 999], g = this.gear - 1;
+    if (kmh > ups[g] && this.gear < 5) this.gear++;
+    else if (g > 0 && kmh < ups[g - 1] - 9) this.gear--;
+    const top = [30, 52, 78, 108, 170][this.gear - 1];
+    const target = Math.max(0.82, (kmh / top) * 5 + (input.gas ? 0.5 : 0) + (speed < 1.5 ? input.gas * 1.1 : 0));
+    this.rpm += (Math.min(target, 6.2) - this.rpm) * Math.min(1, dt * 5);
+  }
+
+  hit(nx, nz, depth, kind, bounce = 0.25) {
+    this.x += nx * depth;
+    this.z += nz * depth;
+    const c = Math.cos(this.h), s = Math.sin(this.h);
+    let vx = c * this.v - s * this.side, vz = s * this.v + c * this.side;
+    const into = -(vx * nx + vz * nz);
+    if (into <= 0) return;
+    vx += nx * into * (1 + bounce);
+    vz += nz * into * (1 + bounce);
+    // scraping along costs speed too
+    const k = 1 - Math.min(0.25, into * 0.03);
+    this.v = (vx * c + vz * s) * k;
+    this.side = (-vx * s + vz * c) * 0.4;
+    if (into > 0.6) this.hits.push({ force: into, kind });
+  }
+
+  collide(movers) {
+    const R = 0.88;
+    for (const o of [1.45, 0.45, -0.55, -1.4]) {
+      const c = Math.cos(this.h), s = Math.sin(this.h);
+      let px = this.x + c * o, pz = this.z + s * o;
+      const push = (nx, nz, depth, kind, b) => {
+        this.hit(nx, nz, depth, kind, b);
+        px += nx * depth;
+        pz += nz * depth;
+      };
+      // walls belong to the square their building's middle is in, and a stadium reaches far out of it
+      const walls = [this.city.rocks];
+      for (const ch of this.city.around(px, pz, 170)) walls.push(ch.walls);
+      for (const W of walls)
+        for (const w of W?.query(px - R, pz - R, px + R, pz + R) || []) {
+          const dx = w[2] - w[0], dz = w[3] - w[1];
+          const t = clamp(((px - w[0]) * dx + (pz - w[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+          const ex = px - (w[0] + dx * t), ez = pz - (w[1] + dz * t), d = Math.hypot(ex, ez);
+          if (d < R && d > 1e-4) push(ex / d, ez / d, R - d, 'wall');
+        }
+      for (const ch of this.city.around(px, pz, 4)) {
+        for (const S of [ch.solid, ch.d?.spots]) for (let q = 0; q < (S?.length || 0); q += 3) {
+          const ex = px - S[q], ez = pz - S[q + 1], r = R + S[q + 2] * (S === ch.solid ? 1 : 0.6), d2 = ex * ex + ez * ez;
+          if (d2 < r * r && d2 > 1e-6) {
+            const d = Math.sqrt(d2);
+            push(ex / d, ez / d, r - d, 'tree');
+          }
+        }
+        const P = ch.d?.solid;
+        if (P) for (let q = 0; q < P.length; q += 3) this.box(px, pz, R, P[q], P[q + 1], P[q + 2], 2.12, 0.86, 'parked', push);
+      }
+      for (const m of movers) if (Math.abs(m.x - px) < 6 && Math.abs(m.z - pz) < 6) this.box(px, pz, R, m.x, m.z, m.h, m.len / 2, m.hw ?? 0.9, 'car', push, m);
+    }
+  }
+
+  box(px, pz, R, bx, bz, bh, hl, hw, kind, push, mover) {
+    const dx = px - bx, dz = pz - bz;
+    if (dx * dx + dz * dz > (hl + R) * (hl + R) + 2) return;
+    const c = Math.cos(bh), s = Math.sin(bh);
+    const u = dx * c + dz * s, v = -dx * s + dz * c;
+    const cu = clamp(u, -hl, hl), cv = clamp(v, -hw, hw);
+    let eu = u - cu, ev = v - cv, d = Math.hypot(eu, ev);
+    if (d >= R) return;
+    let depth = R - d;
+    if (d < 1e-4) {
+      // centre is inside: leave by the nearest side
+      if (hl - Math.abs(u) < hw - Math.abs(v)) (eu = Math.sign(u)), (ev = 0), (depth = hl - Math.abs(u) + R);
+      else (eu = 0), (ev = Math.sign(v)), (depth = hw - Math.abs(v) + R);
+      d = 1;
+    }
+    eu /= d;
+    ev /= d;
+    push(eu * c - ev * s, eu * s + ev * c, depth, kind, 0.1);
+    if (mover) mover.struck = 2.5;
+  }
+
+  /** Sits the car on the road and works out body roll, pitch and bounce. */
+  settle(dt) {
+    const c = Math.cos(this.h), s = Math.sin(this.h), H = this.city.H;
+    const off = this.nav ? this.nav.offRoad(this.x, this.z) : 0;
+    const lift = off ? 0.14 : 0;
+    if (Math.abs(lift - this.lift) > 0.1 && Math.abs(this.v) > 1.5) {
+      this.lean.vy += (lift > this.lift ? 0.7 : -0.5) * Math.min(1.4, Math.abs(this.v) * 0.12);
+      this.lean.vp += (Math.random() - 0.5) * 0.5;
+      this.kerb = Math.min(1, Math.abs(this.v) / 10);
+    }
+    this.lift = lift;
+    const at = (f, r) => H(this.x + c * f - s * r, this.z + s * f + c * r);
+    const f = at(1.35, 0), b = at(-1.35, 0), l = at(0, -0.8), r = at(0, 0.8);
+    const ty = (f + b + l + r) / 4 + lift;
+    this.y = dt >= 1 || this.y === undefined ? ty : this.y + (ty - this.y) * Math.min(1, dt * 16);
+    const L = this.lean;
+    // small constant chatter from the road surface
+    const v = Math.abs(this.v);
+    if (v > 1) {
+      const t = this.travel;
+      L.vy += (Math.sin(t * 2.7) * 0.5 + Math.sin(t * 6.1 + 1) * 0.3 + Math.sin(t * 0.9) * 0.7) * 0.016 * Math.min(v, 16) * dt * 6;
+    }
+    const d = Math.min(dt, 0.033);
+    L.vp += (-L.p * 90 - L.vp * 9 + this.accel * 0.62) * d;
+    L.vr += (-L.r * 80 - L.vr * 8 - this.lateral * 0.62) * d;
+    L.vy += (-L.y * 150 - L.vy * 12) * d;
+    L.p += L.vp * d;
+    L.r += L.vr * d;
+    L.y += L.vy * d;
+    const pitch = Math.atan2(f - b, 2.7) + L.p;
+    const roll = Math.atan2(r - l, 1.6) - L.r;
+    const fx = new THREE.Vector3(c * Math.cos(pitch), Math.sin(pitch), s * Math.cos(pitch));
+    const rt = new THREE.Vector3(-s * Math.cos(roll), Math.sin(roll), c * Math.cos(roll));
+    const up = new THREE.Vector3().crossVectors(rt, fx).normalize();
+    rt.crossVectors(fx, up);
+    this.quat.setFromRotationMatrix(new THREE.Matrix4().makeBasis(fx, up, rt));
+    this.pos.set(this.x, this.y + L.y * 0.5, this.z);
+  }
+
+  /** Is the sun on the car, or hidden behind a building? */
+  checkSun(dir) {
+    const flat = Math.hypot(dir.x, dir.z);
+    if (dir.y < 0.04) return 0;
+    if (flat < 1e-3) return 1;
+    const dx = dir.x / flat, dz = dir.z / flat, rise = dir.y / flat;
+    const y0 = this.y + 1.1, reach = Math.min(130, 34 / rise);
+    for (let d = 0; d < reach; d += 11) {
+      const ax = this.x + dx * d, az = this.z + dz * d, bx = ax + dx * 11, bz = az + dz * 11;
+      for (const ch of this.city.around((ax + bx) / 2, (az + bz) / 2, 6))
+        for (const w of ch.walls.query(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) {
+          const ex = w[2] - w[0], ez = w[3] - w[1], den = dx * ez - dz * ex;
+          if (Math.abs(den) < 1e-6) continue;
+          const t = ((w[0] - this.x) * ez - (w[1] - this.z) * ex) / den;
+          const u = ((w[0] - this.x) * dz - (w[1] - this.z) * dx) / den;
+          if (t > 0 && u >= 0 && u <= 1 && y0 + t * rise < w[4]) return 0;
+        }
+    }
+    return 1;
+  }
+}

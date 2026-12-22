@@ -1,0 +1,118 @@
+// Clouds roll in, it rains, the streets shine, then they dry.
+import * as THREE from 'three';
+import { U } from './materials.js';
+
+export class Weather {
+  constructor(scene, city, nav) {
+    this.city = city;
+    this.nav = nav;
+    this.mode = 'auto';
+    this.cover = 0.1;
+    this.rain = 0;
+    this.wet = 0;
+    this.target = { cover: 0.1, rain: 0 };
+    this.timer = 100 + Math.random() * 90;
+
+    const N = 3200;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('seed', new THREE.InstancedBufferAttribute(Float32Array.from({ length: N * 4 }, Math.random), 4));
+    g.instanceCount = N;
+    this.uni = { amt: U.rain, time: U.time, vel: { value: new THREE.Vector3() }, col: { value: new THREE.Color() }, res: { value: 900 } };
+    this.drops = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: this.uni,
+      vertexShader: /* glsl */ `
+        attribute vec4 seed; uniform float amt, time, res; uniform vec3 vel; varying float vA; varying vec2 vU;
+        const vec3 BOX = vec3(26., 15., 26.);
+        void main(){
+          vec3 fall = vec3(.9, -9.2 - seed.w * 2., .5);
+          vec3 p = mod(seed.xyz * BOX + fall * time - cameraPosition, BOX) - BOX * .5 + cameraPosition;
+          vec3 streak = (fall - vel) * .021;
+          vec4 a = viewMatrix * vec4(p, 1.), b = viewMatrix * vec4(p + streak, 1.);
+          vec2 d = normalize(b.xy / max(-b.z, .1) - a.xy / max(-a.z, .1) + 1e-5);
+          vec4 v = mix(a, b, position.y);
+          float w = max(.0032, -v.z * 1.1 / res);
+          v.xy += vec2(-d.y, d.x) * position.x * w;
+          float dist = length(a.xyz);
+          vA = step(seed.w, amt * 1.15) * smoothstep(1.9, 3.4, dist) * smoothstep(14., 7., dist) * min(1., .0032 * res / (-v.z * 1.1) + .25);
+          vU = vec2(position.x, position.y);
+          gl_Position = projectionMatrix * v;
+          if (vA < .01) gl_Position = vec4(2., 2., 2., 1.);
+        }`,
+      fragmentShader: 'uniform vec3 col; varying float vA; varying vec2 vU; void main(){ gl_FragColor = vec4(col, vA * .34 * (1. - vU.x * vU.x) * smoothstep(0., .25, vU.y) * smoothstep(1., .7, vU.y)); }',
+    }));
+    this.drops.frustumCulled = false;
+    this.drops.renderOrder = 5;
+
+    // splashes where drops land
+    this.M = 260;
+    const s = new THREE.InstancedBufferGeometry();
+    s.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+    s.setIndex([0, 1, 2, 0, 2, 3]);
+    this.sp = new THREE.InstancedBufferAttribute(new Float32Array(this.M * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    s.setAttribute('spot', this.sp);
+    s.instanceCount = this.M;
+    this.splash = new THREE.Mesh(s, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: this.uni,
+      vertexShader: 'attribute vec4 spot; varying vec2 vU; varying float vT; void main(){ vT = spot.w; vU = position.xy; vec4 v = viewMatrix * vec4(spot.xyz, 1.); float s = .05 + .07 * vT; v.xy += vec2(position.x * s, position.y * s * 1.3); gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'uniform vec3 col; varying vec2 vU; varying float vT; void main(){ float r = length(vec2(vU.x, vU.y * 1.1)); float ring = smoothstep(.22, 0., abs(r - .35 - vT * .5)) * step(.05, vU.y); float dots = step(.45, fract(atan(vU.y, vU.x) * 2.2)); gl_FragColor = vec4(col, ring * (.35 + .65 * dots) * (1. - vT) * .55); }',
+    }));
+    this.splash.frustumCulled = false;
+    this.splash.renderOrder = 4;
+    scene.add(this.drops, this.splash);
+  }
+
+  set(mode) {
+    this.mode = mode;
+    if (mode === 'clear') Object.assign(this.target, { cover: 0.05, rain: 0 });
+    if (mode === 'rain') Object.assign(this.target, { cover: 1, rain: 0.85 });
+    if (mode === 'auto') this.timer = 60;
+  }
+  /** Jump straight to the current target. */
+  snap() {
+    Object.assign(this, { cover: this.target.cover, rain: this.target.rain, wet: this.target.rain > 0 ? 1 : this.wet });
+  }
+
+  update(dt, car, sky) {
+    if (this.mode === 'auto' && (this.timer -= dt) < 0) {
+      const r = Math.random();
+      if (this.target.rain > 0) Object.assign(this.target, r < 0.6 ? { cover: 0.55, rain: 0 } : { cover: 0.1, rain: 0 });
+      else if (r < 0.45) Object.assign(this.target, { cover: 1, rain: 0.35 + Math.random() * 0.65 });
+      else Object.assign(this.target, { cover: Math.random() * 0.5, rain: 0 });
+      this.timer = 110 + Math.random() * 130;
+    }
+    const go = (a, b, r) => a + Math.max(-r * dt, Math.min(r * dt, b - a));
+    this.cover = go(this.cover, this.target.cover, 1 / 28);
+    // rain waits for the clouds
+    this.rain = go(this.rain, this.cover > 0.8 ? this.target.rain : 0, 1 / 14);
+    this.wet = go(this.wet, this.rain > 0.03 ? 1 : 0, this.rain > 0.03 ? this.rain / 22 : 1 / 150);
+    U.rain.value = this.rain;
+    U.wet.value = this.wet;
+    this.drops.visible = this.splash.visible = this.rain > 0.01;
+    if (!this.drops.visible) return;
+    const c = Math.cos(car.h), s = Math.sin(car.h);
+    this.uni.vel.value.set(c * car.v, 0, s * car.v);
+    this.uni.res.value = innerHeight * 0.9;
+    this.uni.col.value.copy(sky.scene.fog.color).multiplyScalar(1.5).addScalar(0.02 + U.night.value * 0.05);
+    const A = this.sp.array;
+    for (let i = 0; i < this.M; i++) {
+      const o = i * 4;
+      A[o + 3] += dt * 4.5;
+      if (A[o + 3] >= 1 || A[o + 3] === 0) {
+        if (Math.random() > this.rain) {
+          A[o + 1] = -999;
+          A[o + 3] = Math.random() * 0.5;
+          continue;
+        }
+        const d = 3 + Math.random() * Math.random() * 26, a = car.h + (Math.random() - 0.5) * 2.4;
+        const x = car.x + Math.cos(a) * d + c * car.v * 0.2, z = car.z + Math.sin(a) * d + s * car.v * 0.2;
+        A[o] = x;
+        A[o + 1] = this.city.H(x, z) + (this.nav.offRoad(x, z) ? 0.15 : 0.01);
+        A[o + 2] = z;
+        A[o + 3] = Math.random() * 0.2;
+      }
+    }
+    this.sp.needsUpdate = true;
+  }
+}

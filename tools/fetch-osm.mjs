@@ -1,0 +1,107 @@
+// Downloads raw OpenStreetMap data for the Municipality of Athens (relation 1370736)
+// into data/raw/. Responses are cached on disk: delete a file to refetch it.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const RAW = path.resolve('data/raw');
+fs.mkdirSync(RAW, { recursive: true });
+
+// Tried in order. The last endpoint that answered is reused for the following tiles.
+const ENDPOINTS = [
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+];
+let preferred = 0;
+const UA = 'tarifas-game-dev/0.1';
+const RELATION = 1370736;
+// Bounding box of the municipality, padded by ~150 m.
+const BBOX = { s: 37.9475, w: 23.6855, n: 38.0342, e: 23.7920 };
+const GRID = 4;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function overpass(query, label) {
+  let lastErr;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const idx = (preferred + attempt) % ENDPOINTS.length;
+    const url = ENDPOINTS[idx];
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(150000),
+      });
+      const text = await res.text();
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 80).replace(/\s+/g, ' ')}`);
+      const json = JSON.parse(text);
+      if (json.remark && /error|timed out/i.test(json.remark)) throw new Error(json.remark);
+      preferred = idx;
+      return json;
+    } catch (e) {
+      lastErr = e;
+      console.log(`  ${label}: ${new URL(url).host} failed (${e.message}); retrying`);
+      await sleep(3000 + attempt * 2000);
+    }
+  }
+  throw lastErr;
+}
+
+async function cached(file, query, label) {
+  const p = path.join(RAW, file);
+  if (fs.existsSync(p)) {
+    console.log(`${label}: cached`);
+    return;
+  }
+  const json = await overpass(query, label);
+  fs.writeFileSync(p + '.part', JSON.stringify(json));
+  fs.renameSync(p + '.part', p);
+  console.log(`${label}: ${json.elements.length} elements, ${(fs.statSync(p).size / 1e6).toFixed(1)} MB`);
+}
+
+await cached('boundary.json', `[out:json][timeout:120];relation(${RELATION});out geom;`, 'boundary');
+
+const jobs = [];
+for (let gy = 0; gy < GRID; gy++) {
+  for (let gx = 0; gx < GRID; gx++) {
+    const s = BBOX.s + ((BBOX.n - BBOX.s) * gy) / GRID;
+    const n = BBOX.s + ((BBOX.n - BBOX.s) * (gy + 1)) / GRID;
+    const w = BBOX.w + ((BBOX.e - BBOX.w) * gx) / GRID;
+    const e = BBOX.w + ((BBOX.e - BBOX.w) * (gx + 1)) / GRID;
+    const q = `[out:json][timeout:200][bbox:${s},${w},${n},${e}];
+(
+  way["highway"];
+  way["building"];
+  way["building:part"];
+  relation["building"]["type"="multipolygon"];
+  node["addr:housenumber"];
+  node["natural"="tree"];
+  node["highway"="traffic_signals"];
+  way["leisure"~"^(park|garden|pitch|playground|stadium|sports_centre)$"];
+  way["landuse"~"^(grass|forest|cemetery|recreation_ground|meadow|village_green)$"];
+  way["natural"~"^(wood|scrub|water|bare_rock|grassland)$"];
+  relation["leisure"~"^(park|garden)$"];
+  relation["natural"~"^(wood|scrub)$"];
+  relation["landuse"~"^(forest|grass)$"];
+  way["railway"~"^(tram|rail|light_rail)$"];
+  node["amenity"]["name"];
+  node["tourism"]["name"];
+  node["shop"]["name"];
+  node["railway"="station"];
+  node["historic"]["name"];
+);
+out geom qt;`;
+    jobs.push([`tile_${gx}_${gy}.json`, q, `tile ${gx},${gy}`]);
+  }
+}
+// Two at a time: quick enough, and polite to a free public server.
+await Promise.all(
+  [0, 1].map(async () => {
+    for (let job; (job = jobs.shift()); ) {
+      await cached(...job);
+      await sleep(1000);
+    }
+  }),
+);
+console.log('done');

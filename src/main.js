@@ -1,0 +1,339 @@
+import * as THREE from 'three';
+import { NEW } from './look.js';
+import { ambient } from './world/ambient.js';
+import { makeMaterials, U } from './world/materials.js';
+import { Sky } from './world/sky.js';
+import { City } from './world/city.js';
+import { Weather } from './world/weather.js';
+import { Signals } from './world/signals.js';
+import { addLandmarks } from './world/landmarks.js';
+import { addMonuments } from './world/monuments.js';
+import { dressSyntagma } from './world/syntagma.js';
+import { View } from './view.js';
+import { Cabin, EYE } from './cab/cabin.js';
+import { Car } from './cab/drive.js';
+import { Nav } from './game/nav.js';
+import { Fares } from './game/fares.js';
+import { Sound, castFor } from './game/audio.js';
+import { paintOf, TAXI, Vehicles } from './actors/vehicles.js';
+import { Traffic } from './actors/traffic.js';
+import { People } from './actors/people.js';
+import { Hud, PaperMap } from './ui/hud.js';
+import { TOUCH, Touch } from './ui/touch.js';
+import { Tips } from './game/tips.js';
+import { warmUp } from './warm.js';
+import { Street } from './street/index.js';
+
+const LEVELS = {
+  high: { pixelRatio: 1.5, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 46, people: 60 },
+  medium: { pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 36, people: 44 },
+  low: { pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 24, people: 26, near: 32, close: 46, skyline: 1500 },
+  phone: { pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 18, people: 18, near: 24, close: 36, skyline: 900, slow: 34 },
+};
+const params = new URLSearchParams(location.search);
+const Q = LEVELS[params.get('q')] || (TOUCH ? LEVELS.phone : LEVELS.high);
+
+const root = document.getElementById('ui');
+const hud = new Hud(root);
+hud.menu((...choice) => begin(...choice));
+
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.AgXToneMapping;
+// phones take the graphics away from a page left in the background (lost at once, starting over would not help)
+canvas.addEventListener('webglcontextlost', () => performance.now() > 30000 && location.reload());
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.info.autoReset = false;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
+const mats = await makeMaterials(scene, camera, Q.shadow);
+const view = new View(renderer, scene, camera, Q);
+view.csm = mats.csm;
+const sky = new Sky(renderer, scene, mats.csm);
+view.sky = sky;
+const cabin = new Cabin(view);
+view.glass = cabin.glass;
+view.resize();
+
+const city = new City(scene, mats, Q);
+const nav = new Nav();
+await Promise.all([city.init(), nav.load()]);
+if (NEW) ambient.init(renderer, city.grid, sky);
+const vehicles = new Vehicles(mats);
+city.parked = (...a) => vehicles.parked(...a);
+city.lods.push(...vehicles.parkedLods(scene, Q.near));
+const traffic = new Traffic(scene, city, nav, vehicles, Q.traffic);
+const people = new People(scene, mats, city, nav, Q.people);
+people.traffic = traffic; // they look before they cross ...
+traffic.people = people; // ... and drivers stop for them
+people.seat(cabin.scene);
+people.setRider(null);
+const landmarks = await addLandmarks(scene, mats);
+addMonuments(scene, city, mats, landmarks);
+city.dressing = dressSyntagma(scene, city, mats);
+const signals = new Signals(scene, city, mats);
+const weather = new Weather(scene, city, nav);
+const car = new Car(city, nav);
+car.len = 4.6;
+const sound = new Sound();
+const map = new PaperMap(root, nav);
+const clock = { hour: 17.3 };
+
+// headlights
+const beam = new THREE.SpotLight(0xffecd0, 0, 70, 0.52, 0.7, 0.9);
+scene.add(beam, beam.target);
+
+const game = { city, nav, car, traffic, people, weather, cabin, sound, hud, clock, map, touch: TOUCH };
+const fares = (game.fares = new Fares(game));
+const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, Object.keys(LEVELS).find((k) => LEVELS[k] === Q)));
+hud.stats(fares);
+fares.talk.ready.then(() => hud.talks(fares.talk.on));
+hud.onNew = () => fares.newHere();
+hud.onAnswer = (i) => fares.answer(i);
+{
+  // the talk button works with a finger or the mouse as well
+  const b = hud.tk.querySelector('.hold');
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (fares.talk.deaf) return;
+    b.setPointerCapture(e.pointerId);
+    fares.talk.press(TOUCH);
+  });
+  b.addEventListener('click', () => fares.talk.deaf && fares.talk.press()); // phones only open the keyboard for a click
+  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, () => fares.talk.release(TOUCH));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+traffic.onHonk = (c) => sound.toot(Math.hypot(c.x - car.x, c.z - car.z));
+people.onScare = (p) => sound.say('Έι! Πρόσεχε!', castFor(p), true);
+
+// ---- the shift starts in Syntagma: on Amalias, the square to the left and Parliament to the right
+{
+  const { e, s } = nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main);
+  const off = e.fwd[e.fwd.length - 1];
+  const [x, z, dx, dz] = nav.at(e, s, 1);
+  car.place(x - dz * off, z + dx * off, Math.atan2(dz, dx));
+}
+
+// ---- controls
+const keys = new Set();
+const nextStation = () => sound.dial((st, state) => {
+  cabin.drawRadio(st, state);
+  hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
+});
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()) });
+const tips = (game.tips = new Tips(game, touch));
+hud.note.onclick = () => (tips.used('address'), fares.repeat());
+const input = { gas: 0, brake: 0, steer: 0, hand: false };
+const gaze = { yaw: 0, pitch: -0.06, ty: 0, tp: -0.06, glance: 0 };
+let playing = false, wasReady = false;
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^(Arrow|Space|Enter)/.test(e.code) && playing) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  if (e.key === '?' || e.code === 'Slash') return hud.help();
+  if (!playing) return;
+  tips.used(e.code);
+  if (e.code === 'KeyH') sound.horn(true);
+  if (e.code === 'Space') fares.talk.press();
+  if (e.code === 'Enter') keys.clear(), fares.talk.write();
+  if (e.code === 'KeyR') fares.repeat();
+  if (e.code === 'KeyT') fares.newHere();
+  if (e.code === 'Digit1' || e.code === 'Digit2') fares.answer(+e.code[5] - 1);
+  if (e.code === 'KeyV') sound.quiet(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές');
+  if (e.code === 'KeyM') map.toggle();
+  if (e.code === 'Escape') map.toggle(false), hud.help(false);
+  if (e.code === 'KeyN') nextStation();
+});
+addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'KeyH') sound.horn(false);
+  if (e.code === 'Space') fares.talk.release();
+});
+addEventListener('blur', () => (keys.clear(), sound.horn(false), fares.talk.release()));
+// Looking around: click once and the mouse turns your head, click again (or Esc) to let go. Dragging works too.
+let drag = null, idle = 0;
+const turnHead = (dx, dy) => {
+  gaze.ty = THREE.MathUtils.clamp(gaze.ty - dx * 0.0036, -2.3, 2.3);
+  gaze.tp = THREE.MathUtils.clamp(gaze.tp - dy * 0.003, -0.95, 0.6);
+  idle = 0;
+};
+const rest = () => ((gaze.ty = 0), (gaze.tp = -0.06));
+const setLook = (on) => {
+  gaze.free = on;
+  document.body.classList.toggle('looking', on);
+  if (on) tips.used('look');
+  if (!on) return document.pointerLockElement && document.exitPointerLock(), rest();
+  canvas.requestPointerLock?.()?.catch?.(() => {}); // without the lock the plain cursor still works
+};
+document.addEventListener('pointerlockchange', () => !document.pointerLockElement && gaze.free && setLook(false));
+canvas.addEventListener('pointerdown', (e) => {
+  drag = { x: e.clientX, y: e.clientY, far: 0 };
+  if (!gaze.free) canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointerup', () => {
+  if (playing && drag && drag.far < 6) setLook(!gaze.free);
+  else if (!gaze.free) rest();
+  drag = null;
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!playing || !(drag || gaze.free)) return;
+  if (drag) drag.far += Math.abs(e.movementX) + Math.abs(e.movementY);
+  turnHead(e.movementX, e.movementY);
+});
+addEventListener('resize', () => view.resize());
+
+function readInput(dt) {
+  const on = (...k) => k.some((c) => keys.has(c));
+  const pad = navigator.getGamepads?.()[0];
+  let gas = on('KeyW', 'ArrowUp') ? 1 : 0, brake = on('KeyS', 'ArrowDown') ? 1 : 0;
+  let steer = (on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0);
+  if (pad) {
+    gas = Math.max(gas, pad.buttons[7]?.value || 0);
+    brake = Math.max(brake, pad.buttons[6]?.value || 0);
+    if (Math.abs(pad.axes[0]) > 0.12) steer = pad.axes[0];
+  }
+  if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
+  if (map.open) gas = steer = 0;
+  input.gas += (gas - input.gas) * Math.min(1, dt * 7);
+  input.brake += (brake - input.brake) * Math.min(1, dt * 11);
+  if (input.brake < 0.02) input.brake = 0;
+  if (input.gas < 0.02) input.gas = 0;
+  input.steer = steer;
+  input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed;
+  const talk = !!pad?.buttons[4]?.pressed;
+  if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release();
+  gaze.glance = (on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0);
+}
+
+function begin(hour, mode) {
+  sound.start();
+  if (touch) Touch.settle();
+  fares.talk.ready.then(() => fares.talk.allow());
+  clock.hour = hour;
+  weather.set(mode);
+  if (mode !== 'auto') weather.snap();
+  playing = true;
+  hud.keys();
+}
+hud.onPreview = (hour, mode) => {
+  clock.hour = hour;
+  weather.set(mode);
+  if (mode !== 'auto') weather.snap();
+  else Object.assign(weather, { cover: 0.1, rain: 0, wet: 0 }), Object.assign(weather.target, { cover: 0.1, rain: 0 });
+};
+
+// ---- frame
+const eye = new THREE.Vector3(), local = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI / 2, 0, 'YXZ'));
+const REAR = new THREE.Vector3(0.3, 1.31, 0);
+let last = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
+const stats = { ms: 16 };
+let warm = false; // nothing is drawn before the shaders are ready
+const mirror = {
+  beforeRear: () => cabin.hideRear.forEach((o) => (o.visible = false)),
+  afterRear: () => cabin.hideRear.forEach((o) => (o.visible = true)),
+};
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.06);
+  stats.ms += (now - last - stats.ms) * 0.05;
+  if (wasReady) view.adapt(now - last);
+  last = now;
+  tick(dt, now);
+}
+function tick(dt, now) {
+  U.time.value = now / 1000;
+  if (playing) {
+    clock.hour = (clock.hour + dt / 150) % 24; // an hour passes in two and a half minutes
+    readInput(dt);
+  } else input.gas = input.brake = input.steer = 0;
+
+  car.update(dt, input, weather.wet, traffic.cars);
+  if (playing) for (const h of car.hits) sound.crash(h.force);
+  if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
+  city.update(car.x, car.z, dt, playing ? 1 : 3);
+  if (!wasReady) {
+    const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
+    city.most = Math.max(city.most || 1, city.pending);
+    hud.progress(Math.min(0.99, 1 - city.pending / city.most));
+    if (warm && near > Q.detail / 80 && city.pending < 3) (wasReady = true), hud.ready();
+  }
+  car.gaze = car.h - gaze.yaw;
+  traffic.update(dt, car, weather.wet, U.night.value, clock.hour);
+  signals.update(traffic.time);
+  if (playing) fares.update(dt), tips.update(dt);
+  people.update(dt, car, weather.rain);
+  if (fares.ride) people.setRider(fares.ride.p, -car.lateral);
+  weather.update(dt, car, sky);
+  sky.set(clock.hour, weather.cover);
+
+  // driver's eyes
+  const turnIn = THREE.MathUtils.clamp(-car.steer * 0.42, -0.24, 0.24);
+  // eyes drift back to the road once the car moves and the mouse rests
+  if (gaze.free && (idle += dt) > 2.2 && Math.abs(car.v) > 4) (gaze.ty -= gaze.ty * Math.min(1, dt * 1.6)), (gaze.tp += (-0.06 - gaze.tp) * Math.min(1, dt * 1.6));
+  const byHand = drag || gaze.free, wantYaw = gaze.glance ? gaze.glance * 1.2 : byHand ? gaze.ty + turnIn * Math.max(0, 1 - Math.abs(gaze.ty) * 3) : turnIn;
+  gaze.yaw += (wantYaw - gaze.yaw) * Math.min(1, dt * (gaze.free ? 22 : gaze.glance || drag ? 9 : 4));
+  gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
+  eul.set(gaze.pitch - car.accel * 0.0035, -Math.PI / 2 + gaze.yaw, car.lateral * -0.004);
+  local.setFromEuler(eul);
+  eye.copy(EYE);
+  eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
+  eye.z += -car.lateral * 0.0045 + gaze.yaw * -0.05;
+  cabin.camera.position.copy(eye);
+  cabin.camera.quaternion.copy(local);
+  camera.position.copy(eye).applyQuaternion(car.quat).add(car.pos);
+  camera.quaternion.copy(car.quat).multiply(local);
+  camera.updateMatrixWorld();
+  if (import.meta.env.DEV && window.dbg?.eye) {
+    // free camera for looking at things from outside
+    camera.position.set(...dbg.eye.at);
+    camera.lookAt(...dbg.eye.to);
+    camera.updateMatrixWorld();
+  }
+  cabin.scene.visible = !(import.meta.env.DEV && window.dbg?.eye);
+  view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
+  view.rearCam.quaternion.copy(car.quat).multiply(back);
+  view.rearCabCam.position.copy(REAR);
+  view.rearCabCam.quaternion.copy(back);
+
+  if (now - sunAt > 90) (sunAt = now), (sunlit = car.checkSun(mats.csm.lightDirection.clone().negate()));
+  const lights = U.night.value > 0.2 || weather.rain > 0.1;
+  cabin.update(dt, {
+    wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
+    sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
+  }, sky);
+  if (now - dialAt > 50) {
+    dialAt = now;
+    if (playing && Math.abs(car.v) > 1) {
+      const on = nav.nearest(car.x, car.z, 14, (e) => e.main && e.name);
+      if (on) hud.street(nav.names[on.e.name]);
+    }
+    const h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60);
+    cabin.drawDials(Math.abs(car.v) * 3.6, car.rpm, 0.7, { gear: car.v < -0.3 ? 'R' : 'D' + car.gear, clock: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, lights, brake: input.hand });
+  }
+  const c = Math.cos(car.h), s = Math.sin(car.h);
+  beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
+  beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
+  sound.update(car, input.gas, weather.rain, weather.wet);
+
+  street.update(dt, playing);
+  mats.csm.update();
+  if (NEW) ambient.update(camera.position.x, camera.position.z);
+  if (!warm) return;
+  renderer.info.reset();
+  view.render(dt, mirror);
+}
+renderer.setAnimationLoop(frame);
+
+if (import.meta.env.DEV) {
+  // Debug handle for testing from the console.
+  window.dbg = { tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: begin };
+}
+
+while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
+await warmUp(renderer, [[view.current, scene, camera], [view.cab, cabin.scene, cabin.camera]], () => ((view.frame = 2), view.render(0.016, mirror)));
+warm = true;

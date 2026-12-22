@@ -1,0 +1,354 @@
+const el = (tag, cls, html = '') => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  e.innerHTML = html;
+  return e;
+};
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
+
+const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['Enter', 'Γράφετε αντί να μιλήσετε'], ['T', 'Ρωτάτε τον δρόμο'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
+const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
+
+export class Hud {
+  constructor(root) {
+    this.root = root;
+    root.innerHTML = '';
+    this.sub = el('div', 'sub');
+    this.pr = el('div', 'prompt');
+    this.st = el('div', 'stats');
+    this.rc = el('div', 'receipt');
+    this.kb = el('div', 'keys', '<button class="help" aria-expanded="false"><kbd>?</kbd>Πλήκτρα</button><div class="hint"></div>');
+    this.hint = this.kb.lastChild;
+    this.hp = el('div', 'allkeys', keyList());
+    this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
+    this.hp.onclick = () => this.help(false);
+    this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
+    this.jb = el('div', 'job'); // the passenger's note: where to, and the button for the lost
+    this.note = el('button', 'note');
+    this.new = el('button', 'new', '<kbd>T</kbd><span><b></b><i></i></span>');
+    this.ch = el('div', 'choices');
+    this.plate = el('div', 'plate');
+    this.new.onclick = () => (this.new.blur(), this.onNew?.());
+    this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button>');
+    this.ad = el('div', 'advice');
+    root.append(this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ch, this.plate);
+    this.jb.append(this.note, this.new);
+  }
+  subtitle(text, who, secs) {
+    this.sub.dataset.who = who || '';
+    this.sub.textContent = text;
+    this.sub.classList.add('on');
+    clearTimeout(this.subT);
+    this.subT = setTimeout(() => this.sub.classList.remove('on'), secs ? secs * 1000 : 3200 + text.length * 55);
+  }
+  // ---- talking
+  /** What the talk key does now. key: Space, or Enter where there is no microphone. */
+  mic(state, key, loud = 0) {
+    this.tk.classList.toggle('on', !!state);
+    if (!state) return (this.micOn = null);
+    if (state === 'listening') this.tk.style.setProperty('--loud', Math.min(1, loud * 2.2).toFixed(2));
+    if (this.micOn === state + key) return;
+    this.micOn = state + key;
+    this.tk.dataset.state = state;
+    const tap = key === 'Tap', new_ = !this.spoken; // spelled out until it has been done once
+    this.spoken ||= state === 'answering';
+    const say = { listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (key === 'Enter' ? 'Γράψτε' : !new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
+    this.tk.querySelector('kbd').textContent = key;
+    this.tk.classList.toggle('typed', key === 'Enter');
+    this.tk.querySelector('.hold b').textContent = say;
+  }
+  /** How many times the fare the conversation is worth so far. */
+  thirst(times) {
+    const e = this.tk.querySelector('em');
+    e.textContent = times ? `×${times.toFixed(1).replace('.', ',')}` : '';
+    e.classList.toggle('top', times >= 2.5);
+  }
+  /** A word from an older driver. go: a way to begin. */
+  advice(line, go) {
+    clearTimeout(this.adT);
+    this.ad.classList.toggle('on', !!(line || go));
+    if (!line && !go) return;
+    this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
+    this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
+  }
+  /** A line to type into, for those who cannot or will not talk. */
+  write(done) {
+    if (this.wr) return;
+    const f = (this.wr = el('form', 'write', '<input type="text" maxlength="400" autocomplete="off" placeholder="Χθες μπαίνει ένας μουστακαλής και…" aria-label="Η ιστορία σας">')), i = f.firstChild;
+    const close = (text) => {
+      if (this.wr !== f) return;
+      this.wr = null;
+      f.remove();
+      done(text.trim());
+    };
+    f.onsubmit = (e) => (e.preventDefault(), close(i.value));
+    i.onkeydown = (e) => (e.stopPropagation(), e.key === 'Escape' && close(''));
+    i.onblur = () => close('');
+    this.root.append(f);
+    i.focus();
+  }
+  /** Whether the keys for talking are there, for the menu. */
+  talks(on) {
+    this.root.querySelector('.menu')?.classList.toggle('mute', !on);
+  }
+  /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
+  job(dest, ask, price) {
+    this.jb.classList.toggle('on', !!dest);
+    if (!dest) return;
+    this.note.innerHTML = `<b>${esc(dest.el.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''))}</b>`;
+    this.new.querySelector('b').textContent = ask;
+    this.new.querySelector('i').textContent = price;
+  }
+  /** Two things the driver could answer. */
+  choices(list) {
+    this.ch.classList.toggle('on', !!list);
+    if (!list) return;
+    this.ch.innerHTML = '';
+    list.forEach(([text], i) => {
+      const b = el('button', '', `<kbd>${i + 1}</kbd><b>${esc(text)}</b>`);
+      b.onclick = () => (b.blur(), this.onAnswer?.(i));
+      this.ch.append(b);
+    });
+  }
+  /** The blue street plate, shown when you turn into a street. */
+  street(name) {
+    if (name === this.on) return;
+    this.on = name;
+    this.plate.classList.toggle('on', !!name);
+    if (!name) return;
+    this.plate.innerHTML = `<b>${esc(name[0])}</b>`;
+  }
+  toast(text) {
+    this.to ??= this.root.appendChild(el('div', 'toast'));
+    this.to.textContent = text;
+    this.to.classList.add('on');
+    clearTimeout(this.toT);
+    this.toT = setTimeout(() => this.to.classList.remove('on'), 2600);
+  }
+  prompt(t) {
+    if (t === this.last) return;
+    this.last = t;
+    if (t) this.pr.innerHTML = `<b>${esc(t)}</b>`;
+    this.pr.classList.toggle('on', !!t);
+  }
+  stats(f) {
+    this.st.innerHTML = `<b>${euro(f.money)}</b><span>★ ${f.rating.toFixed(1).replace('.', ',')}</span>`;
+  }
+  /** The first keys to know. The one for the whole list stays on screen. */
+  keys() {
+    if (!document.body.classList.contains('touch')) this.say(KEYS.slice(0, 2), 9);
+  }
+  /** Something worth knowing, under the key for the list. */
+  tip(key, text) {
+    this.say([[key, text]], 9);
+  }
+  say(rows, secs) {
+    this.hint.innerHTML = rows.map(([a, b]) => `<span>${a ? `<kbd>${a}</kbd>` : ''}${b}</span>`).join('');
+    this.hint.classList.add('on');
+    clearTimeout(this.hintT);
+    this.hintT = setTimeout(() => this.hint.classList.remove('on'), secs * 1000);
+  }
+  /** Every key, over the road, until the same key or Esc. */
+  help(on = !this.hp.classList.contains('on')) {
+    const m = this.root.querySelector('.menu:not(.off) details');
+    if (m) return void (m.open = on === false ? false : !m.open);
+    this.hp.classList.toggle('on', on);
+    this.kb.firstChild.setAttribute('aria-expanded', on);
+  }
+  /** Something else is there to be read. */
+  get busy() {
+    return [this.hint, this.hp, this.ad, this.ch].some((e) => e.classList.contains('on')) || !!this.wr;
+  }
+  receipt(r) {
+    this.rc.classList.toggle('on', !!r);
+    if (!r) return;
+    const row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`;
+    const { story } = r, x = (n) => '×' + n.toFixed(1).replace('.', ',');
+    this.rc.innerHTML = `<h2>ΑΠΟΔΕΙΞΗ</h2><p>${esc(r.to)}</p><hr>
+      ${row(r.tour ? 'Κούρσα, χωρίς τις βόλτες' : 'Κούρσα', euro(r.fare))}${r.tip ? row('Τιπ', euro(r.tip)) : ''}${story?.sum ? row(`Ιστορίες ${x(story.times)}`, euro(story.sum)) : ''}${r.cut ? row('Ρωτήσατε τον δρόμο', '−' + euro(r.cut)) : ''}
+      <div class="total"><span>ΣΥΝΟΛΟ</span><span>${euro(r.fare + r.tip + (story?.sum || 0) - r.cut)}</span></div>
+      <p class="stars" aria-label="${r.stars} στα 5">${'★'.repeat(Math.floor(r.stars))}${r.stars % 1 ? '½' : ''}</p>
+      ${story?.el ? `<div class="tale"><b>«${esc(story.el)}»</b>${story.remark ? `<i>${esc(story.remark)}</i>` : ''}</div>` : ''}
+      ${r.rank ? `<p class="rank"><b>${r.rank.el}</b><br>${r.rank.what}</p>` : ''}`;
+  }
+
+  menu(start) {
+    const m = el('div', 'menu', `
+      <div class="panel">
+        <div class="about"><h1>ΤΑΡΙΦΑΣ</h1>
+        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας.</p>
+        <div class="how">
+          <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε μια ιστορία. Όσο πιο τρελή, τόσο μεγαλύτερο το τιπ.</p>
+          <ul><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul>
+          <p>Χαθήκατε; Ρωτήστε τον πελάτη. Στην αρχή είναι δωρεάν, μετά κόβει από το τιπ.</p>
+          <p class="nokeys">Η κουβέντα είναι κλειστή, γιατί λείπουν τα κλειδιά από το <code>.env.keys</code>. Μπορείτε όμως να οδηγήσετε.</p>
+          <details class="for-keys"><summary>Όλα τα πλήκτρα <kbd>?</kbd></summary><p class="all">${keyList()}</p></details>
+        </div></div>
+        <div class="set"><fieldset><legend>Βάρδια</legend>
+          <label><input type="radio" name="t" value="10"><span>Πρωί</span></label>
+          <label><input type="radio" name="t" value="17.3" checked><span>Απόγευμα</span></label>
+          <label><input type="radio" name="t" value="21"><span>Νύχτα</span></label></fieldset>
+        <fieldset><legend>Καιρός</legend>
+          <label><input type="radio" name="w" value="auto" checked><span>Άστατος</span></label>
+          <label><input type="radio" name="w" value="clear"><span>Καθαρός</span></label>
+          <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
+        <button class="go" disabled>Φορτώνει η Αθήνα…</button></div>
+      </div>`);
+    this.root.append(m);
+    const b = m.querySelector('.go');
+    b.onclick = () => {
+      const v = (n) => m.querySelector(`[name=${n}]:checked`).value;
+      m.classList.add('off');
+      setTimeout(() => m.remove(), 700);
+      this.root.classList.add('playing');
+      start(+v('t'), v('w'));
+    };
+    m.addEventListener('change', () => this.onPreview?.(+m.querySelector('[name=t]:checked').value, m.querySelector('[name=w]:checked').value));
+    this.ready = () => {
+      b.disabled = false;
+      b.textContent = 'Ξεκινήστε τη βάρδια';
+      b.focus({ preventScroll: true });
+    };
+    this.progress = (p) => b.disabled && (b.textContent = `Φορτώνει η Αθήνα… ${Math.round(p * 100)}%`);
+  }
+}
+
+/** A fold-out paper map. It never shows where you are. */
+export class PaperMap {
+  constructor(root, nav) {
+    this.nav = nav;
+    this.c = el('canvas', 'map');
+    root.append(this.c);
+    this.view = null;
+    const down = new Map(); // fingers, or the mouse
+    const grip = () => {
+      const [a, b = a] = [...down.values()];
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])];
+    };
+    this.c.addEventListener('pointerdown', (e) => (down.set(e.pointerId, [e.clientX, e.clientY]), this.c.setPointerCapture(e.pointerId)));
+    this.c.addEventListener('pointermove', (e) => {
+      if (!down.has(e.pointerId)) return;
+      const [x, y, far] = grip();
+      down.set(e.pointerId, [e.clientX, e.clientY]);
+      const [u, v, now] = grip(), { view } = this, box = this.c.getBoundingClientRect(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+      // what was under the fingers stays under them
+      const wx = view.x + (x - cx) / view.k, wz = view.z + (y - cy) / view.k;
+      if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(0.07, (view.k * now) / far));
+      view.x = wx - (u - cx) / view.k;
+      view.z = wz - (v - cy) / view.k;
+      this.draw();
+    });
+    for (const n of ['pointerup', 'pointercancel']) this.c.addEventListener(n, (e) => down.delete(e.pointerId));
+    this.c.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.view.k = Math.min(1.6, Math.max(0.07, this.view.k * Math.exp(-e.deltaY * 0.0014)));
+      this.draw();
+    }, { passive: false });
+  }
+  toggle(on = !this.open) {
+    this.open = on;
+    this.c.classList.toggle('on', on);
+    if (!on) return;
+    this.view ??= { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
+    this.draw();
+  }
+  draw() {
+    const pr = Math.min(devicePixelRatio, 2), W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
+    this.c.width = W * pr;
+    this.c.height = H * pr;
+    const g = this.c.getContext('2d'), { x, z, k } = this.view;
+    g.scale(pr, pr);
+    g.fillStyle = '#efe6cf';
+    g.fillRect(0, 0, W, H);
+    const X = (a) => (a - x) * k + W / 2, Z = (b) => (b - z) * k + H / 2;
+    g.beginPath();
+    this.nav.boundary.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+    g.closePath();
+    g.fillStyle = '#f7f1e1';
+    g.fill();
+    g.strokeStyle = '#b06a5a';
+    g.setLineDash([9, 5]);
+    g.lineWidth = 1.5;
+    g.stroke();
+    g.setLineDash([]);
+    g.lineJoin = g.lineCap = 'round';
+    const max = k > 0.55 ? 6 : k > 0.17 ? 5 : 4;
+    const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
+    const list = this.nav.edges.filter((e) => e.cls < max && seen(e)).sort((a, b) => b.cls - a.cls);
+    const width = (e) => Math.max([5.5, 5, 3.8, 2.8, 1.1, 0.8, 0.6][e.cls], e.hw * 2 * k * 0.8);
+    for (const pass of [0, 1])
+      for (const e of list) {
+        if (!pass && e.cls > 3) continue;
+        g.beginPath();
+        e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+        g.lineWidth = width(e) + (pass ? 0 : 1.6);
+        g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
+        g.stroke();
+      }
+    // street names along their longest visible piece, important ones first
+    const best = new Map();
+    for (const e of list) if (e.name && (e.cls < 4 || k > 0.32)) {
+      const b = best.get(e.name);
+      if (!b || e.len > b.len) best.set(e.name, e);
+    }
+    const boxes = [];
+    const free = (cx, cy, r) => boxes.every((b) => Math.hypot(b[0] - cx, b[1] - cy) > b[2] + r) && boxes.push([cx, cy, r]);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '700 13px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    for (const f of this.nav.places.famous) {
+      const a = X(f[5] / 10), b = Z(f[6] / 10), t = f[0].replace(/^(στ[ηο]ν?|στους|στα) /, '').split(',')[0], w = g.measureText(t).width;
+      if (a < 0 || a > W || b < 0 || b > H || !free(a, b, w * 0.42)) continue;
+      g.fillStyle = '#a02c22';
+      g.beginPath();
+      g.arc(a, b, 3.4, 0, 7);
+      g.fill();
+      g.lineWidth = 3;
+      g.strokeStyle = '#f7f1e1';
+      g.strokeText(t, a, b - 11);
+      g.fillText(t, a, b - 11);
+    }
+    g.font = '600 11.5px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    for (const e of [...best.values()].sort((a, b) => a.cls - b.cls || b.len - a.len)) {
+      const [mx, mz, dx, dz] = this.nav.at(e, e.len / 2, 1), a = X(mx), b = Z(mz), t = this.nav.names[e.name][0], w = g.measureText(t).width;
+      if (a < 10 || a > W - 10 || b < 10 || b > H - 10 || !free(a, b, w * 0.42)) continue;
+      let r = Math.atan2(dz, dx);
+      if (Math.abs(r) > Math.PI / 2) r += Math.PI;
+      g.save();
+      g.translate(a, b);
+      g.rotate(r);
+      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(247,241,225,.85)';
+      g.strokeText(t, 0, 0);
+      g.fillStyle = '#3d3423';
+      g.fillText(t, 0, 0);
+      g.restore();
+    }
+    if (this.mark) {
+      // the passenger circles the place in pen
+      const a = X(this.mark.x), b = Z(this.mark.z);
+      g.strokeStyle = '#1d3fae';
+      g.lineWidth = 3;
+      g.beginPath();
+      for (let i = 0; i <= 44; i++) {
+        const t = (i / 44) * 7.1, q = 20 + Math.sin(t * 1.7) * 1.6 + i * 0.09;
+        g.lineTo(a + Math.cos(t) * q * 1.12, b + Math.sin(t) * q);
+      }
+      g.stroke();
+    }
+    // folds
+    for (let i = 1; i < 6; i++) {
+      const fx = (W * i) / 6, gr = g.createLinearGradient(fx - 14, 0, fx + 14, 0);
+      gr.addColorStop(0, 'rgba(90,70,30,0)');
+      gr.addColorStop(0.5, `rgba(90,70,30,${i % 2 ? 0.16 : 0.09})`);
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(fx - 14, 0, 28, H);
+    }
+    g.fillStyle = 'rgba(61,52,35,.7)';
+    g.textAlign = 'left';
+    g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors`, 16, H - 16);
+  }
+}

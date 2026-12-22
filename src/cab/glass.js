@@ -1,0 +1,97 @@
+// Window glass: shows the street behind it, bent through rain drops and cleared by the wipers.
+import * as THREE from 'three';
+
+/** The wipers' path, in the shader's metres on the glass (1.36 across, .8 up): spindles, reach, offset of the blade from its arm, resting angle, stroke. */
+export const WIPE = { base: 0.022, sweep: 1.62, off: 0.062, blades: [{ at: [0.25, -0.044], r0: 0.07, r1: 0.7 }, { at: [0.76, -0.044], r0: 0.05, r1: 0.545 }] };
+const f = (v) => v.toFixed(4);
+const swept = WIPE.blades.map((b) => `since(m, vec2(${b.at.map(f)}), ${f(b.r0)}, ${f(b.r1)})`).join(', ');
+
+export const glassMaterial = (uniforms, screen) =>
+  new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, depthWrite: false, uniforms, defines: screen ? { SCREEN: 1 } : {},
+      vertexShader: 'varying vec2 vU; varying vec4 vC; varying vec3 vP, vL, vN; void main(){ vU = uv; vL = position; vN = normal; vec4 p = modelViewMatrix * vec4(position, 1.); vP = p.xyz; gl_Position = vC = projectionMatrix * p; }',
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tWorld, tNoise; uniform float time, rain, wet, night, speed; uniform vec4 wiper; uniform vec3 sunView, sunCol, dashLit;
+        varying vec2 vU; varying vec4 vC; varying vec3 vP, vL, vN;
+        float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        const float SWEEP = ${f(WIPE.sweep)};
+        // Seconds since the blade last crossed this point; large where it never reaches.
+        float since(vec2 m, vec2 pivot, float r0, float r1) {
+          vec2 d = m - pivot; float l = length(d);
+          if (l <= ${f(WIPE.off)}) return 60.;
+          float r = sqrt(l * l - ${f(WIPE.off ** 2)}), a = atan(d.y, d.x) - asin(${f(WIPE.off)} / l) - ${f(WIPE.base)};
+          if (r < r0 || r > r1 || a < 0. || a > SWEEP) return 60.;
+          float T = wiper.y, x = acos(1. - 2. * a / SWEEP) / 6.28318 * T;
+          float now = wiper.x;
+          return min(mod(now - x, T), mod(now - (T - x), T)) + wiper.z;
+        }
+        // Drops on a jittered grid; each forms after its own delay. Returns lens offset and mask.
+        vec3 drops(vec2 p, float cell, float age, float fill, float seed) {
+          vec2 g = floor(p / cell), f = fract(p / cell) - .5;
+          float h = h21(g + seed), born = h21(g + seed + 9.) * fill;
+          if (age < born) return vec3(0.);
+          float grow = clamp((age - born) * 3., 0., 1.);
+          vec2 c = (vec2(h21(g + seed + 3.), h21(g + seed + 5.)) - .5) * .5;
+          vec2 d = (f - c) * vec2(1., .82);
+          float rad = mix(.12, .34, h * h) * grow;
+          float r = length(d);
+          float m = smoothstep(rad, rad * .72, r);
+          return vec3(d / rad * m, m);
+        }
+        void main(){
+          vec2 suv = vC.xy / vC.w * .5 + .5;
+          vec2 off = vec2(0.); float mask = 0., film = 0.;
+          vec2 m0 = vec2(vU.x * 1.36, vU.y * .8);
+          if (wet > .02) {
+            #ifdef SCREEN
+              vec2 m = vec2(vU.x * 1.36, vU.y * .8);
+              float age = min(${swept});
+            #else
+              vec2 m = vec2(vU.x * 1.1, vU.y * .42); float age = 60.;
+            #endif
+            float fill = mix(26., 2.2, rain);
+            float amt = clamp(rain * 1.4 + wet * .25, 0., 1.);
+            for (int i = 0; i < 3; i++) {
+              float s = i == 0 ? .034 : i == 1 ? .019 : .011;
+              vec3 d = drops(m + vec2(0., i == 0 ? time * .004 : 0.), s, age * (i == 2 ? 2. : 1.), fill * 1.5, float(i) * 17.);
+              if (h21(floor(m / s) + float(i) * 31.) > amt) d *= 0.;
+              off += d.xy * (i == 0 ? 1. : .7); mask = max(mask, d.z);
+            }
+            // trickles
+            float cx = floor(m.x / .045), tr = h21(vec2(cx, 3.));
+            float head = fract(time * (.05 + .09 * tr) + tr * 7.);
+            float wob = sin(m.y * 40. + tr * 30.) * .006;
+            float dx = m.x - (cx + .5) * .045 - wob, y = 1. - vU.y;
+            float trail = smoothstep(.0055, .002, abs(dx)) * step(y, head) * smoothstep(head - .55, head, y) * step(.45, tr) * step(1.2, age) * rain;
+            off += vec2(dx * 120., -.35) * trail; mask = max(mask, trail);
+            film = smoothstep(.0, 5., age) * rain * .55;
+          }
+          vec2 uv = suv + off * vec2(-.055, -.07);
+          vec3 c = textureLod(tWorld, clamp(uv, .002, .998), mask > .05 ? 1.2 : film * 2.4).rgb;
+          c = mix(c, c * vec3(.93, .97, .955), .8);
+          if (mask > .05) c = c * (.72 + .5 * smoothstep(-.6, .8, off.y)) + sunCol * .015;
+          // dust catching low sun
+          float g = pow(max(dot(normalize(vP), sunView), 0.), 10.);
+          float dust = texture2D(tNoise, vU * vec2(2.1, 1.3)).g * .6 + texture2D(tNoise, vU * 9.).b * .4;
+          c += sunCol * g * (.012 + .05 * dust * dust) * (1. - mask) * (1. - .8 * wet);
+          #ifdef SCREEN
+            // sun strip along the top
+            c *= mix(vec3(.36, .52, .56), vec3(1.), smoothstep(1., .86, vU.y));
+            // the top of the dashboard mirrored in the glass, where the mirrored ray comes down on it
+            vec3 I = normalize(vL - cameraPosition), N = normalize(vN), R = reflect(I, N);
+            vec3 h = vL + R * ((.911 - vL.y) / min(R.y, -.02));
+            float back = 1.035 - .19 * h.z * h.z - h.x, on = smoothstep(.57, .6, h.x) * smoothstep(0., .02, back) * smoothstep(.76, .72, abs(h.z)) * step(R.y, -.02);
+            on *= 1. - .7 * smoothstep(.055, .062, back) * smoothstep(.1, .093, back) * smoothstep(.03, .04, abs(h.z)) * smoothstep(.63, .62, abs(h.z)); // the vents are holes
+            c += dashLit * on * (.09 + 1.9 * pow(1. - abs(dot(I, N)), 5.)) * (1. - mask);
+            // black ceramic border, breaking up into dots too fine to count from the seat
+            vec2 e = vec2(min(vU.x, 1. - vU.x) * 1.34, min(1. - vU.y, vU.y * 1.6) * .8), pod = abs(vU - vec2(.468, 1.)) * vec2(1.36, .8);
+            float edge = min(min(e.x, e.y), length(max(pod - vec2(.012, .082), 0.)) - .014);
+            float cover = 1. - smoothstep(.011, .033, edge), px = fwidth(m0.x) / .0036 + fwidth(m0.y) / .0036, rad = sqrt(cover) * .62;
+            float dots = smoothstep(rad + px * .5, rad - px * .5, length(fract(m0 / .0036) - .5));
+            c = mix(c, vec3(.005), max(mix(dots, cover, smoothstep(.22, .55, px)), smoothstep(.96, 1., cover)) * step(1e-3, cover));
+          #else
+            c *= vec3(.93, .97, .95);
+          #endif
+          gl_FragColor = vec4(c, 1.);
+        }`,
+  });

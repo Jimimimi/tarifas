@@ -1,0 +1,83 @@
+// Street life: what an Athenian expects to pass on the way, and what the city does once it has heard your stories.
+import { U } from '../world/materials.js';
+import { CAB, Puffs, printSheet, streetMaterial, Things } from './kit.js';
+import { models } from './models.js';
+import { Folk } from './folk.js';
+import { Dusk, Pigeons } from './flocks.js';
+import { Places } from './places.js';
+import { Sounds } from './sounds.js';
+import { Stage } from './stage.js';
+import { Wheels } from './wheels.js';
+import { Trails } from './trails.js';
+import { Omens } from './omens.js';
+import { SHOUTS } from './lines.js';
+export { STREET_LINES } from './lines.js';
+
+const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4 };
+const BELLS = [[-330, -110], [-190, 40], [560, -420], [-900, -330], [-60, -1050], [820, 1180], [1000, -500], [-450, -1900]]; // parish churches, near enough to hear one from anywhere in the centre
+
+export class Street {
+  /** g: { scene, camera, mats, city, nav, traffic, people, vehicles, sky, car, sound, weather, clock } */
+  constructor(g, quality = 'high', date = new Date()) {
+    this.g = g;
+    this.clock = g.clock;
+    this.k = SHARE[quality] ?? 1;
+    this.month = date.getMonth();
+    this.december = this.month === 11 || (this.month === 0 && date.getDate() < 8);
+    this.t = this.frame = 0;
+    this.things = new Things(g.scene, streetMaterial(g.mats, printSheet()), models(g.city.lamp.head), Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    this.puffs = new Puffs(g.scene, g.sky, 150);
+    this.folk = new Folk(g.scene, g.people, this.k);
+    this.pigeons = new Pigeons(g.scene, g.mats, g.city, this.k);
+    this.dusk = new Dusk(g.scene, this.k);
+    this.sounds = new Sounds(g.sound);
+    this.places = new Places(this);
+    this.pigeons.onRise = (f) => this.sounds.wings(...f.homes[f.at]);
+    this.wheels = new Wheels(this);
+    this.places.stage = new Stage(g, this.places);
+    this.omens = new Omens(this, this.places.stage, this.wheels, new Trails(g.scene, g.sky));
+    /** What the driver and the passenger have just seen, newest last: { el, en, theme, at: { x, z, time } }. */
+    this.sights = [];
+  }
+  /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
+  omen(theme) { return this.omens.tell(theme); }
+  /** near: 1 beside the cab, towards 0 far away. */
+  shout(who, near = 1) { return !this.g.sound.listening && this.g.sound.say(...SHOUTS[who], near); }
+
+  update(dt, playing) {
+    const { car, sound, city, sky, clock } = this.g;
+    this.t += dt;
+    this.frame++;
+    CAB.at.value.set(car.x, car.z, Math.cos(car.h), Math.sin(car.h));
+    CAB.beam.value = U.night.value > 0.2 ? U.night.value : 0;
+    this.sounds.update(dt, car);
+    this.places.update(dt, playing ? 0.7 : 4);
+    this.wheels.update(playing ? dt : 0);
+    this.omens.update(dt, playing);
+    this.omens.trails.update(dt);
+    this.pigeons.update(dt, car, !!sound.h, this.t, 150);
+    this.dusk.update(dt, car, sky, clock.hour, city.H.bind(city), this.month);
+    if (this.frame % 2) this.folk.update(this.t, car.x, car.z, 1);
+    if (this.frame % 15 === 0) this.things.cull(car.x, car.z, 1);
+    if (this.frame < 4) this.warm(this.frame < 3);
+    const hour = Math.floor(clock.hour);
+    if (playing && hour !== this.hour && this.hour !== undefined) this.strike(hour);
+    this.hour = hour;
+  }
+  /** Draws one empty copy of everything behind the title, so that no shader is built while somebody is driving. */
+  warm(on) {
+    const { pigeons, dusk, puffs, folk, things, omens: { trails } } = this;
+    for (const m of [pigeons.mesh, dusk.mesh, puffs.mesh, trails.mesh, things.blob, folk.sit.p.mesh, folk.hold.p.mesh]) {
+      if (on && m.isInstancedMesh) m.count ||= 1;
+      else if (on && m.geometry.isInstancedBufferGeometry) m.geometry.instanceCount ||= 1;
+      m.visible = on;
+    }
+    if (!on) puffs.lay(), things.cull(this.g.car.x, this.g.car.z, 1);
+  }
+  /** The nearest church counts the hour. */
+  strike(hour) {
+    const { car } = this.g, [x, z] = [...BELLS].sort((a, b) => Math.hypot(a[0] - car.x, a[1] - car.z) - Math.hypot(b[0] - car.x, b[1] - car.z))[0];
+    if (hour < 8 || hour > 22) return;
+    for (let k = 0; k < ((hour + 11) % 12) + 1; k++) this.sounds.bell(x, z, k * 1.5);
+  }
+}

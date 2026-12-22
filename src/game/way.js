@@ -1,0 +1,306 @@
+// The way to a place, worked out from the map and put the way a passenger would put it:
+// at which light, into which street, on which side, and what comes right after. Nothing in here is guessed.
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+// ---------------------------------------------------------------- street names
+export const bare = (n) => n.replace(/^(Λεωφόρος|Οδός) /, '');
+// Greek street names without a Latin form in the map data
+const PAIRS = { ου: 'ou', αι: 'ai', ει: 'ei', οι: 'oi', μπ: 'b', ντ: 'nt', γγ: 'ng', γκ: 'gk', τσ: 'ts', τζ: 'tz', αυ: 'av', ευ: 'ev' };
+const ONE = Object.fromEntries([...'αβγδεζηθικλμνξοπρσςτυφχψω'].map((c, i) => [c, 'a v g d e z i th i k l m n x o p r s s t y f ch ps o'.split(' ')[i]]));
+const latin = (t) => (/[α-ω]/i.test(t) ? t.normalize('NFD').replace(/\u0301/g, '').normalize('NFC').split(' ').map((w) => cap(w.toLowerCase().replace(/ου|αι|ει|οι|μπ|ντ|γγ|γκ|τσ|τζ|αυ|ευ/g, (m) => PAIRS[m]).replace(/[α-ω]/g, (c) => ONE[c] ?? c) || ' ')).join(' ') : t);
+export const bareEn = (n) => latin(n).trim().replace(/^(Leoforos|Odos) /, '').replace(/ (Avenue|Street)$/, '');
+// στη Βουλής, but στην Πανεπιστημίου
+const an = (n) => (/^([αεηιουωάέήίόύώκπτξψ]|γκ|μπ|ντ|τσ|τζ)/i.test(n) ? 'την ' : 'τη ') + n;
+const both = (st) => [bare(st[0]), bareEn(st[1] || st[0])];
+
+// ---------------------------------------------------------------- numbers, spelled out because they are spoken
+const NTH = [null, ['πρώτο', 'first'], ['δεύτερο', 'second'], ['τρίτο', 'third'], ['τέταρτο', 'fourth']];
+const M = { 50: 'πενήντα', 100: 'εκατό', 150: 'εκατόν πενήντα', 200: 'διακόσια', 250: 'διακόσια πενήντα', 300: 'τριακόσια', 400: 'τετρακόσια', 500: 'πεντακόσια', 600: 'εξακόσια', 700: 'εφτακόσια', 800: 'οχτακόσια', 900: 'εννιακόσια' };
+const KM = ['', 'ένα χιλιόμετρο', 'δύο χιλιόμετρα', 'τρία χιλιόμετρα', 'τέσσερα χιλιόμετρα', 'πέντε χιλιόμετρα', 'έξι χιλιόμετρα', 'εφτά χιλιόμετρα', 'οχτώ χιλιόμετρα', 'εννιά χιλιόμετρα', 'δέκα χιλιόμετρα'];
+export function metres(d) {
+  if (d < 950) {
+    const n = +Object.keys(M).sort((a, b) => Math.abs(a - d) - Math.abs(b - d))[0];
+    return [M[n] + ' μέτρα', n + ' metres'];
+  }
+  if (d > 1300 && d < 1750) return ['ενάμισι χιλιόμετρο', 'a kilometre and a half'];
+  const k = Math.min(10, Math.round(d / 1000));
+  return [KM[k], k === 1 ? 'one kilometre' : k + ' kilometres'];
+}
+
+// ---------------------------------------------------------------- the way
+export class Way {
+  constructor(nav, known) {
+    this.nav = nav;
+    this.known = known;
+  }
+  /** Every street that meets at a node, also those that may not be entered. */
+  arms(n) {
+    if (!this.at) {
+      this.at = this.nav.nodes.map(() => []);
+      for (const e of this.nav.edges) this.at[e.a].push({ e, dir: 1, open: true }), this.at[e.b].push({ e, dir: -1, open: !e.one });
+    }
+    return this.at[n];
+  }
+  /** The street the cab is really on: near, and running the way the cab points, so that a side street never wins. */
+  here(x, z, h) {
+    const { nav } = this, c = Math.cos(h), s = Math.sin(h);
+    let hit = null, best = 34;
+    for (const { e, k } of nav.hash.query(x - 28, z - 28, x + 28, z + 28)) {
+      if (!e.main || e.cls > 5) continue;
+      const a = e.pts[k - 1], b = e.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+      const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (l * l), 0), 1), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(px - x, pz - z);
+      const along = (dx * c + dz * s) / l, off = e.one ? 1 - along : 1 - Math.abs(along), score = Math.max(0, d - e.hw) * 1.5 + d * 0.2 + off * 9;
+      if (score < best) (best = score), (hit = { e, s: e.cum[k - 1] + (e.cum[k] - e.cum[k - 1]) * t, x: px, z: pz });
+    }
+    return hit || nav.nearest(x, z, 160, (e) => e.main && e.cls < 6);
+  }
+
+  /** Which way every street sets off and arrives, for both directions. */
+  headings() {
+    const { nav } = this;
+    return nav.edges.flatMap((e) => [1, -1].map((dir) => {
+      const a = nav.at(e, 0, dir), b = nav.at(e, Math.min(12, e.len), dir), c = nav.at(e, Math.max(0, e.len - 12), dir), d = nav.at(e, e.len, dir);
+      return [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.atan2(d[1] - c[1], d[0] - c[0])];
+    }));
+  }
+  /** The way a cab would go: legal, along the avenues where possible, and without needless turns. As [{ e, dir }]. */
+  route(from, h, dest) {
+    const { nav } = this, E = nav.edges, goal = dest.e, id = (e, dir) => e.i * 2 + (dir < 0 ? 1 : 0), W = [1, 1, 1, 1.06, 1.25, 1.5];
+    this.ends ??= this.headings();
+    const best = new Float64Array(E.length * 2).fill(Infinity), came = new Int32Array(E.length * 2).fill(-1), heap = [];
+    const push = (e, dir, g, prev) => {
+      const s = id(e, dir);
+      if (g >= best[s]) return;
+      best[s] = g;
+      came[s] = prev;
+      const N = nav.nodes[dir > 0 ? e.b : e.a], row = [g + Math.hypot(N.x - dest.x, N.z - dest.z), s, g];
+      let i = heap.push(row) - 1;
+      for (let p; i > 0 && heap[(p = (i - 1) >> 1)][0] > row[0]; i = p) heap[i] = heap[p];
+      heap[i] = row;
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop(), n = heap.length;
+      if (n) {
+        let i = 0;
+        for (let c; (c = i * 2 + 1) < n; i = c) {
+          if (c + 1 < n && heap[c + 1][0] < heap[c][0]) c++;
+          if (heap[c][0] >= last[0]) break;
+          heap[i] = heap[c];
+        }
+        heap[i] = last;
+      }
+      return top;
+    };
+    let bound = Infinity, found = null; // found: [state before the last street, direction in it]
+    const finish = (g, prev, dir) => g < bound && ((bound = g), (found = [prev, dir]));
+    const { e, s } = from, [, , dx, dz] = nav.at(e, s, 1), ahead = e.one || Math.cos(h) * dx + Math.sin(h) * dz >= 0 ? 1 : -1;
+    for (const [dir, extra] of e.one ? [[1, 0]] : [[ahead, 0], [-ahead, e.cls < 3 ? 500 : 220]]) {
+      const past = dir > 0 ? s : e.len - s, to = dir > 0 ? dest.s : e.len - dest.s;
+      if (e === goal && to >= past) finish(to - past + extra, -1, dir);
+      push(e, dir, (e.len - past) * W[e.cls] + extra, -1);
+    }
+    while (heap.length) {
+      const [f, st, g] = pop();
+      if (f >= bound) break;
+      if (g > best[st]) continue;
+      const q = E[st >> 1], course = this.ends[st][1];
+      for (const o of this.arms(st & 1 ? q.a : q.b)) {
+        if (!o.open || o.e === q || (o.e.cls > 5 && o.e !== goal)) continue;
+        const a = Math.abs(wrap(this.ends[id(o.e, o.dir)][0] - course)), turn = g + (a < 0.35 ? 0 : a * 38 + (a > 2.2 ? 60 : 0));
+        if (o.e === goal) finish(turn + (o.dir > 0 ? dest.s : o.e.len - dest.s), st, o.dir);
+        push(o.e, o.dir, turn + o.e.len * (W[o.e.cls] ?? 1.6), st);
+      }
+    }
+    if (!found) return null;
+    const legs = [{ e: goal, dir: found[1] }];
+    for (let st = found[0]; st >= 0; st = came[st]) legs.push({ e: E[st >> 1], dir: st & 1 ? -1 : 1 });
+    return legs.reverse();
+  }
+
+  /** The whole way from a cab to a place: { dist, turns, side, back, on, ahead }. old: the last answer, still good while the cab keeps to it. */
+  plan(car, dest, old) {
+    const { nav } = this, from = this.here(car.x, car.z, car.h);
+    if (!from) return null;
+    let legs = null;
+    const k = old?.dest === dest ? old.legs.findIndex((l) => l.e === from.e) : -1;
+    if (k >= 0) {
+      const { e, dir } = old.legs[k], [, , dx, dz] = nav.at(e, from.s, dir), left = (dir > 0 ? dest.s - from.s : from.s - dest.s);
+      if (dx * Math.cos(car.h) + dz * Math.sin(car.h) > -0.2 && (k < old.legs.length - 1 || left > -6)) legs = old.legs.slice(k);
+    }
+    const kept = !!legs; // still on the way that was given
+    legs ??= this.route(from, car.h, dest);
+    if (!legs) return null;
+    this.ends ??= this.headings();
+    const L = legs[0], start = [L.dir > 0 ? -from.s : from.s - from.e.len];
+    for (let k = 1; k < legs.length; k++) start[k] = start[k - 1] + legs[k - 1].e.len;
+    const end = legs.length - 1, dist = Math.max(0, start[end] + (legs[end].dir > 0 ? dest.s : legs[end].e.len - dest.s));
+    const spot = (d) => {
+      let k = 0;
+      while (k < end && start[k + 1] <= d) k++;
+      return nav.at(legs[k].e, d - start[k], legs[k].dir);
+    };
+    const course = (a, b) => {
+      const p = spot(a), q = spot(Math.max(b, a + 1));
+      return Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.5 ? Math.atan2(q[3], q[2]) : Math.atan2(q[1] - p[1], q[0] - p[0]);
+    };
+    const nameAt = (k, step, far) => {
+      // the name that counts there: the first few metres of a crossing often have none
+      for (let d = 0; legs[k] && d < far; d += legs[k].e.len, k += step) if (nav.names[legs[k].e.name]?.[0] && (legs[k].e.len > 14 || k === end || !k)) return nav.names[legs[k].e.name];
+      return null;
+    };
+
+    // a wide crossing is several nodes in a row: take them together, or one turn sounds like three
+    const joints = [];
+    for (let k = 1; k <= end; k++) joints.push({ k, at: start[k], n: legs[k].dir > 0 ? legs[k].e.a : legs[k].e.b });
+    const groups = [];
+    for (const j of joints) {
+      const g = groups.at(-1), p = g?.at(-1), light = p && nav.nodes[p.n].cl;
+      if (p && j.at - p.at < (light && light === nav.nodes[j.n].cl ? 42 : 24) && j.at - g[0].at < 75) g.push(j);
+      else groups.push([j]);
+    }
+    const local = (j) => wrap(course(j.at + 0.5, j.at + Math.min(9, legs[j.k].e.len)) - course(j.at - Math.min(9, legs[j.k - 1].e.len), j.at - 0.5));
+    for (let i = 0; i < groups.length; i++) {
+      // right and at once left again: two turns after all
+      const g = groups[i];
+      if (g.length < 2 || Math.abs(wrap(course(g.at(-1).at + 1, g.at(-1).at + 14) - course(g[0].at - 14, g[0].at - 1))) > 0.6) continue;
+      const a = g.map(local), cut = a.findIndex((v, k) => Math.abs(v) > 0.55 && a.some((u, m) => m > k && u * v < 0 && Math.abs(u) > 0.55));
+      if (cut >= 0 && cut < g.length - 1 && g[cut + 1].at - g[cut].at > 7) groups.splice(i, 1, g.slice(0, cut + 1), g.slice(cut + 1));
+    }
+
+    const turns = [], ahead = [], lights = new Set(), count = { 1: 0, [-1]: 0 }, unsure = { 1: false, [-1]: false };
+    let last = 0;
+    for (const [i, g] of groups.entries()) {
+      if (turns.length > 3) break; // nobody remembers more
+      const a = g[0], b = g.at(-1), next = groups[i + 1]?.[0].at ?? dist;
+      if (b.at < -2) continue;
+      const into = course(Math.max(a.at - 18, i ? groups[i - 1].at(-1).at + 1 : start[0]), a.at - 0.5), out = course(b.at + 2, Math.min(b.at + 18, Math.max(next - 0.5, b.at + 5)));
+      const ang = wrap(out - into), abs = Math.abs(ang), side = Math.sign(ang) || 1, mine = new Set([a.k - 1, ...g.map((j) => j.k)].map((k) => legs[k].e.i));
+      const cl = g.map((j) => nav.nodes[j.n].cl).find(Boolean);
+      if (cl && b.at > 3) lights.add(cl);
+      // the other streets that start here, as seen from the driving seat
+      const others = [];
+      for (const j of g)
+        for (const o of this.arms(j.n)) {
+          if (mine.has(o.e.i)) continue;
+          const [x0, z0] = nav.at(o.e, 0.5, o.dir), [x1, z1] = nav.at(o.e, Math.min(14, o.e.len), o.dir), w = wrap(Math.atan2(z1 - z0, x1 - x0) - into);
+          if (o.e.cls > 5) unsure[Math.sign(w) || 1] ||= Math.abs(w) > 0.5 && Math.abs(w) < 2.6; // a footpath looks like a side street
+          else others.push({ w, open: o.open, e: o.e });
+        }
+      const was = nameAt(a.k - 1, -1, 90), will = nameAt(b.k, 1, 80), same = was && will && was[0] === will[0];
+      const free = others.filter((o) => o.open), tempting = () => g.some((j) => this.tempts(legs[j.k - 1], legs[j.k], j.n));
+      let kind = null, way = side;
+      if (abs > 2.55) kind = 'back';
+      else if (abs > 0.62) {
+        // a bend is not a turn, unless one could also have gone on
+        if (others.length && !(same && !free.some((o) => Math.abs(o.w) < abs - 0.25) && !tempting())) kind = abs > 2.05 ? 'sharp' : abs < 0.85 ? 'slant' : 'turn';
+      } else {
+        const rival = free.filter((o) => Math.abs(o.w) < 0.75 && o.e.cls <= legs[b.k].e.cls + 1).sort((p, q) => Math.abs(p.w - ang) - Math.abs(q.w - ang))[0];
+        if (rival && Math.abs(rival.w - ang) > 0.12 && Math.abs(rival.w) < abs + 0.3 && !(same && abs < 0.2 && nav.names[rival.e.name]?.[0] !== was[0])) (kind = 'keep'), (way = Math.sign(ang - rival.w));
+        // over a crossing where the street does not quite line up, with something straighter to be tempted by
+        else if (tempting()) kind = abs < 0.4 ? 'over' : 'slant';
+      }
+      const sides = new Map();
+      for (const o of others) {
+        const s = Math.sign(o.w), w = Math.abs(o.w);
+        if (w > 0.5 && w < 2.6 && !sides.has(s)) sides.set(s, o);
+      }
+      if (kind) {
+        const j = g.reduce((p, q) => (Math.abs(local(q)) > Math.abs(local(p)) ? q : p)), node = nav.nodes[j.n];
+        const [k, d] = this.known.map((q) => [q, Math.hypot(q[2] - node.x, q[3] - node.z)]).sort((p, q) => p[1] - q[1])[0];
+        turns.push({
+          at: Math.max(0, j.at), kind, side: way, cls: legs[b.k].e.cls, street: will && !same ? both(will) : null, stay: same && kind !== 'keep' ? both(will) : null,
+          light: !!cl, lights: lights.size, nth: unsure[way] ? 0 : count[way] + 1, near: d < 55 && k[1] !== dest.en ? k : null, gap: a.at - last, exit: legs.slice(b.k, b.k + 4).map((l) => l.e.i), span: [a.k - 1, b.k], x: node.x, z: node.z,
+        });
+        last = b.at;
+        lights.clear();
+        count[1] = count[-1] = 0;
+        unsure[1] = unsure[-1] = false;
+      } else for (const s of sides.keys()) count[s]++;
+      if (a.at < 450 && turns.length < 2) for (const [s, o] of sides) if (nav.names[o.e.name]?.[0]) ahead.push({ at: Math.round(Math.max(0, a.at)), side: s, name: nav.names[o.e.name][0], open: free.includes(o) });
+    }
+    const [ex, ez, dx, dz] = spot(dist), side = dx * (dest.pz - ez) - dz * (dest.px - ex) > 0 ? 1 : -1, [, , hx, hz] = nav.at(L.e, from.s, L.dir);
+    return { from, dest, legs, kept, dist, turns, side, ahead, on: nameAt(0, 1, 30), back: hx * Math.cos(car.h) + hz * Math.sin(car.h) < -0.3 };
+  }
+
+  /** Would somebody who just drives on end up in another street here? */
+  tempts(A, B, n) {
+    const course = this.ends[A.e.i * 2 + (A.dir < 0)][1], ang = (o) => Math.abs(wrap(this.ends[o.e.i * 2 + (o.dir < 0)][0] - course)), mine = ang(B);
+    return mine > 0.4 && this.arms(n).some((o) => o.open && o.e.cls < 6 && o.e !== A.e && o.e !== B.e && ang(o) < mine - 0.22);
+  }
+
+  // ---- in words, as [Greek, English]
+  /** «δεξιά στη Σταδίου» */
+  act(t) {
+    const r = t.side > 0, el = r ? 'δεξιά' : 'αριστερά', en = r ? 'right' : 'left';
+    const [a, b] = { turn: [el, en], slant: ['λοξά ' + el, 'slightly ' + en], sharp: ['κλειστή στροφή ' + el, 'sharp ' + en], keep: ['κρατήστε ' + el, 'keep ' + en], over: ['απέναντι', 'straight across'], back: ['κάντε αναστροφή', 'make a U-turn'] }[t.kind];
+    if (t.street) return [`${a} σ${an(t.street[0])}`, `${b} onto ${t.street[1]}`];
+    if (t.stay) return [`${a}, συνεχίζει η ${t.stay[0]}`, `${b}, staying on ${t.stay[1]}`];
+    return [a, b];
+  }
+  /** «Στο δεύτερο φανάρι, σε διακόσια μέτρα,» at: metres from here. */
+  place(t, at) {
+    const far = metres(at), add = at > 140 ? [`, σε ${far[0]},`, `, in ${far[1]},`] : ['', ''];
+    if (at < 32) return t.light ? ['Εδώ στο φανάρι', 'Here at the lights'] : ['Εδώ', 'Right here'];
+    if (t.light && t.lights < 5) return [`Στο ${NTH[t.lights][0]} φανάρι${add[0]}`, `At the ${NTH[t.lights][1]} set of lights${add[1]}`];
+    if (t.nth && t.nth < 4 && at < 320 && (t.kind === 'turn' || t.kind === 'sharp')) return t.cls > 3 ? [`Στο ${NTH[t.nth][0]} στενό${add[0]}`, `At the ${NTH[t.nth][1]} side street${add[1]}`] : [`Στον ${NTH[t.nth][0]} δρόμο${add[0]}`, `At the ${NTH[t.nth][1]} street${add[1]}`];
+    return [`Σε ${far[0]}`, `In ${far[1]}`];
+  }
+  by(t) {
+    return t.near ? [`, δίπλα ${t.near[0]}`, `, next to ${t.near[1]}`] : ['', ''];
+  }
+  line(t, at) {
+    const p = this.place(t, at), a = this.act(t), n = this.by(t);
+    return [`${p[0]} ${a[0]}${n[0]}.`, `${p[1]} ${a[1]}${n[1]}.`];
+  }
+  there(w) {
+    return w.side > 0 ? ['Θα το δείτε στα δεξιά σας.', 'You will see it on your right.'] : ['Θα το δείτε στα αριστερά σας.', 'You will see it on your left.'];
+  }
+  /** What to do from here on: the next turn with care, the one after it in short. */
+  now(w) {
+    const [t, u] = w.turns, out = [];
+    if (w.back) out.push(['Πρέπει να γυρίσουμε. Κάντε αναστροφή όπου μπορείτε.', 'We have to go back. Turn around when you can.']);
+    if (!t) return w.dist < 140 && !w.back ? [['Κοντά είμαστε, σιγά σιγά.', "We're close, go slowly."], this.there(w)] : [...out, [`Όλο ευθεία, ${metres(w.dist)[0]}.`, `Straight on, ${metres(w.dist)[1]}.`], this.there(w)];
+    if (t.at > 550) {
+      const f = metres(t.at), on = w.on && both(w.on), a = this.act(t), n = this.by(t), l = t.light ? [' στο φανάρι', ' at the lights'] : ['', ''];
+      out.push([`Όλο ευθεία${on ? ` σ${an(on[0])}` : ''}, γύρω στα ${f[0].replace(/^(ένα|ενάμισι) χιλιόμετρο$/, (m) => ({ 'ένα χιλιόμετρο': 'χίλια μέτρα', 'ενάμισι χιλιόμετρο': 'χίλια πεντακόσια μέτρα' })[m])}.`, `Straight on${on ? ` along ${on[1]}` : ''}, about ${f[1]}.`]);
+      out.push([`Μετά${l[0]} ${a[0]}${n[0]}.`, `Then${l[1]} ${a[1]}${n[1]}.`]);
+    } else if (w.back) out.push([`Μετά ${this.act(t)[0]}.`, `Then ${this.act(t)[1]}.`]);
+    else out.push(this.line(t, t.at));
+    if (u) out.push(u.gap < 90 ? [`Και αμέσως μετά ${this.act(u)[0]}.`, `And right after that ${this.act(u)[1]}.`] : u.gap < 950 ? this.after(u) : ['Μετά όλο ευθεία.', 'Then straight on.']);
+    else out.push(w.dist - t.at < 260 ? this.there(w) : ['Μετά όλο ευθεία, και φτάσαμε.', 'Then straight on, and we are there.']);
+    return out;
+  }
+  after(u) {
+    const p = this.place(u, u.gap), a = this.act(u);
+    return [`Μετά, ${p[0][0].toLowerCase()}${p[0].slice(1)} ${a[0]}.`, `Then ${p[1][0].toLowerCase()}${p[1].slice(1)} ${a[1]}.`];
+  }
+  /** Said just before the turn. */
+  remind(w) {
+    const [t, u] = w.turns, a = this.act(t), quick = u && u.gap < 60 ? this.act({ ...u, street: null, stay: null }) : null;
+    return [`Εδώ ${a[0]}${quick ? `, και αμέσως ${quick[0]}` : ''}.`, `${cap(a[1])} here${quick ? `, then at once ${quick[1]}` : ''}.`];
+  }
+  /** The streets that do most of the work. */
+  roads(w) {
+    const runs = [];
+    for (const l of w.legs) {
+      const last = runs.at(-1);
+      if (last?.n === l.e.name) last.len += l.e.len;
+      else runs.push({ n: l.e.name, len: l.e.len });
+    }
+    const big = runs.filter((q) => this.nav.names[q.n]?.[0] && q.len > 160).sort((a, b) => b.len - a.len).slice(0, 3);
+    const road = [...new Map(runs.filter((q) => big.includes(q)).map((q) => [q.n, both(this.nav.names[q.n])])).values()];
+    return road.length ? [`Πάρτε ${road.map((q) => q[0]).join(', μετά ')}.`, `Take ${road.map((q) => q[1]).join(', then ')}.`] : null;
+  }
+  /** The same facts for the passenger who answers in their own words. */
+  facts(w, dest) {
+    const s = (v) => (v > 0 ? 'right' : 'left');
+    let at = 0;
+    return [
+      `Now on: ${w.on ? bare(w.on[0]) : 'an unnamed street'}${w.back ? ', pointing the WRONG way: the cab has to turn around first' : ', pointing the right way'}.`,
+      `Destination: ${dest.el}, ${Math.round(w.dist / 10) * 10} m to go by road, on the ${s(w.side)} at the end.`,
+      `Next turns: ${w.turns.slice(0, 4).map((t, i) => `${i + 1}) ${i ? 'then after' : 'in'} ${Math.round(((i ? t.at - at : t.at), (at = t.at), i ? t.gap : t.at) / 10) * 10} m${t.light ? `, at traffic light number ${t.lights}` : ''}: ${t.kind === 'back' ? 'U-turn' : t.kind === 'over' ? 'straight across' : (t.kind === 'keep' ? 'keep ' : '') + s(t.side)}${t.street ? ` into ${t.street[0]}` : ''}`).join('; ') || 'none, straight on'}.`,
+      w.ahead.length ? `Side streets ahead before that: ${w.ahead.slice(0, 7).map((a) => `${a.at} m ${s(a.side)} ${bare(a.name)}${a.open ? '' : ' (one-way, no entry)'}`).join('; ')}. None of these is the way unless it is a turn above.` : '',
+    ].filter(Boolean).join('\n');
+  }
+}

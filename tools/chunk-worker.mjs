@@ -1,0 +1,661 @@
+// Builds one 250 m chunk file. All coordinates are relative to the chunk corner, in units of 2 cm.
+import fs from 'node:fs';
+import path from 'node:path';
+import { parentPort, workerData } from 'node:worker_threads';
+import ClipperLib from 'clipper-lib';
+import earcut from 'earcut';
+import * as G from './geo.mjs';
+
+const SC = 100; // clipper works in whole centimetres
+const Q = 50; // stored units per metre
+const { ptSubject, ptClip } = ClipperLib.PolyType;
+const { ctUnion, ctDifference, ctIntersection } = ClipperLib.ClipType;
+const NZ = ClipperLib.PolyFillType.pftNonZero;
+const RND = ClipperLib.JoinType.jtRound;
+const toC = (pts, ox, oz) => pts.map((p) => ({ X: Math.round((p[0] - ox) * SC), Y: Math.round((p[1] - oz) * SC) }));
+
+function op(type, subj, clip) {
+  const c = new ClipperLib.Clipper();
+  if (subj.length) c.AddPaths(subj, ptSubject, true);
+  if (clip?.length) c.AddPaths(clip, ptClip, true);
+  const out = new ClipperLib.Paths();
+  c.Execute(type, out, NZ, NZ);
+  return out;
+}
+function tree(type, subj, clip) {
+  const c = new ClipperLib.Clipper();
+  if (subj.length) c.AddPaths(subj, ptSubject, true);
+  if (clip?.length) c.AddPaths(clip, ptClip, true);
+  const out = new ClipperLib.PolyTree();
+  c.Execute(type, out, NZ, NZ);
+  return ClipperLib.JS.PolyTreeToExPolygons(out);
+}
+function offset(paths, d, end) {
+  const co = new ClipperLib.ClipperOffset(2, 12);
+  co.AddPaths(paths, RND, end);
+  const out = new ClipperLib.Paths();
+  co.Execute(out, d * SC);
+  return out;
+}
+const OPEN = ClipperLib.EndType.etOpenRound;
+const CLOSED = ClipperLib.EndType.etClosedPolygon;
+function ribbons(list) {
+  const groups = new Map();
+  for (const [pts, hw] of list) {
+    const k = Math.round(hw * 10);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(pts);
+  }
+  let all = [];
+  for (const [k, paths] of groups) all = all.concat(offset(paths, k / 10, OPEN));
+  return all.length ? op(ctUnion, all) : [];
+}
+const orient = (ring) => (G.ringArea(ring.map((p) => [p.X, p.Y])) > 0 ? ring : ring.slice().reverse());
+
+// Splits a convex polygon by the lines f(p) = k * step.
+function slice(polys, f, step) {
+  const out = [];
+  for (const poly of polys) {
+    let lo = Infinity, hi = -Infinity;
+    const v = poly.map(f);
+    for (const a of v) (lo = Math.min(lo, a)), (hi = Math.max(hi, a));
+    let k = Math.floor(lo / step + 1e-7) + 1;
+    let rest = poly, rv = v;
+    for (; k * step < hi - 1e-6 * step; k++) {
+      const c = k * step;
+      const below = [], above = [], av = [];
+      for (let i = 0; i < rest.length; i++) {
+        const j = (i + 1) % rest.length;
+        const p = rest[i], a = rv[i], q = rest[j], b = rv[j];
+        if (a <= c) below.push(p);
+        if (a >= c) above.push(p), av.push(a);
+        if ((a < c && b > c) || (a > c && b < c)) {
+          const t = (c - a) / (b - a);
+          const m = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+          below.push(m);
+          above.push(m);
+          av.push(c);
+        }
+      }
+      if (below.length > 2) out.push(below);
+      rest = above;
+      rv = av;
+      if (rest.length < 3) break;
+    }
+    if (rest.length > 2) out.push(rest);
+  }
+  return out;
+}
+const gridSlice = (polys) =>
+  slice(slice(slice(polys, (p) => p[0], G.CELL), (p) => p[1], G.CELL), (p) => p[0] + p[1], G.CELL);
+
+function triangulate(exPolys) {
+  const map = new Map();
+  const pos = [], idx = [];
+  const vert = (p) => {
+    const x = Math.round(p[0] * Q), z = Math.round(p[1] * Q);
+    const k = x * 65536 + z;
+    let i = map.get(k);
+    if (i === undefined) {
+      i = pos.length / 2;
+      map.set(k, i);
+      pos.push(x, z);
+    }
+    return i;
+  };
+  for (const ex of exPolys) {
+    const flat = [], holes = [];
+    const push = (r) => r.forEach((p) => flat.push(p.X / SC, p.Y / SC));
+    push(ex.outer);
+    for (const h of ex.holes) {
+      holes.push(flat.length / 2);
+      push(h);
+    }
+    const t = earcut(flat, holes);
+    const tris = [];
+    for (let i = 0; i < t.length; i += 3) tris.push([0, 1, 2].map((k) => [flat[t[i + k] * 2], flat[t[i + k] * 2 + 1]]));
+    for (const poly of gridSlice(tris)) {
+      const ids = poly.map(vert);
+      for (let i = 2; i < ids.length; i++) {
+        let [a, b, c] = [ids[0], ids[i - 1], ids[i]];
+        if (a === b || b === c || a === c) continue;
+        // Front face up: with z pointing south that means negative (x,z) shoelace.
+        const cr = (pos[b * 2] - pos[a * 2]) * (pos[c * 2 + 1] - pos[a * 2 + 1]) - (pos[b * 2 + 1] - pos[a * 2 + 1]) * (pos[c * 2] - pos[a * 2]);
+        if (!cr) continue;
+        if (cr > 0) [b, c] = [c, b];
+        idx.push(a, b, c);
+      }
+    }
+  }
+  return { pos, idx };
+}
+
+function along(pts, d) {
+  for (let k = 1; k < pts.length; k++) {
+    const dx = pts[k][0] - pts[k - 1][0], dz = pts[k][1] - pts[k - 1][1];
+    const l = Math.hypot(dx, dz) || 1e-6;
+    if (d <= l || k === pts.length - 1) {
+      const t = Math.min(d / l, 1);
+      return [pts[k - 1][0] + dx * t, pts[k - 1][1] + dz * t, dx / l, dz / l];
+    }
+    d -= l;
+  }
+}
+const segDist = (x, z, a, b) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1);
+  return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
+};
+
+function build(c) {
+  const ox = G.X0 + c.i * G.CHUNK, oz = G.Z0 + c.j * G.CHUNK;
+  const S = G.CHUNK;
+  const mine = (x, z) => x >= ox && x < ox + S && z >= oz && z < oz + S;
+  const rel = (v, o) => Math.round((v - o) * Q);
+  const q3 = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
+  const rect = [[{ X: 0, Y: 0 }, { X: S * SC, Y: 0 }, { X: S * SC, Y: S * SC }, { X: 0, Y: S * SC }]];
+
+  const bh = new G.Hash(20);
+  for (const b of c.buildings) bh.insert(...b.bb, b);
+  const inB = (x, z, except) => {
+    for (const b of bh.query(x, z, x, z))
+      if (b !== except && x >= b.bb[0] && x <= b.bb[2] && z >= b.bb[1] && z <= b.bb[3] && G.pointInRing(x, z, b.rings[0])) return true;
+    return false;
+  };
+  const rh = new G.Hash(20);
+  for (const e of c.edges)
+    for (let k = 1; k < e.pts.length; k++) {
+      const a = e.pts[k - 1], b = e.pts[k];
+      rh.insert(Math.min(a[0], b[0]) - 14, Math.min(a[1], b[1]) - 14, Math.max(a[0], b[0]) + 14, Math.max(a[1], b[1]) + 14, { e, a, b });
+    }
+  // Distance from a point to the nearest kerb of any (other) road; negative = on asphalt.
+  const kerbDist = (x, z, except) => {
+    let d = 14;
+    for (const s of rh.query(x, z, x, z)) if (s.e !== except) d = Math.min(d, segDist(x, z, s.a, s.b) - s.e.hw);
+    return d;
+  };
+
+  // ---- surfaces: an exact partition of the chunk, so nothing overlaps or flickers
+  const lines = c.edges.map((e) => [toC(e.pts, ox, oz), e]);
+  let asphalt = ribbons(lines.map(([p, e]) => [p, e.hw]));
+  let islands = [];
+  if (asphalt.length) {
+    const closed = offset(offset(asphalt, 2, CLOSED), -2, CLOSED); // rounds the kerb at corners
+    // ... but the strip between the two sides of an avenue stays a kerbed island
+    const gaps = offset(op(ctDifference, closed, asphalt), -0.32, CLOSED);
+    islands = gaps.length ? offset(gaps, 0.32, CLOSED).filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 7 * SC * SC) : [];
+    asphalt = islands.length ? op(ctDifference, closed, islands) : op(ctUnion, closed);
+  }
+  let walks = ribbons(lines.map(([p, e]) => [p, e.hw + e.walk]));
+  if (islands.length) walks = op(ctUnion, walks.concat(islands));
+  // How far a point is from the asphalt as it is really drawn; negative = on it.
+  const kerbLines = new G.Hash(8), rows = new Map();
+  for (const ring of asphalt)
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length], s = [a.X / SC + ox, a.Y / SC + oz, b.X / SC + ox, b.Y / SC + oz];
+      kerbLines.insert(Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3]), s);
+      for (let k = Math.floor(Math.min(s[1], s[3]) / 4); k <= Math.floor(Math.max(s[1], s[3]) / 4); k++) rows.has(k) ? rows.get(k).push(s) : rows.set(k, [s]);
+    });
+  const roadDist = (x, z, R = 3) => {
+    let d = R, inside = false;
+    for (const s of kerbLines.query(x - R, z - R, x + R, z + R)) d = Math.min(d, segDist(x, z, [s[0], s[1]], [s[2], s[3]]));
+    for (const s of rows.get(Math.floor(z / 4)) || []) if (s[1] > z !== s[3] > z && x < ((s[2] - s[0]) * (z - s[1])) / (s[3] - s[1]) + s[0]) inside = !inside;
+    return inside ? -d : d;
+  };
+  const pedW = { pedestrian: 3.6, footway: 1.1, path: 0.8, steps: 1.3, cycleway: 1.2, track: 1.4 };
+  const ped = ribbons(c.peds.filter((p) => !p.area).map((p) => [toC(p.pts, ox, oz), pedW[p.kind]]))
+    .concat(c.peds.filter((p) => p.area).map((p) => orient(toC(p.pts, ox, oz))));
+  const road = op(ctUnion, asphalt, walks);
+  const layers = {};
+  let used = op(ctUnion, road, ped);
+  layers.asphalt = tree(ctIntersection, asphalt, rect);
+  layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt), rect);
+  layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
+  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2]], ['grass', [1, 6]]]) {
+    const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
+    if (!ps.length) continue;
+    const shape = op(ctDifference, op(ctUnion, ps), used);
+    layers[name] = tree(ctIntersection, shape, rect);
+    used = op(ctUnion, used, shape);
+  }
+  layers.ground = tree(ctDifference, rect, used);
+
+  const sections = {};
+  let tris = 0;
+  for (const [name, ex] of Object.entries(layers)) {
+    if (!ex.length) continue;
+    const { pos, idx } = triangulate(ex);
+    if (!idx.length) continue;
+    tris += idx.length / 3;
+    sections[name + 'P'] = Int16Array.from(pos);
+    sections[name + 'I'] = pos.length / 2 > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx);
+  }
+
+  // ---- kerb walls (split at terrain facets so they hug the ground)
+  const kerb = [];
+  const edgeOf = (p, q) => {
+    const m = S * SC - 1;
+    return (p.X <= 1 && q.X <= 1) || (p.Y <= 1 && q.Y <= 1) || (p.X >= m && q.X >= m) || (p.Y >= m && q.Y >= m);
+  };
+  const cut = (a, b) => {
+    const ts = [0, 1];
+    for (const f of [(p) => p[0], (p) => p[1], (p) => p[0] + p[1]]) {
+      const u = f(a), v = f(b);
+      for (let k = Math.floor(Math.min(u, v) / G.CELL) + 1; k * G.CELL < Math.max(u, v); k++) ts.push((k * G.CELL - u) / (v - u));
+    }
+    ts.sort((x, y) => x - y);
+    for (let i = 1; i < ts.length; i++) {
+      if (ts[i] - ts[i - 1] < 1e-5) continue;
+      const P = (t) => [Math.round((a[0] + (b[0] - a[0]) * t) * Q), Math.round((a[1] + (b[1] - a[1]) * t) * Q)];
+      kerb.push(...P(ts[i - 1]), ...P(ts[i]));
+    }
+  };
+  const outline = (ex) => {
+    for (const { outer, holes } of ex)
+      for (const r of [outer, ...holes])
+        for (let i = 0; i < r.length; i++) {
+          const p = r[i], q = r[(i + 1) % r.length];
+          if (edgeOf(p, q)) continue;
+          const a = [p.X / SC, p.Y / SC], b = [q.X / SC, q.Y / SC];
+          cut(a, b);
+        }
+  };
+  outline(layers.asphalt); // everything except asphalt sits one kerb higher
+  sections.kerb = Int16Array.from(kerb);
+
+  // ---- where people can walk: every few metres on both sides of a street, how far out from the kerb there is pavement
+  const paths = [];
+  for (const e of c.edges) {
+    if (e.cls >= 6) continue;
+    for (let k = 0, d = G.STRIDE / 2; d < e.len; k++, d += G.STRIDE) {
+      const [x, z, dx, dz] = along(e.pts, d);
+      if (!mine(x, z)) continue;
+      for (const s of [1, -1]) {
+        const at = (o) => [x - dz * s * (e.hw + o), z + dx * s * (e.hw + o)];
+        let mask = 0, first = 0;
+        G.STEPS.forEach((o, i) => {
+          if (i && o > e.walk - 0.25) return;
+          const q = at(o);
+          if (roadDist(...q) >= 0.3 && !inB(...q)) (mask |= 1 << i), (first ||= o);
+        });
+        // a strip with traffic on its far side as well is a median, not a pavement
+        if (mask) for (let o = first + 0.6; o < first + 8; o += 0.6) {
+          const q = at(o);
+          if (inB(...q)) break;
+          if (roadDist(...q, 1) < 0) { mask = 0; break; }
+        }
+        if (mask) paths.push(e.i, s, k, mask);
+      }
+    }
+  }
+
+  // ---- markings, parked cars, street trees, lamps
+  const mark = [], cars = [], trees = [], lamps = [];
+  const line = (x0, z0, x1, z1, w, type) => {
+    if (mine((x0 + x1) / 2, (z0 + z1) / 2)) mark.push(rel(x0, ox), rel(z0, oz), rel(x1, ox), rel(z1, oz), Math.round(w * 100), type);
+  };
+  const runLine = (e, off, from, to, dash, gap, w, type) => {
+    for (let d = from; d < to - 0.4; d += dash + gap) {
+      const a = along(e.pts, d), b = along(e.pts, Math.min(d + dash, to));
+      line(a[0] - a[3] * off, a[1] + a[2] * off, b[0] - b[3] * off, b[1] + b[2] * off, w, type);
+    }
+  };
+  const planted = new G.Hash(8);
+  const plant = (x, z, gap) => {
+    for (const t of planted.query(x - gap, z - gap, x + gap, z + gap)) if (Math.hypot(t[0] - x, t[1] - z) < gap) return false;
+    planted.insert(x, z, x, z, [x, z]);
+    return true;
+  };
+  for (const e of c.edges) {
+    if (e.cls >= 6) continue;
+    const wide = e.hw * 2;
+    let parkR = 0, parkL = 0;
+    if (e.cls === 4) (parkR = wide >= 6.2 ? 1 : 0), (parkL = wide >= 8.2 ? 1 : 0);
+    else if (e.cls === 3 && !e.lanes) (parkR = wide >= 7.6 ? 1 : 0), (parkL = 0);
+    const zebraA = e.sa && e.len > 26, zebraB = e.sb && e.len > 26;
+    const from = e.ta + (zebraA ? 4.6 : 0), to = e.len - e.tb - (zebraB ? 4.6 : 0);
+    if (e.cls <= 3 && to - from > 6) {
+      const free = wide - (parkR + parkL) * 2;
+      const shift = (parkL - parkR) * 1;
+      if (e.one) {
+        const n = Math.max(1, e.lanes || Math.floor(free / 3.1));
+        const lw = Math.min(free / n, 3.6);
+        for (let k = 1; k < n; k++) runLine(e, shift + (k - n / 2) * lw, from, to, 3, 4.5, 0.12, 0);
+      } else if (e.cls <= 1) {
+        for (const s of [-0.13, 0.13]) runLine(e, shift + s, from, to, 6, 0, 0.1, 0);
+      } else runLine(e, shift, from, to, 3, 3, 0.12, 0);
+      if (e.cls <= 1) for (const s of [-1, 1]) runLine(e, s * (e.hw - 0.3), from, to, 6, 0, 0.12, s > 0 && e.lanes >= 3 ? 1 : 0);
+    }
+    for (const [on, node, incoming] of [[zebraA, e.ta, !e.one], [zebraB, e.len - e.tb, true]]) {
+      if (!on) continue;
+      const dir = node === e.ta ? 1 : -1;
+      const [x, z, dx, dz] = along(e.pts, node + dir * 1.6);
+      for (let l = -e.hw + 0.5; l <= e.hw - 0.4; l += 1)
+        line(x - dz * l - dx * 1.4, z + dx * l - dz * 1.4, x - dz * l + dx * 1.4, z + dx * l + dz * 1.4, 0.5, 0);
+      if (incoming) {
+        const [sx, sz, sdx, sdz] = along(e.pts, node + dir * 4.1);
+        // Only across the half of the road that approaches the junction.
+        const l0 = e.one ? -e.hw + 0.3 : dir < 0 ? 0.1 : -e.hw + 0.3;
+        const l1 = e.one ? e.hw - 0.3 : dir < 0 ? e.hw - 0.3 : -0.1;
+        line(sx - sdz * l0, sz + sdx * l0, sx - sdz * l1, sz + sdx * l1, 0.4, 0);
+      }
+    }
+    // parked cars
+    for (const [on, s] of [[parkR, 1], [parkL, -1]]) {
+      if (!on) continue;
+      const busy = 0.55 + 0.4 * G.rnd(e.i, 3);
+      for (let d = Math.max(e.ta, 1) + 5.5, k = 0; d < e.len - Math.max(e.tb, 1) - 5.5; d += 5.3, k++) {
+        const r = G.rnd(e.i, k, s + 7);
+        if (r > busy) continue;
+        const [x, z, dx, dz] = along(e.pts, d + (r - 0.3) * 0.5);
+        const off = s * (e.hw - 1.0 - r * 0.12);
+        const px = x - dz * off, pz = z + dx * off;
+        if (!mine(px, pz) || kerbDist(px, pz, e) < 2.6 || inB(px, pz)) continue;
+        const back = s < 0 && !e.one ? Math.PI : 0;
+        cars.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(dz, dx) + back + (r - 0.3) * 0.06), Math.floor(G.rnd(e.i, k, s + 90) * 1000));
+      }
+    }
+    if (e.park) {
+      // cars left along the right-hand kerb of narrow one-way streets
+      for (let d = Math.max(from, 1) + 3.4, k = 0; d < to - 4.4; k++) {
+        const r = G.rnd(e.i, k, 61), r2 = G.rnd(e.i, k, 62), [x, z, dx, dz] = along(e.pts, d), off = e.hw - 0.98 - r * 0.06, px = x - dz * off, pz = z + dx * off;
+        d += 4.75 + r2 * 0.9;
+        if (G.rnd(e.i, k, 63) < 0.17 || !mine(px, pz) || kerbDist(px, pz, e) < 2.6 || inB(px, pz)) continue;
+        cars.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(dz, dx) + (r2 - 0.5) * 0.03 + (G.rnd(e.i, k, 64) < 0.1 ? Math.PI : 0)), Math.floor(G.rnd(e.i, k, 65) * 1000));
+      }
+    }
+    // street trees: some streets are leafy, some bare
+    if (e.walk >= 1.4 && e.cls <= 4) {
+      const leafy = G.rnd(e.name || e.i, 11) * 0.6 + (e.cls <= 3 ? 0.35 : 0.12);
+      const kind = 0; // nerantzies, like most pavements in town
+      for (const s of [-1, 1])
+        for (let d = Math.max(e.ta, 2) + 3, k = 0; d < e.len - Math.max(e.tb, 2) - 3; d += kind === 0 ? 7.5 : 10, k++) {
+          const r = G.rnd(e.i, k, s + 30);
+          if (r > leafy) continue;
+          const [x, z, dx, dz] = along(e.pts, d);
+          let off = s * (e.hw + 0.7), px = x - dz * off, pz = z + dx * off;
+          const across = kerbDist(px, pz, e);
+          if (across > -0.6 && across < 3.4) (off += (s * (across - 0.7)) / 2), (px = x - dz * off), (pz = z + dx * off); // one row down the middle of an island
+          if (!mine(px, pz) || inB(px, pz) || inB(px - dz * s * 0.9, pz + dx * s * 0.9) || kerbDist(px, pz) < 0.45 || roadDist(px, pz) < 0.42) continue;
+          if (!plant(px, pz, across < 3.4 ? 5.5 : 3.2)) continue;
+          trees.push(rel(px, ox), rel(pz, oz), kind, Math.round((0.75 + 0.45 * G.rnd(e.i, k, 31)) * (e.gap < 5.5 ? 0.72 : 1) * 100));
+        }
+      for (let d = Math.max(e.ta, 2) + 5, k = 0; d < e.len - 4; d += 27, k++) {
+        const s = k % 2 ? 1 : -1;
+        const [x, z, dx, dz] = along(e.pts, d);
+        const off = s * (e.hw + 0.35);
+        const px = x - dz * off, pz = z + dx * off;
+        if (!mine(px, pz) || inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18) continue;
+        lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
+      }
+    }
+  }
+  for (const [x, z] of c.trees)
+    if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), 0, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
+  // park and hillside trees on a jittered lattice
+  const step = 7;
+  const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2 || p.kind === 6).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
+  if (parks.length)
+    for (let gx = Math.floor(ox / step); gx * step < ox + S; gx++)
+      for (let gz = Math.floor(oz / step); gz * step < oz + S; gz++) {
+        const x = (gx + 0.15 + 0.7 * G.rnd(gx, gz, 1)) * step, z = (gz + 0.15 + 0.7 * G.rnd(gx, gz, 2)) * step;
+        if (!mine(x, z)) continue;
+        const p = parks.find((p) => G.pointInRing(x, z, p.ring));
+        if (!p) continue;
+        const r = G.rnd(gx, gz, 3);
+        if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
+        if (inB(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
+        let onPath = false;
+        for (const f of c.peds) {
+          if (f.area) onPath = G.pointInRing(x, z, f.pts);
+          else for (let k = 1; k < f.pts.length && !onPath; k++) onPath = segDist(x, z, f.pts[k - 1], f.pts[k]) < pedW[f.kind] + 0.8;
+          if (onPath) break;
+        }
+        if (onPath) continue;
+        const t = G.rnd(gx, gz, 6);
+        const kind = p.kind === 2 ? (t < 0.8 ? 2 : t < 0.92 ? 3 : 1) : p.kind === 6 ? (t < 0.7 ? 3 : 2) : t < 0.26 ? 2 : t < 0.4 ? 3 : t < 0.8 ? 0 : 1;
+        trees.push(rel(x, ox), rel(z, oz), kind, Math.round((0.75 + 0.6 * G.rnd(gx, gz, 7)) * 100));
+      }
+
+  // ---- junctions: signals and street name signs
+  const signals = [], signs = [];
+  for (const n of c.nodes) {
+    if (!mine(n.x, n.z)) continue;
+    const arms = n.arms.slice().sort((a, b) => a.ang - b.ang);
+    if (n.sig)
+      for (const a of arms) {
+        if (!a.in || a.len < 26) continue;
+        let trim = 0;
+        for (const b of arms) if (b !== a) trim = Math.max(trim, b.hw);
+        trim += 1.6 + 4.1;
+        const cx = Math.cos(a.ang), cz = Math.sin(a.ang);
+        // the pole stands on the nearest bit of pavement to the right of the stop line
+        let x = 0, z = 0, ok = false;
+        for (let o = 0.45; o < 4 && !ok; o += 0.35) (x = n.x + cx * trim + cz * (a.hw + o)), (z = n.z + cz * trim - cx * (a.hw + o)), (ok = roadDist(x, z) > 0.2 && !inB(x, z));
+        if (!ok) continue;
+        signals.push(rel(x, ox), rel(z, oz), q3(a.ang), n.cl, Math.abs(Math.cos(a.ang - n.axis)) > 0.7 ? 0 : 1);
+      }
+    let placed = 0;
+    for (let i = 0; i < arms.length && placed < 2; i++) {
+      const a = arms[i], b = arms[(i + 1) % arms.length];
+      if (!a.name[0] || !b.name[0] || a.name[0] === b.name[0]) continue;
+      const th = (b.ang - a.ang + Math.PI * 2) % (Math.PI * 2);
+      if (th < 0.7 || th > 2.7) continue;
+      let x = 0, z = 0, ok = false;
+      for (let o = 0.7; o < 2.4 && !ok; o += 0.15) {
+        const wa = (a.hw + o) / Math.sin(th), wb = (b.hw + o) / Math.sin(th);
+        (x = n.x + Math.cos(a.ang) * wb + Math.cos(b.ang) * wa), (z = n.z + Math.sin(a.ang) * wb + Math.sin(b.ang) * wa), (ok = roadDist(x, z) > 0.25);
+        if (inB(x, z)) break;
+      }
+      if (!ok || inB(x, z)) continue;
+      signs.push([rel(x, ox), rel(z, oz), q3(a.ang), a.name[0], a.name[1], q3(b.ang), b.name[0], b.name[1]]);
+      placed++;
+    }
+  }
+
+  // ---- buildings owned by this chunk
+  const bld = [];
+  let nb = 0;
+  const walls = [];
+  for (const b of c.buildings) {
+    const own = mine(b.cx, b.cz);
+    const recs = [];
+    for (const r of b.rings) {
+      recs.push(r.length);
+      for (let i = 0; i < r.length; i++) {
+        const p = r[i], q = r[(i + 1) % r.length];
+        const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+        const nx = dz / l, nz = -dx / l;
+        const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
+        let flag = 2;
+        if (inB(mx + nx * 0.6, mz + nz * 0.6, b)) flag = 0;
+        else {
+          for (const s of rh.query(mx, mz, mx, mz)) {
+            if (s.e.cls >= 6) continue;
+            const sx = s.b[0] - s.a[0], sz = s.b[1] - s.a[1], sl = Math.hypot(sx, sz) || 1;
+            if (Math.abs((nx * sx + nz * sz) / sl) > 0.75) continue; // wall is side-on to this street
+            const side = (s.a[0] + sx / 2 - mx) * nx + (s.a[1] + sz / 2 - mz) * nz;
+            if (side > 0 && segDist(mx, mz, s.a, s.b) < s.e.hw + 9 && !inB(mx + nx * 2.5, mz + nz * 2.5, b)) {
+              flag = 1;
+              break;
+            }
+          }
+        }
+        // fronts across a square or a wide pavement, with nothing in between
+        if (flag === 2 && l > 3) {
+          for (const s of rh.query(mx - 22, mz - 22, mx + 22, mz + 22)) {
+            if (s.e.cls >= 5) continue;
+            const sx = s.b[0] - s.a[0], sz = s.b[1] - s.a[1];
+            const t = Math.min(Math.max(((mx - s.a[0]) * sx + (mz - s.a[1]) * sz) / (sx * sx + sz * sz || 1), 0), 1);
+            const ex = s.a[0] + sx * t - mx, ez = s.a[1] + sz * t - mz, d = Math.hypot(ex, ez);
+            if (d > s.e.hw + 34 || (ex * nx + ez * nz) / d < 0.75) continue;
+            let open = true;
+            for (let k = 1.5; k < d && open; k += 2) open = !inB(mx + (ex / d) * k, mz + (ez / d) * k);
+            if (open) {
+              flag = 1;
+              break;
+            }
+          }
+        }
+        if (flag === 1) walls.push({ p, dx: dx / l, dz: dz / l, l, nx, nz, used: [], h: b.height });
+        recs.push(rel(p[0], ox), rel(p[1], oz), flag);
+      }
+    }
+    if (!own) continue;
+    nb++;
+    bld.push(b.style, b.levels, Math.round(b.height * 10), b.seed, Math.min(Math.round(b.area), 32000), b.rings.length, ...recs);
+  }
+
+  // ---- shop signs
+  const shops = [], kiosks = [];
+  for (const p of c.pois) {
+    if (!mine(p.x, p.z)) continue;
+    if (p.kind === 3) {
+      const near = kiosks.some((k) => Math.hypot(k[0] - rel(p.x, ox), k[1] - rel(p.z, oz)) < 5 * Q);
+      if (!near && !inB(p.x, p.z) && roadDist(p.x, p.z) > (p.w ? 0.4 : 1)) kiosks.push([rel(p.x, ox), rel(p.z, oz), q3(p.a ?? G.rnd(p.x, p.z) * 3), Math.round((p.w ?? 2.8) * 100)]);
+      continue;
+    }
+    let bd = 14, hit = null;
+    for (const w of walls) {
+      if (w.l < 2.6) continue;
+      const t = Math.min(Math.max((p.x - w.p[0]) * w.dx + (p.z - w.p[1]) * w.dz, 0), w.l);
+      const d = Math.hypot(w.p[0] + w.dx * t - p.x, w.p[1] + w.dz * t - p.z);
+      if (d < bd) (bd = d), (hit = { w, t });
+    }
+    if (!hit) continue;
+    const { w } = hit;
+    const width = Math.min(Math.max(p.name.length * 0.27, 1.8), 4.6, w.l - 0.4);
+    const half = width / 2 + 0.15;
+    let spot = null;
+    for (let s = 0; s < w.l && spot === null; s += 0.5)
+      for (const t of [hit.t + s, hit.t - s])
+        if (t >= half && t <= w.l - half && w.used.every((u) => Math.abs(u[0] - t) > u[1] + half)) {
+          spot = t;
+          break;
+        }
+    if (spot === null) continue;
+    w.used.push([spot, half]);
+    shops.push([rel(w.p[0] + w.dx * spot, ox), rel(w.p[1] + w.dz * spot, oz), q3(Math.atan2(w.nz, w.nx)), Math.round(width * 100), p.name, p.kind]);
+  }
+
+  // ---- what stands about on Athenian pavements
+  // 0 scooter, 1 wheelie bins, 2 planter, 3 telecom cabinet, 4 bus shelter, 5 bench, 6 bollard, 7 litter bin
+  const stuff = [], wires = [], taken = new G.Hash(6);
+  const spot = (x, z, r) => taken.insert(x - r, z - r, x + r, z + r, [x, z, r]);
+  for (let k = 0; k < trees.length; k += 4) spot(ox + trees[k] / Q, oz + trees[k + 1] / Q, 0.45);
+  for (let k = 0; k < lamps.length; k += 4) spot(ox + lamps[k] / Q, oz + lamps[k + 1] / Q, 0.3);
+  for (let k = 0; k < signals.length; k += 5) spot(ox + signals[k] / Q, oz + signals[k + 1] / Q, 0.5);
+  for (const k of kiosks) spot(ox + k[0] / Q, oz + k[1] / Q, 2.6);
+  const put = (x, z, a, type, r, kerb = r) => {
+    if (!mine(x, z) || inB(x, z) || roadDist(x, z) < kerb) return false;
+    for (const t of taken.query(x - r, z - r, x + r, z + r)) if (Math.hypot(t[0] - x, t[1] - z) < t[2] + r) return false;
+    for (let k = 0; k < 6; k++) if (inB(x + Math.cos(k * 1.05) * (r + 0.25), z + Math.sin(k * 1.05) * (r + 0.25))) return false;
+    stuff.push(rel(x, ox), rel(z, oz), q3(a), type);
+    spot(x, z, r);
+    return true;
+  };
+  for (const e of c.edges) {
+    if (e.cls >= 6 || e.walk < 1.1) continue;
+    const parked = e.cls === 4 && e.hw * 2 >= 6.2;
+    for (const s of [-1, 1])
+      for (let d = Math.max(e.ta, 2) + 5, k = 0; d < e.len - Math.max(e.tb, 2) - 5; d += 5.5, k++) {
+        const r = G.rnd(e.i, k, s + 80);
+        const at = (dd, o) => {
+          const [x, z, dx, dz] = along(e.pts, dd);
+          return [x - dz * s * (e.hw + o), z + dx * s * (e.hw + o), Math.atan2(dz, dx)];
+        };
+        const busy = e.cls <= 3 ? 1.25 : 1;
+        if (r < 0.15 * busy) {
+          for (let q = 0; q < 1 + Math.floor(r * 20); q++) {
+            const [x, z, a] = at(d + q * 0.85, e.walk > 1.8 ? 1.0 : 0.72);
+            put(x, z, a + s * (e.walk > 1.8 ? 1.15 : 0.25) + (G.rnd(e.i, k, q + 5) - 0.5) * 0.3, 0, 0.36, 0.3);
+          }
+        } else if (r < 0.19 && e.cls >= 3 && !(parked && s > 0)) {
+          for (let q = 0; q < 2; q++) {
+            const [x, z, a] = at(d + q * 1.45, 0.62);
+            put(x, z, a + (s > 0 ? 0 : Math.PI) + (G.rnd(e.i, k, q) - 0.5) * 0.25, 1, 0.6, 0.05);
+          }
+        } else if (r < 0.215) {
+          const [x, z, a] = at(d, e.walk - 0.35);
+          put(x, z, a + (s > 0 ? 0 : Math.PI), 3, 0.28, 0.5);
+        } else if (r < 0.25 && e.walk > 2.2) {
+          const [x, z, a] = at(d, 0.75);
+          put(x, z, a, 2, 0.6, 0.2);
+        } else if (r < 0.31 && e.cls >= 3) {
+          for (let q = 0; q < 4; q++) {
+            const [x, z, a] = at(d + q * 1.35, 0.3);
+            put(x, z, a, 6, 0.1, 0.12);
+          }
+        } else if (r < 0.345) {
+          const [x, z, a] = at(d, 0.45);
+          put(x, z, a + (s > 0 ? 0 : Math.PI), 7, 0.25, 0.2);
+        }
+      }
+    if (e.cls <= 2 && e.walk > 2 && e.len > 70 && G.rnd(e.i, 90) < 0.5) {
+      const [x, z, dx, dz] = along(e.pts, e.len * 0.5);
+      put(x - dz * (e.hw + 1.7), z + dx * (e.hw + 1.7), Math.atan2(dz, dx), 4, 1.9, 0.7);
+    }
+    // trolleybus wires over the avenues
+    if (e.cls <= 2 && e.hw > 4) {
+      const rows = e.one ? [-0.25, 0.25] : [e.hw * 0.45 - 0.25, e.hw * 0.45 + 0.25, -e.hw * 0.45 - 0.25, -e.hw * 0.45 + 0.25];
+      const n = Math.max(1, Math.round(e.len / 13));
+      for (let k = 0; k < n; k++) {
+        const a = along(e.pts, (e.len * k) / n), b = along(e.pts, (e.len * (k + 1)) / n);
+        if (!mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
+        for (const o of rows) wires.push(rel(a[0] - a[3] * o, ox), rel(a[1] + a[2] * o, oz), 56, rel(b[0] - b[3] * o, ox), rel(b[1] + b[2] * o, oz), 56);
+        if (k % 2) {
+          const w = e.hw + 0.35;
+          wires.push(rel(a[0] - a[3] * w, ox), rel(a[1] + a[2] * w, oz), 66, rel(a[0], ox), rel(a[1], oz), 58, rel(a[0], ox), rel(a[1], oz), 58, rel(a[0] + a[3] * w, ox), rel(a[1] - a[2] * w, oz), 66);
+        }
+      }
+    }
+  }
+  // benches and planters along the paths of squares and parks
+  for (const f of c.peds) {
+    if (f.area || !/^(footway|pedestrian)$/.test(f.kind)) continue;
+    let len = 0;
+    for (let k = 1; k < f.pts.length; k++) len += Math.hypot(f.pts[k][0] - f.pts[k - 1][0], f.pts[k][1] - f.pts[k - 1][1]);
+    for (let d = 5, k = 0; d < len - 4; d += 9, k++) {
+      const [x, z, dx, dz] = along(f.pts, d), r = G.rnd(Math.round(x), Math.round(z), 60), s = r * 40 % 2 < 1 ? 1 : -1, o = pedW[f.kind] + 0.1;
+      if (r < 0.22) put(x - dz * s * o, z + dx * s * o, Math.atan2(dz, dx) + (s > 0 ? 0 : Math.PI), 5, 0.8, 1.6);
+      else if (r < 0.3) put(x - dz * s * o, z + dx * s * o, Math.atan2(dz, dx), 2, 0.6, 1.6);
+      if (k % 2 === 0 && Math.hypot(x - 8, z + 7) > 75) put(x + dz * s * o, z - dx * s * o, 0, 8, 0.25, 1);
+    }
+  }
+  sections.stuff = Int16Array.from(stuff);
+  sections.wires = Int16Array.from(wires);
+  sections.mark = Int16Array.from(mark);
+  sections.cars = Int16Array.from(cars);
+  sections.trees = Int16Array.from(trees);
+  sections.lamps = Int16Array.from(lamps);
+  sections.signals = Int16Array.from(signals);
+  sections.bld = Int16Array.from(bld);
+
+  // ---- write
+  const head = { s: {}, nb, signs, shops, kiosks };
+  let off = 0;
+  const parts = [];
+  for (const [k, a] of Object.entries(sections)) {
+    if (!a.length) continue;
+    head.s[k] = [a.BYTES_PER_ELEMENT === 4 ? 'u4' : a instanceof Uint16Array ? 'u2' : 'i2', off, a.length];
+    const buf = Buffer.from(a.buffer, a.byteOffset, a.byteLength);
+    const pad = (4 - (buf.length % 4)) % 4;
+    parts.push(buf, Buffer.alloc(pad));
+    off += buf.length + pad;
+  }
+  let json = Buffer.from(JSON.stringify(head), 'utf8');
+  json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 32)]);
+  const len = Buffer.alloc(4);
+  len.writeUInt32LE(json.length);
+  const file = Buffer.concat([len, json, ...parts]);
+  fs.writeFileSync(path.join(workerData.out, `${c.i}_${c.j}.bin`), file);
+  return [{
+    MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: kerb.length / 4, marks: mark.length / 6, cars: cars.length / 4,
+    trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, signs: signs.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, wires: wires.length / 6,
+  }, paths];
+}
+
+parentPort.on('message', (c) => {
+  const [stats, paths] = build(c);
+  parentPort.postMessage({ i: c.i, j: c.j, stats, paths });
+});
