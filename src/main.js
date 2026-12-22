@@ -107,7 +107,12 @@ record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 hud.stats(fares);
-fares.talk.ready.then(() => hud.talks(fares.talk.on));
+fares.talk.ready.then(() => hud.talks(fares.talk.can));
+hud.onKeys = async (keys) => {
+  const wrong = await fares.talk.keys(keys);
+  if (!wrong) hud.talks(fares.talk.can);
+  return wrong;
+};
 hud.onAllow = () => (sound.start(), fares.talk.allow());
 hud.onArrow = () => fares.arrow();
 hud.onAnswer = (i) => fares.answer(i);

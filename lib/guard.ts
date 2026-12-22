@@ -6,6 +6,10 @@ import { db, rows } from './db';
 import { key, secret } from './keys';
 
 export const today = sql`(now() at time zone 'Europe/Athens')::date`;
+/** The hour in Athens when everybody gets new conversations. */
+export const OPENS = 7;
+/** What is counted for the limits is counted from that hour until the same hour of the next day, under the date it began. */
+export const round = sql`((now() at time zone 'Europe/Athens') - ${OPENS} * interval '1 hour')::date`;
 
 export const sign = (what: string) => createHmac('sha256', secret()).update(what).digest('base64url');
 /** «value.signature», if we signed it ourselves. */
@@ -47,22 +51,34 @@ const LIMITS = {
 } as const;
 export type Kind = keyof typeof LIMITS;
 
-/** Counts one more, and says who has had enough: this player, or everybody. What is refused is not counted, or one player could use up everybody's day. */
-export async function limited(kind: Kind, player: string, headers: Headers): Promise<'you' | 'all' | null> {
-  const [one, address, share] = LIMITS[kind], all = Math.ceil(share * EVERYBODY());
-  const add = (k: string, max: number, after = sql`true`) => sql`insert into usage (day, key, n) select ${today}, ${k}, 1 where ${max}::int > 0 and ${after} on conflict (day, key) do update set n = usage.n + 1 where usage.n < ${max}::int returning 1`;
+/** Counts one more, and says who has had enough: this player, or everybody. What is refused is not counted, or one player could use up everybody's day.
+    own: with keys of their own they may go on for ten times as long, and take nothing from the others. */
+export async function limited(kind: Kind, player: string, headers: Headers, own = false): Promise<'you' | 'all' | null> {
+  const [one, address, share] = LIMITS[kind].map((n) => (own ? n * 10 : n)), all = own ? 2e9 : Math.ceil(share * EVERYBODY()), what = own ? `own-${kind}` : kind;
+  const add = (k: string, max: number, after = sql`true`) => sql`insert into usage (day, key, n) select ${round}, ${k}, 1 where ${max}::int > 0 and ${after} on conflict (day, key) do update set n = usage.n + 1 where usage.n < ${max}::int returning 1`;
   const [r] = await rows<{ you: number; all: number }>(sql`
-    with a as (${add(`player:${player}:${kind}`, one)}), b as (${add(`ip:${where(headers)}:${kind}`, address, sql`exists (select from a)`)}), c as (${add(`all:${kind}`, all, sql`exists (select from b)`)})
+    with a as (${add(`player:${player}:${what}`, one)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(`all:${what}`, all, sql`exists (select from b)`)})
     select (select count(*) from b)::int as you, (select count(*) from c)::int as all`);
   return !r.you ? 'you' : !r.all ? 'all' : null;
 }
-/** Whether everybody together has used up the day, without counting. */
-export async function full() {
-  const [r] = await rows<{ n: number }>(sql`select n from usage where day = ${today} and key = 'all:turn'`);
-  return (r?.n || 0) >= EVERYBODY();
+/** An account of ours has nothing left. Nobody asks it again for a while, and then somebody finds out whether it has been filled. */
+const REST = 10; // minutes
+let dryAt = 0;
+export const dry = () => Date.now() - dryAt < REST * 60e3;
+export async function ranDry(account: 'claude' | 'voice') {
+  dryAt = Date.now();
+  await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${Math.floor(dryAt / 60e3)}) on conflict (day, key) do update set n = excluded.n returning n`);
+}
+/** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, or an account of ours is empty. */
+export async function closed(player: string | null): Promise<'all' | 'you' | 'dry' | null> {
+  const [r] = await rows<{ used: number | null; one: number | null; dry: number | null }>(sql`
+    select (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
+  if ((r.used || 0) >= EVERYBODY()) return 'all';
+  if ((r.one || 0) >= LIMITS.turn[0]) return 'you';
+  return Date.now() / 60e3 - (r.dry || 0) < REST ? 'dry' : null;
 }
 /** Too much from one address in a day to be people: shifts, and letters of notes. */
-const CROWD = { start: 300, log: 8e6 };
+const CROWD = { start: 300, log: 8e6, keys: 60 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];

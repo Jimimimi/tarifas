@@ -3,16 +3,17 @@ import { cookies } from 'next/headers';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { maybeDb } from '@/lib/db';
-import { PLAYER, count, full, limited, ours, signed } from '@/lib/guard';
+import { OPENS, PLAYER, closed, count, crowded, dry, limited, ours, ranDry, signed } from '@/lib/guard';
 import { key, secret } from '@/lib/keys';
+import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
 import { answer, late } from '@/lib/talk/answer';
-import { services, type Quick } from '@/lib/talk/services';
+import { DRY, services, type Quick } from '@/lib/talk/services';
 
 export const maxDuration = 60;
 
 const used = new Map<string, number>(); // since the last time it was written down
-const S = services(key, (what, n) => void used.set(what, (used.get(what) || 0) + n));
+const HOUSE = services(key, (what, n) => void used.set(what, (used.get(what) || 0) + n));
 const write = () => {
   const e = Object.fromEntries([...used].map(([k, n]) => ['used:' + k, n]));
   used.clear();
@@ -53,30 +54,71 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
   if ((await params).what !== 'status') return json({ error: 'no such thing' }, 404);
   try {
     if (!secret() || !(await maybeDb())) return json(OFF);
-    return json((await full()) ? { ...OFF, full: true } : S.can());
+    const jar = await cookies(), S = own(jar);
+    if (S) return json({ ...S.can(), own: true, opens: OPENS });
+    const full = await closed(signed(jar.get(PLAYER)?.value, 'player'));
+    return json({ ...(full ? { ...OFF, full } : HOUSE.can()), opens: OPENS });
   } catch (e) {
     console.warn('[talk] database:', (e as Error).message);
     return json(OFF);
   }
 }
 
+/** A player brings keys of their own. */
+async function bring(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
+  try {
+    if (!secret() || !(await maybeDb())) return json({ error: 'closed' }, 503);
+    if (await crowded(req.headers, 'keys')) return json({ error: 'enough' }, 429);
+    const keys = Keys.safeParse(await req.json());
+    if (!keys.success) return json({ error: keys.error.issues[0].path[0] ?? 'keys', why: 'key' }, 400);
+    const bad = await wrong(keys.data);
+    if (bad) return json(bad, 400);
+    put(jar, keys.data);
+    return json({ ok: true });
+  } catch (e) {
+    console.warn('[talk] keys:', (e as Error).name); // never what was in them
+    return json({ error: 'failed' }, 502);
+  }
+}
+export async function DELETE(req: Request, { params }: RouteContext<'/talk/[what]'>) {
+  if ((await params).what !== 'keys' || !ours(req)) return json({ error: 'no such thing' }, 404);
+  drop(await cookies());
+  return json({ ok: true });
+}
+
 export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'>) {
-  const { what } = await params, player = ours(req) && signed((await cookies()).get(PLAYER)?.value, 'player');
+  const { what } = await params, jar = await cookies(), player = ours(req) && signed(jar.get(PLAYER)?.value, 'player');
+  if (what === 'keys' && ours(req)) return bring(req, jar);
   if (!player) return json({ error: 'not yours' }, 403);
   if (!Object.hasOwn(ASK, what)) return json({ error: 'no such thing' }, 404);
   try {
     const raw = await req.text();
     if (raw.length > 60_000) return json({ error: 'too long' }, 413);
-    const q = JSON.parse(raw), can = S.can();
+    const mine = own(jar), S = mine || HOUSE, q = JSON.parse(raw), can = S.can();
     const parsed = ASK[what as keyof typeof ASK].safeParse(q);
     if (!parsed.success) return json({ error: 'not understood', at: parsed.error.issues[0].path.join('.') }, 400);
-    const tired = await limited(what as keyof typeof ASK, player, req.headers);
+    const tired = !mine && dry() && what !== 'judge' ? 'dry' : await limited(what as keyof typeof ASK, player, req.headers, !!mine);
     if (tired) return json({ error: 'enough', who: tired }, 429);
+    /** Whose account is empty, if that is what went wrong. */
+    const empty = async (why: string | undefined, account: 'claude' | 'voice') => {
+      if (!why || !DRY.test(why)) return null;
+      if (mine) return 'own';
+      await ranDry(account);
+      return 'dry';
+    };
 
-    if (what === 'ear') return json(await S.ear());
+    if (what === 'ear') {
+      try {
+        return json(await S.ear());
+      } catch (e) {
+        const who = await empty((e as Error).message, 'voice');
+        if (who) return json({ error: 'enough', who }, 429);
+        throw e;
+      }
+    }
     if (what === 'judge') {
-      const { ride, talk } = parsed.data as z.infer<typeof Judge>, own = await said(player, ride);
-      const v = await S.judge(own.length ? own : talk);
+      const { ride, talk } = parsed.data as z.infer<typeof Judge>, kept = await said(player, ride);
+      const v = await S.judge(kept.length ? kept : talk);
       after(() => Promise.all([judged(player, ride, v), write()]));
       return json(v);
     }
@@ -91,18 +133,25 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
         await voice.end();
         await Promise.race([voice.over, late(15_000)]);
         voice.close();
+        const dried = await empty(voice.error, 'voice');
+        if (dried) out({ t: 'enough', who: dried });
       });
     }
     const t = parsed.data as Turn;
     return lines(req, async (out, gone) => {
       const voice = can.speak ? S.voice(t.who, t.english) : null, kept = heard(player, t).catch((e) => (console.warn('[talk] not kept:', e.message), null));
-      let quick: Quick = {}, reply = '';
+      let quick: Quick = {}, reply = '', failed = '';
       await answer(S, { ...t, ride: t.scene }, (m) => {
         if (m.t === 'quick') quick = m as Quick;
         if (m.t === 'say') reply += m.text;
         if (m.t === 'words' && m.line) reply = m.line as string;
-        out(m);
+        if (m.t === 'end' && m.error) failed = m.error as string;
+        else out(m);
       }, gone, voice).finally(() => voice?.close());
+      // the page stops reading at the end
+      const dried = await empty(failed, voice?.error === failed ? 'voice' : 'claude');
+      if (dried) out({ t: 'enough', who: dried });
+      if (failed) out({ t: 'end', error: failed });
       const id = await kept;
       if (id) await replied(id, reply.replace(/\[[a-z ]+\]\s*/gi, '').trim(), quick);
     });

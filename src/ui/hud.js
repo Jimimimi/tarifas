@@ -18,6 +18,15 @@ const two = (n) => String(Math.floor(n)).padStart(2, '0'), oclock = (hour) => `$
 const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
 
+/** What is wrong with a key, and what to do about it. */
+function wrongKey({ error, why }) {
+  const name = { anthropic: 'της Anthropic', eleven: 'της ElevenLabs' }[error];
+  if (!name) return error === 'enough' ? 'Πολλές δοκιμές για σήμερα. Ξαναδοκιμάστε αύριο.' : 'Δεν μπορέσαμε να τα δοκιμάσουμε. Ξαναπροσπαθήστε σε λίγο.';
+  if (why === 'credit') return `Ο λογαριασμός ${name} δεν έχει credits.`;
+  if (why === 'plan') return `Η συνδρομή ${name} δεν επιτρέπει τις φωνές των πελατών.`;
+  return `Το κλειδί ${name} δεν δουλεύει. Δείτε αν το αντιγράψατε ολόκληρο${error === 'eleven' ? ' και αν επιτρέπει Text to Speech και Speech to Text' : ''}.`;
+}
+
 export class Hud {
   constructor(root) {
     this.root = root;
@@ -82,9 +91,41 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** Whether the keys for talking are there, for the menu. */
-  talks(on) {
-    this.root.querySelector('.menu')?.classList.toggle('mute', !on);
+  /** For the menu: whether anybody can talk now, why not, and with whose keys. */
+  talks({ think, full, own, opens }) {
+    const m = this.root.querySelector('.menu');
+    if (!m) return;
+    m.classList.toggle('mute', !think && !full);
+    m.classList.toggle('shut', !!full);
+    m.classList.toggle('mine', !!own);
+    const at = `στις ${opens} το πρωί`;
+    if (full) m.querySelector('.shutter').textContent = {
+      you: `Για σήμερα τα είπατε όλα. Έχετε νέες κουβέντες ${at}.`,
+      dry: 'Τα credits μας για τις κουβέντες τελείωσαν. Δοκιμάστε ξανά αργότερα.',
+    }[full] || `Οι σημερινές κουβέντες τελείωσαν. Ανοίγουν ξανά για όλους ${at}.`;
+    if (full) m.querySelector('.own').open = true;
+    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
+  }
+  /** The form for the driver's own keys. */
+  own(m) {
+    const f = m.querySelector('.own form'), says = f.querySelector('[role=status]'), b = f.querySelector('.save');
+    const send = async (keys, button) => {
+      const was = button.textContent;
+      button.disabled = true;
+      button.textContent = keys ? 'Δοκιμάζονται…' : 'Βγαίνουν…';
+      const wrong = await this.onKeys?.(keys);
+      button.disabled = false;
+      button.textContent = was;
+      says.textContent = wrong ? wrongKey(wrong) : '';
+      if (wrong) return f.elements[wrong.error]?.focus();
+      f.reset();
+      m.querySelector('.own').open = m.classList.contains('shut');
+    };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      send({ anthropic: f.anthropic.value.trim(), eleven: f.eleven.value.trim() }, b);
+    };
+    f.querySelector('.drop').onclick = (e) => send(null, e.currentTarget);
   }
   /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
   job(dest, lost) {
@@ -221,12 +262,24 @@ export class Hud {
           <label><input type="radio" name="w" value="rain"><span>Βροχή</span></label></fieldset>
         <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
         ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
+        <p class="shutter" role="status"></p>
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
+        <details class="own"><summary>Παίξτε με δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
+          <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
+          <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
+          <input id="k-anthropic" name="anthropic" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" required>
+          <label for="k-eleven">Κλειδί ElevenLabs</label> <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
+          <input id="k-eleven" name="eleven" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…" required>
+          <button class="save">Αποθήκευση</button></div>
+          <button type="button" class="drop">Βγάλτε τα κλειδιά μου</button>
+          <p role="status"></p>
+          <p class="small">Μένουν κρυπτογραφημένα στον browser σας για 30 μέρες. Εμείς δεν τα κρατάμε.</p></form></details>
         <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
     this.root.append(m);
     this.others(m);
+    this.own(m);
     const b = m.querySelector('.start'), need = m.querySelector('.need'), other = m.querySelector('.other');
     if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
     const value = (n) => m.querySelector(`[name=${n}]:checked`).value;

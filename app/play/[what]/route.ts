@@ -5,6 +5,7 @@ import { maybeDb } from '@/lib/db';
 import { PLAYER, cookie, count, crowded, limited, ours, sweep, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
 import { Log, keep } from '@/lib/log';
+import { drop } from '@/lib/own';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start } from '@/lib/play';
 
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });
@@ -35,7 +36,7 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
     }
     else if (what === 'board') await board(player, Board.parse(q));
     else if (what === 'ride') await finish(player, Ride.parse(q));
-    else if (what === 'forget') await forget(player), jar.delete(PLAYER);
+    else if (what === 'forget') await forget(player), jar.delete(PLAYER), drop(jar);
     else return Response.json({ error: 'no such thing' }, { status: 404 });
     return ok();
   } catch (e) {

@@ -1,7 +1,7 @@
 // The numbers on the first page of /admin. Days are Athens days.
 import { sql } from 'drizzle-orm';
 import { rows } from './db';
-import { EVERYBODY, today } from './guard';
+import { EVERYBODY, round, today } from './guard';
 
 const day = (col: string) => sql.raw(`(${col} at time zone 'Europe/Athens')::date`);
 /** Claude Opus 5.6, dollars per token. */
@@ -28,7 +28,7 @@ async function totals(from: number, to: number): Promise<Totals> {
 
 export async function stats(days: number) {
   const recent = (col: string) => sql`${day(col)} > ${today} - ${days}::int`;
-  const [now, before, daily, steps, hours, machines, countries, asked, used] = await Promise.all([
+  const [now, before, daily, steps, hours, machines, countries, asked, used, played] = await Promise.all([
     totals(days, 0), totals(days * 2, days),
     rows<{ day: string; players: number; minutes: number }>(sql`
       select to_char(d, 'YYYY-MM-DD') as day, count(distinct s.player_id)::int as players, round(coalesce(sum(s.seconds), 0) / 60.0)::int as minutes
@@ -47,12 +47,18 @@ export async function stats(days: number) {
     rows<{ country: string | null; players: number }>(sql`
       select country, count(distinct p.id)::int as players from players p join sessions s on s.player_id = p.id where ${recent('s.started_at')} group by country order by 2 desc limit 6`),
     questions(days),
-    rows<{ key: string; n: number }>(sql`select key, n from usage where day = ${today} and (key like 'used:%' or key like 'all:%')`),
+    rows<{ key: string; n: number }>(sql`select key, n from usage where (day = ${today} and key like 'used:%') or (day = ${round} and key like 'all:%')`),
+    rows<{ bin: number; n: number; median: number; long: number }>(sql`
+      with p as (select sum(seconds) / 60.0 as m from sessions where ${recent('started_at')} group by player_id)
+      select width_bucket(m, array[1, 2, 5, 10, 20, 40]::numeric[])::int as bin, count(*)::int as n,
+             (select percentile_cont(0.5) within group (order by m) from p)::float as median, (select percentile_cont(0.9) within group (order by m) from p)::float as long
+      from p group by 1`),
   ]);
+  const time = ['Κάτω από 1 λεπτό', '1–2 λεπτά', '2–5 λεπτά', '5–10 λεπτά', '10–20 λεπτά', '20–40 λεπτά', 'Πάνω από 40 λεπτά'].map((at, i) => ({ at, n: played.find((r) => r.bin === i)?.n || 0 }));
   const u = Object.fromEntries(used.map((r) => [r.key, r.n]));
   return {
-    now, before, daily, steps: steps[0], hours, machines, countries, asked, limit: EVERYBODY(),
-    today: { answers: u['all:turn'] || 0, claude: (u['used:claude-in'] || 0) * PRICE.in + (u['used:claude-out'] || 0) * PRICE.out, letters: u['used:voice-letters'] || 0 },
+    now, before, daily, steps: steps[0], hours, machines, countries, asked, limit: EVERYBODY(), time: { bins: time, median: played[0]?.median || 0, long: played[0]?.long || 0 },
+    today: { answers: u['all:turn'] || 0, own: u['all:own-turn'] || 0, claude: (u['used:claude-in'] || 0) * PRICE.in + (u['used:claude-out'] || 0) * PRICE.out, letters: u['used:voice-letters'] || 0 },
   };
 }
 

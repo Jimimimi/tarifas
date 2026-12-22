@@ -54,6 +54,7 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
         </section>
         <Columns title="Τι ώρα παίζουν" sub="Βάρδιες ανά ώρα, ώρα Αθήνας" data={s.hours.map((h) => ({ at: `${h.hour}:00–${h.hour + 1}:00`, n: h.shifts }))} unit={['βάρδια', 'βάρδιες']} ends={['0:00', '6:00', '12:00', '18:00', '24:00']} />
       </div>
+      <Columns title="Πόση ώρα παίζει ο καθένας" sub={`Όλες οι βάρδιές του μαζί. Οι μισοί πάνω από ${n1(s.time.median)} λεπτά, ένας στους δέκα πάνω από ${n1(s.time.long)}`} data={s.time.bins} unit={['παίκτης', 'παίκτες']} ends={s.time.bins.map((b) => b.at.replace(/ λεπτ.*/, '').replace('Κάτω από ', '<').replace('Πάνω από ', '>'))} />
       <section>
         <h2>Τι ρωτάνε οι πελάτες</h2>
         {s.asked.length ? (
@@ -81,6 +82,7 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
           <h2>Σήμερα ξοδέψαμε</h2>
           <div className="table"><table><tbody>
             <tr><td>Απαντήσεις οδηγών</td><td className="n">{n1(s.today.answers)} από {n1(s.limit)}</td></tr>
+            <tr><td>Απαντήσεις με δικά τους κλειδιά</td><td className="n">{n1(s.today.own)}</td></tr>
             <tr><td>Claude, περίπου</td><td className="n">${s.today.claude.toFixed(2)}</td></tr>
             <tr><td>Γράμματα που έγιναν φωνή</td><td className="n">{n1(s.today.letters)}</td></tr>
           </tbody></table></div>

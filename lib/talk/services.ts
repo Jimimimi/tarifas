@@ -14,6 +14,9 @@ import { RATE, VOICE } from './voices';
 export const MODEL = 'claude-opus-5-6';
 const ONCE = { model: MODEL, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } satisfies Partial<Anthropic.Beta.MessageCreateParams>;
 
+/** What the services answer once an account has nothing left. */
+export const DRY = /credit|quota|billing|usage limit/i;
+
 export type Verdict = { absurd: number; real: number; taxi: number; funny: number; mean: boolean; title: string; remark: string };
 export type Quick = { theme?: string | null; way?: string | null; mood?: string | null; follow?: string | null; reply?: boolean; marks?: { absurd: number; real: number; taxi: number; mean: boolean }; error?: string };
 export type Voice = ReturnType<Services['voice']>;
@@ -45,11 +48,15 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       hear: !!key('ELEVENLABS_API_KEY'), speak: !!key('ELEVENLABS_API_KEY'), quick: !!key('TYPESAFE_API_KEY'),
       think: !!key('ANTHROPIC_API_KEY') || existsSync(join(homedir(), '.config/anthropic/credentials')),
     }),
+    /** The least that Claude can be asked, to see whether the key works. */
+    async hello() {
+      await (await client()).messages.create({ model: MODEL, max_tokens: 16, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Hi' }] });
+    },
     /** Passes for one press of the key: for writing it down as it is said, and for the whole of it afterwards. */
     async ear(): Promise<{ token: string; whole: string }> {
       const [token, whole] = await Promise.all(['realtime_scribe?max_session_duration_seconds=120', 'batch_scribe'].map(async (what) => {
         const r = await fetch('https://api.elevenlabs.io/v1/single-use-token/' + what, { method: 'POST', headers: { 'xi-api-key': key('ELEVENLABS_API_KEY') } });
-        if (!r.ok) throw new Error('ElevenLabs ' + r.status);
+        if (!r.ok) throw new Error('ElevenLabs ' + r.status + ' ' + (await r.text()).slice(0, 300));
         return (await r.json()).token as string;
       }));
       return { token, whole };
@@ -120,7 +127,8 @@ export function services(key: (name: string) => string, spent: (what: string, n:
             if (m.error) v.error = m.error;
             if (m.error || m.is_final) ok();
           };
-          ws.onclose = ws.onerror = () => ok();
+          ws.onerror = () => ok();
+          ws.onclose = (e) => ((v.error ??= e.reason || undefined), ok());
         }),
         write: async (text: string) => (await open, spent('voice-letters', text.length), send({ inputs: [{ text, voice_id: id }] })),
         end: async () => (await open, send({ flush: true }), send({ close_socket: true })),

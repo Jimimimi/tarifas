@@ -46,6 +46,12 @@ const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
   }
 });`;
 
+const ENOUGH = {
+  you: 'Για σήμερα τα είπατε όλα.',
+  all: 'Οι σημερινές κουβέντες τελείωσαν.',
+  dry: 'Τα credits μας τελείωσαν.',
+  own: 'Τα κλειδιά σας δεν έχουν άλλα credits.',
+};
 const NO_MIC = {
   NotFoundError: 'Δεν βρέθηκε μικρόφωνο. Συνδέστε ένα και πατήστε ξανά.',
   NotReadableError: 'Το μικρόφωνο το κρατάει άλλο πρόγραμμα. Κλείστε το και πατήστε ξανά.',
@@ -182,8 +188,20 @@ export class Talk {
     this.openers = { greek: OPENERS, tourist: OPENERS_EN };
     ready = fares.g.record.ready;
     fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k].length) this.openers[k] = v[k]; }).catch(() => {}); // else the ones the game came with
-    this.ready = fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = v));
+    this.ready = this.look();
     ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
+  }
+  /** Whether conversations are open, and with whose keys. */
+  look() {
+    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = v));
+  }
+  /** The driver's own keys, or null to take them out. Says what is wrong with them, if anything is. */
+  async keys(keys) {
+    const r = await fetch('talk/keys', keys ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(keys) } : { method: 'DELETE' }).catch(() => null);
+    if (!r?.ok) return (await r?.json().catch(() => null)) || { error: 'failed' };
+    this.ready = this.look();
+    await this.ready;
+    return null;
   }
   get on() {
     return !!this.can.think;
@@ -219,13 +237,19 @@ export class Talk {
     this.next.catch((e) => this.enough(e));
   }
 
-  /** Everybody has a share of the conversations each day. When it is used up the game goes on without. */
+  /** Everybody has a share of the conversations each day. When it is used up, this passenger is the last one until there are more. */
   enough(e) {
     if (e.message !== 'enough' || !this.on) return;
     this.g.record.note('enough', e.who);
     this.leave();
     this.can = {};
-    this.g.hud.toast(e.who === 'you' ? 'Για σήμερα τα είπατε όλα. Από αύριο ακούμε ξανά.' : 'Η Αθήνα τα άκουσε όλα για σήμερα. Από αύριο πάλι.', 7);
+    this.over = true;
+    this.g.hud.toast(`${ENOUGH[e.who] || ENOUGH.all} Πάτε τον πελάτη και η βάρδιά σας θα σας περιμένει.`, 9);
+  }
+  /** Back to the menu, which says when there are more. The shift is kept. */
+  close() {
+    this.f.save();
+    location.reload();
   }
 
   // ---- a ride
@@ -445,7 +469,8 @@ export class Talk {
       for await (const m of rows(res)) {
         if (my.signal.aborted) return;
         alive();
-        if (m.t === 'quick') {
+        if (m.t === 'enough') this.enough({ message: 'enough', who: m.who });
+        else if (m.t === 'quick') {
           if (m.error) this.g.record.fault('talk quick', m.error);
           if (m.way) {
             // «από πού πάμε;» is a question for the passenger, not a story, unless there was one in it as well
@@ -537,7 +562,10 @@ export class Talk {
     try {
       const res = await post('speak', { who: R.p.voice, english: !!R.tourist, text: lines.map((l) => l[i]).join(' ') }, my.signal);
       if (!res.ok) throw new Error('speak ' + res.status);
-      for await (const m of rows(res)) if (m.t === 'pcm') (voice ??= sound.stream(RATE, R.p.voice, captions)).push(m.a);
+      for await (const m of rows(res)) {
+        if (m.t === 'pcm') (voice ??= sound.stream(RATE, R.p.voice, captions)).push(m.a);
+        else if (m.t === 'enough') this.enough({ message: 'enough', who: m.who });
+      }
       if (voice) voice.end(), await voice.done;
     } catch (e) {
       if (!my.signal.aborted) this.g.record.fault('talk speak', e);
