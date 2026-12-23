@@ -24,7 +24,7 @@ const RUSH = 60; // tries at once to put a car around somebody who has just got 
 
 export function streets() {
   const read = (f: string) => JSON.parse(readFileSync(new URL(`../public/map/${f}.json`, import.meta.url), 'utf8'));
-  return new Nav().read(read('graph'), read('places'));
+  return new Nav().read(read('graph'), read('places')).serve(read('stops'));
 }
 
 export class Streets {
@@ -37,7 +37,7 @@ export class Streets {
   private spent = 0;
   private cost = 0;
   /** say: for the few things that do not go with the rest. */
-  constructor(nav: Nav, private say: (id: string, m: object) => void = () => {}) {
+  constructor(private nav: Nav, private say: (id: string, m: object) => void = () => {}) {
     this.flow = new Flow(nav, USUAL);
     this.flow.thrift = true;
     this.flow.rush = RUSH;
@@ -83,13 +83,13 @@ export class Streets {
     this.ids = used;
     this.spent += performance.now() - from;
   }
-  /** The whole traffic, for the city that goes on from here. Lights and trams follow from the time alone, and the streets around a cab (Flow.survey) are quickly found again. */
+  /** The whole traffic, for the city that goes on from here. Lights follow from the time alone, trams as well unless they are late, and the streets around a cab (Flow.survey) are quickly found again. */
   save() {
     const { flow, last, next } = this;
-    return { last, next, flow: { born: flow.born, beat: flow.beat, thin: flow.thin }, cars: flow.cars.map(names), pages: [...this.pages.values()].map((p) => names({ ...p, told: null, streets: null, trail: { taken: p.trail.taken, tails: [...p.trail.tails] }, round: { wait: p.round.wait, truck: p.round.truck ?? null } })) };
+    return { last, next, trams: this.nav.trams?.save(), flow: { born: flow.born, beat: flow.beat, thin: flow.thin }, cars: flow.cars.map(names), pages: [...this.pages.values()].map((p) => names({ ...p, told: null, streets: null, trail: { taken: p.trail.taken, tails: [...p.trail.tails] }, round: { wait: p.round.wait, truck: p.round.truck ?? null } })) };
   }
   empty() {
-    this.flow.clear(), this.flow.boxes.clear(), this.pages.clear();
+    this.flow.clear(), this.flow.boxes.clear(), this.pages.clear(), this.nav.trams?.load();
   }
   /** Goes on from there. False if hardly any car has found its street again: then everybody gets new ones. */
   load(was: ReturnType<Streets['save']>) {
@@ -102,6 +102,7 @@ export class Streets {
       trail.taken = find(p.trail.taken).filter((t: { e: unknown }) => t.e), trail.tails = new Set(find(p.trail.tails).filter(Boolean)), (round.truck = find(p.round.truck));
     }
     Object.assign(flow, was.flow);
+    this.nav.trams?.load(was.trams); // a city from before they could be late says nothing about them
     this.last = was.last, this.next = was.next, this.ids = new Set((flow.cars as Car[]).map((c) => c.id));
     return some;
   }
@@ -149,6 +150,10 @@ export class Streets {
     const said = pack(this.last, p.x, p.z, gone, fresh, moved, all);
     this.spent += performance.now() - from;
     return said;
+  }
+  /** The trams that had to brake for somebody and are late, for every page: where the others are they know by themselves. */
+  trams(now: number): [number, number, number, number][] | undefined {
+    return this.nav.trams?.tell(now / 1000);
   }
   /** Another connection: it knows nothing yet. */
   forget(id: string) {

@@ -1,5 +1,5 @@
 // The trams themselves: five parts that bend on the curves, silver ones of the first series and orange ones of the new. Where each of
-// them is comes from the time (src/game/tram.js), so everybody in town sees the same. A whole tram is one mesh: a skeleton moves its parts and doors.
+// them is comes from the time and from the city (src/game/tram.js), so everybody in town sees the same. A whole tram is one mesh: a skeleton moves its parts and doors.
 import * as THREE from 'three';
 import { LONG, PARTS, trams } from '../game/tram.js';
 import { SMALL } from '../level.js';
@@ -110,7 +110,7 @@ export class Trams {
     this.solid = []; // what the cab bumps into
     this.T = trams();
     if (!this.T) return; // a map without one
-    Object.assign(this, { scene, pool: new Map(), kinds: new Map(), touch: 0, ghost: false, tracks: new Tracks(scene, city, mats, nav), rang: 0 });
+    Object.assign(this, { scene, pool: new Map(), kinds: new Map(), touch: 0, ghost: false, lag: 0, tracks: new Tracks(scene, city, mats, nav), rang: 0 });
     city.lods.push(this.tracks);
     this.mat = this.tracks.mat;
     const first = this.take('first', 'sirio', 0); // for src/warm.js: it knows the shader before one comes along
@@ -133,9 +133,10 @@ export class Trams {
     (o.key = key), (o.mesh.geometry = this.kinds.get(key));
     return o;
   }
-  /** t: the time all of town goes by. */
-  update(dt, car, t, sound) {
+  /** t: the time all of town goes by. lag: how many seconds behind it the other cars are drawn. The trams are as well, or one that just misses a car would run into it here. */
+  update(dt, car, t, sound, lag = 0) {
     if (!this.T) return;
+    t -= this.lag += (lag - this.lag) * Math.min(1, dt * 2);
     const { T } = this, near = [];
     let hit = false;
     for (const o of this.pool.values()) o.seen = false;
@@ -159,7 +160,7 @@ export class Trams {
       }
       this.ring(a, car, far, t, sound, rail);
     }
-    // it is heavy, and it does not stop: a cab with a wall behind it is let go after a moment
+    // it is heavy, and once it pushes it does not stop: a cab with a wall behind it is let go after a moment
     this.touch = hit ? this.touch + dt : Math.max(0, this.touch - dt);
     if (this.touch > 2.2) (this.ghost = true), (this.touch = 0);
     if (this.ghost && [...this.pool.values()].every((o) => !o.seen || o.parts.every((p) => Math.hypot(p.x - car.x, p.z - car.z) > p.len / 2 + 3.4))) this.ghost = false;
@@ -193,9 +194,10 @@ export class Trams {
   ring(a, car, far, t, sound, rail) {
     if (far > 90 || (t < this.rang && t > this.rang - 9) || !sound?.ctx) return;
     let why = a.stop && a.left > 0 && a.left < 0.6;
-    if (!why && a.v > 1.5) for (let u = 4; u < 42 && !why; u += 4) { const [x, z] = rail.at(Math.min(rail.len, a.s + u)); why = Math.hypot(x - car.x, z - car.z) < 2.6; }
+    const waits = !a.v && !a.stop; // for whoever it is that stands there
+    if (!why && (a.v > 1.5 || waits)) for (let u = 4; u < 42 && !why; u += 4) { const [x, z] = rail.at(Math.min(rail.len, a.s + u)); why = Math.hypot(x - car.x, z - car.z) < 2.6; }
     if (!why) return;
-    this.rang = t + 1.6;
+    this.rang = t + (waits ? 5 : 1.6);
     const A = sound.ctx, vol = 0.13 / (1 + Math.max(0, far - 12) / 18);
     for (const when of [0.02, 0.3]) for (const [f, k, long] of [[1244, 1, 0.9], [2489, 0.4, 0.5], [3350, 0.25, 0.3]]) {
       const w = A.createOscillator(), g = A.createGain(), at = A.currentTime + when;

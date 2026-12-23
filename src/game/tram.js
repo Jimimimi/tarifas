@@ -1,5 +1,6 @@
-// The tram from Syntagma to the sea. Nobody drives it and nobody sends it: where each one is follows from the time alone, as with the
-// traffic lights, so that every page and the city server see the same. No picture in here, that is src/world/tram.js.
+// The tram from Syntagma to the sea. Where each one is follows from the time alone, as with the traffic lights, so that every page and the
+// city server see the same without a word. Only one that has to brake for somebody is late, and then the city says how late (`drive`, `tell`).
+// No picture in here, that is src/world/tram.js.
 //   the whole trip: up from the edge of the map to Syntagma, a rest there, and back down on the other track
 
 export const EVERY = 240; // seconds from one tram to the next
@@ -7,8 +8,16 @@ export const PARTS = [7.2, 5.6, 6.4, 5.6, 7.2]; // metres: five parts, joined so
 export const LONG = PARTS.reduce((a, b) => a + b);
 const TOP = 11.5, GAIN = 0.95, SLOW = 1.05, SWAY = 0.95; // m/s, m/s² getting faster, getting slower, and sideways in a bend
 const DWELL = 19, REST = 75; // seconds at a stop, and at the end of the line
-const CLEAR = 2.35, CELL = 24; // metres from the middle of the track to the middle of a car that it just misses, and the size of the squares in which we look for tracks
+const SIDE = 1.24, CLEAR = 1.11, WIDE = 1.42, CELL = 24; // metres: half its width, from its side to the middle of a car that it just misses, and of a bus, and the size of the squares in which we look for tracks
+const NEAR = 0.12; // metres beside it that it needs to get past somebody
 const LEAD = 9, AMBER = 3; // seconds before a tram that the cars at a crossing get red, and amber first
+// One that brakes: how hard as a rule and at most, in m/s², metres it leaves to whoever stands there, and how much faster than the timetable it is afterwards: on the way, at a stop and at the end of the line
+const SOFT = 1.1, HARD = 3, SPACE = 2.5, HASTE = 1.12, BRIEF = 1.6, SHORT = 3;
+const PATIENT = 6, OPEN = 15, ROUND = 30; // seconds that it waits before it lets the others go first, for how long it does, and until it does so again
+export const ASKED = 0.3; // seconds after a tram has waited for a car that it knows of that
+const FEDUP = 20, NUDGE = 12, CREEP = 1.2; // seconds before it pushes a cab out of its way, and for how long and how fast it does
+const STALE = 5; // seconds: what we have heard about a late one is not true any more after that
+const NARROW = 2.55; // metres between the two tracks: if there are fewer, two trams cannot pass each other there
 
 /** A line on the ground by its length. */
 export class Rail {
@@ -89,6 +98,8 @@ export class Trams {
     a.from = 0;
     b.from = a.run.time + REST;
     this.trip = b.from + b.run.time;
+    this.late = new Map(); // those that are: number -> { u: seconds of its trip at `clock`, rate: how fast they pass, held: since when it has stood for somebody, or 0, push: until when it pushes }
+    this.clock = -1e9;
     this.gates = new Map();
     for (const g of data.gates) this.gate(...g);
   }
@@ -103,32 +114,214 @@ export class Trams {
     let out = 0;
     const list = this.gates.get(cl);
     if (list) for (const [from, long] of list) {
-      const u = (((t - from) % EVERY) + EVERY) % EVERY;
-      if (u < long) out = Math.max(out, u < AMBER ? 1 : 2);
+      const k = Math.floor((t - from) / EVERY), u = t - from - k * EVERY, off = this.off(t);
+      if (u < long && !off?.has(k)) out = Math.max(out, u < AMBER ? 1 : 2);
+      if (off) for (const [id, o] of off) {
+        const v = this.own(id, t) - from;
+        if (v >= 0 && v < long) out = Math.max(out, o.held ? 2 - this.lets(o, t) : v < AMBER ? 1 : 2);
+      }
     }
     return out;
   }
-  /** Where somebody's way runs over the rails: from, to in metres along it, and when a tram is there. pts and cum as in Rail. Two tracks close together count as one place: nobody waits in between. */
-  across({ pts, cum, len }) {
+
+  // ---------------------------------------------------------------- those that are late
+  /** Those that are not where the timetable has them, or null. */
+  off(t) {
+    return this.late.size && Math.abs(t - this.clock) < STALE ? this.late : null;
+  }
+  /** How many seconds of its trip lie behind a tram. */
+  own(id, t) {
+    const o = this.off(t)?.get(id);
+    return o ? o.u + (t - this.clock) * o.rate : t - id * EVERY;
+  }
+  /** How many seconds it is late. */
+  lateness(id, t) {
+    return t - id * EVERY - this.own(id, t);
+  }
+  /** One that has to wait does not keep everybody else waiting, or it might be waiting for them: now and then those who want to cross before it may, and before all of them at the same time. 2 they may, 1 not any more in a moment, 0 no. */
+  lets(o, t) {
+    const u = t % ROUND;
+    return !o.held || t - o.held < PATIENT || u > OPEN + AMBER ? 0 : u > OPEN ? 1 : 2;
+  }
+  /** For the pages: [number, seconds of its trip, how fast they pass, how long it has stood for somebody] of all that are late, or nothing. */
+  tell(t) {
+    const off = this.off(t), fine = (v) => Math.round(v * 1000) / 1000;
+    return off ? [...off].map(([id, o]) => [id, fine(this.own(id, t)), fine(o.rate), o.held ? fine(Math.max(0.001, t - o.held)) : 0]) : undefined;
+  }
+  /** What the city has said about them. */
+  told(list, t) {
+    this.late.clear();
+    this.clock = t;
+    for (const [id, u, rate, held] of list || []) this.late.set(id, { u, rate, held: held && t - held, push: 0 });
+  }
+  /** Which are late and how, for the city that goes on from here (server/handover.ts), and there. */
+  save() {
+    return { clock: this.clock, late: [...this.late] };
+  }
+  load(was) {
+    this.clock = was?.clock ?? -1e9;
+    this.late = new Map(was?.late);
+  }
+  /** Those in town at a moment. */
+  ids(t) {
+    const out = [], off = this.off(t);
+    for (let id = Math.floor((t - this.trip) / EVERY) + 1; id <= Math.floor(t / EVERY); id++) if (!off?.has(id)) out.push(id);
+    if (off) for (const id of off.keys()) out.push(id);
+    return out;
+  }
+  /** One step of all of them, by whoever drives the cars. They keep to the timetable unless somebody is in the way. flow: see src/game/flow.js. */
+  drive(t, flow) {
+    const dt = t - this.clock, { late } = this;
+    if (dt === 0) return;
+    if (dt < 0 || dt > 2) late.clear(); // another time altogether
+    const all = this.at(t);
+    if (late.size) for (const o of late.values()) o.u += dt * o.rate;
+    this.clock = t;
+    for (const a of all) {
+      const { run, from } = this.lines[a.line], o = late.get(a.id), w = Math.max(0, a.u - from), due = run.where(w)[1], { v } = a, clear = this.ahead(a, all, flow, t, o); // due: how fast it should be here
+      if (!o && clear.v >= v && (v > 0.3 || clear.v > 0.5)) continue;
+      const behind = o ? t - a.id * EVERY - a.u : 0, end = a.u >= this.lines[0].run.time && a.u < this.lines[1].from;
+      const waits = o?.held && this.waits(a, o, t);
+      let rate = 1, held = false;
+      if (due > 0.3) {
+        const most = waits ? 0 : Math.min(due * (1 + (HASTE - 1) * Math.min(1, 0.2 + behind / 2)), clear.v), now = v > most ? Math.max(most, v - Math.max(SOFT, clear.brake) * dt) : Math.min(most, v + GAIN * dt);
+        (rate = now / due), (held = now < 0.05 && (clear.v < 0.5 || !!o?.held));
+      } else if (end ? this.lines[1].from - a.u < 0.5 : run.where(w + 0.5)[1] > due) (held = clear.v < 0.5 || waits), (rate = held ? 0 : 1); // at a stop, and about to go
+      else if (behind > 0.1) rate = end ? SHORT : BRIEF;
+      if (rate > 1) rate = Math.min(rate, 1 + Math.max(0, behind) / dt);
+      if (!o && rate === 1) continue;
+      if (behind < 0.02 && rate === 1) late.delete(a.id);
+      else late.set(a.id, { u: a.u, rate, held: held ? o?.held || t : 0, push: o?.push || 0 });
+      if (held && clear.cab && t - late.get(a.id).held > FEDUP) late.get(a.id).push = t + NUDGE;
+    }
+    if (late.size) for (const [id, o] of late) if (o.u > this.trip) late.delete(id);
+  }
+  /** Has it let the others go first at lights that it has turned red? Then it goes when they are red again. */
+  waits(a, o, t) {
+    if (!this.lets(o, t)) return false;
+    for (const list of this.gates.values()) for (const [from, long] of list) if (a.u - from >= 0 && a.u - from < long) return true;
+    return false;
+  }
+  /** What is in the way of a tram: how fast it may be now, how hard it has to brake for that, and whether it is a cab. */
+  ahead(a, all, flow, t, o) {
+    const { rail } = this.lines[a.line], out = { v: 99, brake: 0, cab: false }, reach = (a.v * a.v) / (2 * SOFT) + 14, [x, z, tx, tz] = rail.at(a.s), points = [];
+    const stop = (gap, v, cab, space = SPACE) => { // whoever is so many metres ahead, and moves along at v
+      const most = Math.sqrt(v * v + 2 * SOFT * Math.max(0, gap - space));
+      if (most < out.v) (out.v = most), (out.cab = cab);
+      if (most < a.v) out.brake = Math.max(out.brake, Math.min(HARD, (a.v * a.v - v * v) / (2 * Math.max(0.3, gap - space + 1))));
+    };
+    const look = (c, len, hw, cab) => { // 1 if it is right before us, and 2 if it would also get past us if it went on
+      const dx = c.x - x, dz = c.z - z, far = dx * dx + dz * dz;
+      if (far > (reach + len / 2 + 2) ** 2 || dx * tx + dz * tz < -len / 2 - 4 - (far > 400 ? 0.5 * Math.sqrt(far) : 0)) return;
+      if (!points.length) for (let u = 0; u <= reach && a.s + u <= rail.len; u += 1.4) points.push([...rail.at(a.s + u), this.bulge(a.line, a.s + u)]);
+      const cs = Math.cos(c.h), sn = Math.sin(c.h);
+      for (let k = 0; k < points.length; k++) {
+        const [px, pz, qx, qz, [bx, bz]] = points[k], ux = c.x - px, uz = c.z - pz;
+        if (ux * ux + uz * uz > (len / 2 + 3.2) ** 2) continue;
+        // from the middle of the track, and of the tram, which in a bend is not the same, to the nearest bit of the car
+        const near = (ex, ez) => Math.hypot(Math.max(0, Math.abs(ex * cs + ez * sn) - len / 2), Math.max(0, Math.abs(ez * cs - ex * sn) - hw));
+        if (Math.min(near(ux, uz), near(ux - bx, uz - bz)) > SIDE + NEAR) continue;
+        // the end of it that is nearest to us: of one that stands there at a slant the rest is still to come
+        const gap = Math.min(k * 1.4 - 1.4, k * 1.4 + ux * qx + uz * qz - (len / 2) * Math.abs(cs * qx + sn * qz) - hw * Math.abs(sn * qx - cs * qz)), along = c.v * (cs * qx + sn * qz), over = c.v * (sn * qx - cs * qz); // over: to the right
+        if (Math.abs(over) > 1.2 && Math.abs(over) > Math.abs(along) * 0.4) {
+          // it is crossing: will it be gone, and if it is not, can we still stop?
+          const y = (uz * qx - ux * qz) * Math.sign(over), wide = SIDE + 0.3 + (len / 2) * Math.abs(sn * qx - cs * qz) + hw * Math.abs(cs * qx + sn * qz);
+          const left = (wide - y) / Math.abs(over);
+          if (left + 0.8 < Math.max(0, gap) / Math.max(a.v, 1) && (left < 0.5 || gap > (a.v * a.v) / (2 * HARD - 1) + 3)) return;
+        }
+        stop(gap, Math.max(0, along), cab);
+        return gap < SPACE + 3 ? (cs * qx + sn * qz > -0.3 ? 2 : 1) : 0;
+      }
+    };
+    for (const c of flow.around(x, z)) { const near = look(c, c.len, c.hw, false); if (near && a.v < 1) (c.asked = t), (c.past = near > 1); } // it had better go on
+    if (o?.push > t) { if (flow.cabs.some((c) => Math.hypot(c.x - x, c.z - z) < 9)) out.v = Math.min(out.v, CREEP); }
+    else for (const c of flow.cabs) look(c, 4.6, 0.9, true);
+    // the one before it on the same track, and those that come the other way where the tracks are too close
+    for (const b of all) if (b !== a) {
+      const gap = b.line === a.line ? b.s - LONG - a.s : 1e9;
+      if (gap > -LONG && gap < reach && (gap > 0 || a.id > b.id)) stop(gap, b.v, false, 6);
+    }
+    for (const n of (this.tight ??= this.narrow())) {
+      const [n0, n1] = n[a.line], gap = n0 - a.s;
+      if (gap < 0 || gap > reach + 5) continue;
+      const mine = this.till(a, n0);
+      for (const b of all) if (b !== a) {
+        const [m0, m1] = n[b.line];
+        if (b.s - LONG > m1 || (b.line === a.line && b.s < m0)) continue; // through, or behind me
+        const first = this.till(b, m0);
+        if (b.s > m0 || (first < mine && this.till(b, Math.min(m1 + LONG, this.lines[b.line].rail.len)) > mine)) { stop(gap, 0, false, 3); break; }
+      }
+    }
+    return out;
+  }
+  /** Seconds of its timetable until its front is there. */
+  till(a, s) {
+    const { run, from } = this.lines[a.line];
+    return s <= a.s ? 0 : from + run.when(s) - a.u;
+  }
+  /** Where the two tracks are so close that two trams cannot pass each other: [from, to] on both, for the front of one that comes there. */
+  narrow() {
+    const [a, b] = this.lines.map((l) => l.rail), out = [];
+    let on = null;
+    for (let s = 0; s <= b.len; s += 1) {
+      const [x, z] = b.at(s);
+      let near = NARROW, at = 0;
+      for (const [l, k] of this.near(x, z)) if (!l) { const [d, u] = this.apart(a, k, x, z); if (d < near) (near = d), (at = u); }
+      if (near === NARROW) continue;
+      if (on && s - on[1][1] < LONG) (on[1][1] = s), (on[0][0] = Math.min(on[0][0], at)), (on[0][1] = Math.max(on[0][1], at));
+      else out.push((on = [[at, at], [s, s]]));
+    }
+    return out;
+  }
+  /** How far from a place a piece of track is, and which point of the line is the nearest. */
+  apart(rail, k, x, z) {
+    const a = rail.pts[k - 1], b = rail.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], u = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return [Math.hypot(a[0] + dx * u - x, a[1] + dz * u - z), rail.cum[k - 1] + (rail.cum[k] - rail.cum[k - 1]) * u];
+  }
+  /** How far the longest part of a tram leaves the track in a bend, towards the inside. */
+  bulge(l, s) {
+    const { rail } = this.lines[l], all = (this.bulges ??= [[], []])[l], k = Math.min(Math.round(s), Math.floor(rail.len));
+    if (all[k]) return all[k];
+    const half = PARTS[0] / 2, [ax, az] = rail.at(Math.max(0, k - half)), [bx, bz] = rail.at(Math.min(rail.len, k + half)), [x, z] = rail.at(k);
+    return (all[k] = [(ax + bx) / 2 - x, (az + bz) / 2 - z]);
+  }
+  /** Pieces [line, number] of track that may be near a place. */
+  near(x, z) {
     if (!this.cells) {
       this.cells = new Map();
       this.lines.forEach(({ rail }, l) => { for (let k = 1; k < rail.pts.length; k++) {
-        const [a, b] = [rail.pts[k - 1], rail.pts[k]], [x0, x1, z0, z1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])].map((v, i) => Math.floor((v + (i % 2 ? CLEAR : -CLEAR)) / CELL));
+        const [a, b] = [rail.pts[k - 1], rail.pts[k]], [x0, x1, z0, z1] = [Math.min(a[0], b[0]) - 3.5, Math.max(a[0], b[0]) + 3.5, Math.min(a[1], b[1]) - 3.5, Math.max(a[1], b[1]) + 3.5].map((v) => Math.floor(v / CELL));
         for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const key = i * 100003 + j; this.cells.has(key) ? this.cells.get(key).push([l, k]) : this.cells.set(key, [[l, k]]); }
       } });
     }
-    const spans = [];
-    for (let s = 0, i = 1; s <= len; s += 0.5) {
+    return this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) || [];
+  }
+
+  /** Where somebody's way runs over the rails: from, to in metres along it, and when a tram is there. pts and cum as in Rail. Two tracks close together count as one place: nobody waits in between. */
+  across({ pts, cum, len }) {
+    let i = 1;
+    return this.spans(len, 0.5, CLEAR, (s, look) => {
       while (i < pts.length - 1 && cum[i] < s) i++;
-      const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, z = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t;
-      for (const [l, k] of this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) || []) {
-        const { rail } = this.lines[l], a = rail.pts[k - 1], b = rail.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], u = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-        if (Math.hypot(a[0] + dx * u - x, a[1] + dz * u - z) > CLEAR) continue;
-        const at = rail.cum[k - 1] + (rail.cum[k] - rail.cum[k - 1]) * u, o = spans.find((o) => o.l === l && s - o.to < 1.1);
+      const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+      look(pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t);
+    });
+  }
+  /** The same for a body that moves over so many metres. each(s, look) calls look(x, z) for every point of it that counts when it is at s, and clear is how near a tram may come to those. */
+  spans(len, step, clear, each) {
+    const spans = [];
+    let s = 0;
+    const look = (x, z) => {
+      for (const [l, k] of this.near(x, z)) {
+        const { rail } = this.lines[l], [far, at] = this.apart(rail, k, x, z);
+        if (far > SIDE + clear + 1) continue;
+        const [bx, bz] = this.bulge(l, at), [px, pz] = rail.at(at);
+        if (Math.min(far, Math.hypot(px + bx - x, pz + bz - z)) > SIDE + clear) continue;
+        const o = spans.find((o) => o.l === l && s - o.to < step + 0.6);
         if (o) (o.to = s), (o.s0 = Math.min(o.s0, at)), (o.s1 = Math.max(o.s1, at));
         else spans.push({ l, from: s, to: s, s0: at, s1: at });
       }
-    }
+    };
+    for (; s <= len; s += step) each(s, look);
     const out = [];
     for (const { l, from, to, s0, s1 } of spans.sort((a, b) => a.from - b.from)) {
       const { run, from: leaves, rail } = this.lines[l], t0 = leaves + run.when(Math.max(LONG, s0)), when = [t0, leaves + run.when(Math.min(rail.len, s1 + LONG)) - t0], last = out.at(-1);
@@ -137,17 +330,52 @@ export class Trams {
     }
     return out.length ? out : null;
   }
-  /** Is a tram there, or will be within so many seconds? */
-  due({ when }, t, secs) {
-    for (const [from, long] of when) { const u = (((t - from) % EVERY) + EVERY) % EVERY; if (u < long || u > EVERY - secs) return true; }
+  /** Where the rails run beside somebody's way: how far to the right a wide one had better keep there, so that the tram gets past it. null: there are none near. */
+  beside({ pts, cum, len }) {
+    let out = null;
+    for (let s = 0, i = 1; s <= len; s += 2) {
+      while (i < pts.length - 1 && cum[i] < s) i++;
+      const [a, b] = [pts[i - 1], pts[i]], l = cum[i] - cum[i - 1] || 1, t = (s - cum[i - 1]) / l, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+      for (const [n, k] of this.near(x, z)) {
+        const { rail } = this.lines[n], [far, at] = this.apart(rail, k, x, z);
+        if (far > 7) continue;
+        out ??= 0;
+        const [px, pz] = rail.at(at), [bx, bz] = this.bulge(n, at), side = (px - x) * -(b[1] - a[1]) + (pz - z) * (b[0] - a[0]) > 0 ? -1 : 1, room = Math.min(far, Math.hypot(px + bx - x, pz + bz - z)) - SIDE;
+        if (room > CLEAR && room < WIDE && Math.abs(out) < WIDE - room) out = side * (WIDE - room);
+      }
+    }
+    return out;
+  }
+  /** Does a tram get past the front of a car that stands before the tracks? */
+  misses(c) {
+    const cs = Math.cos(c.h), sn = Math.sin(c.h);
+    for (const [u, v] of [[c.len / 2, -c.hw], [c.len / 2, 0], [c.len / 2, c.hw], [0, -c.hw], [0, c.hw]]) {
+      const x = c.x + cs * u - sn * v, z = c.z + sn * u + cs * v;
+      for (const [l, k] of this.near(x, z)) {
+        const { rail } = this.lines[l], [far, at] = this.apart(rail, k, x, z), [bx, bz] = this.bulge(l, at), [px, pz] = rail.at(at);
+        if (Math.min(far, Math.hypot(px + bx - x, pz + bz - z)) < SIDE + NEAR) return false;
+      }
+    }
+    return true;
+  }
+  /** Is a tram there, or will be within so many seconds? c: who wants to know. If one is waiting for them it does not count, nor if it is there already and they get past it. */
+  due({ when }, t, secs, c) {
+    const off = this.off(t), asked = !!c && t - c.asked < ASKED;
+    for (const [from, long] of when) {
+      const k = Math.floor((t - from) / EVERY), u = t - from - k * EVERY;
+      if ((u < long && !off?.has(k)) || (u > EVERY - secs && !off?.has(k + 1))) return true;
+      if (off) for (const [id, o] of off) { const v = this.own(id, t) - from; if (v < long && !(asked && o.held && (v < 0 || c.past)) && (v >= 0 || (v > -secs * Math.max(HASTE, o.rate) && this.lets(o, t) < 2))) return true; }
+    }
     return false;
   }
-  /** Every tram there is at a moment: { id, line, s (its front), v, stop: where it stands, since: for how long, left: until it goes }. */
+  /** Every tram there is at a moment: { id, line, u: seconds of its trip, s (its front), v, stop: where it stands, since: for how long, left: until it goes }. */
   at(t) {
-    const out = [], [a, b] = this.lines;
-    for (let id = Math.floor((t - this.trip) / EVERY) + 1; id <= Math.floor(t / EVERY); id++) {
-      const u = t - id * EVERY, back = u >= b.from - REST / 2, line = back ? b : a, { run } = line, w = Math.max(0, u - line.from), [s, v] = run.where(w), o = { id, line: back ? 1 : 0, s, v, stop: null, since: 0, left: 0 };
-      if (!v) {
+    const out = [], [a, b] = this.lines, off = this.off(t);
+    for (const id of this.ids(t)) {
+      const u = this.own(id, t);
+      if (u < 0 || u > this.trip) continue;
+      const back = u >= b.from - REST / 2, line = back ? b : a, { run } = line, w = Math.max(0, u - line.from), [s, plan] = run.where(w), v = plan * (off?.get(id)?.rate ?? 1), o = { id, line: back ? 1 : 0, u, s, v, stop: null, since: 0, left: 0 };
+      if (!plan) {
         const k = run.find(run.t, w), end = back ? u < b.from : u > a.run.time;
         o.stop = line.stops.find((p) => Math.abs(Math.min(p.s + LONG / 2, line.rail.len) - s) < 2) || null;
         (o.since = end ? u - a.run.time : w - run.t[k - 1]), (o.left = end ? b.from - u : run.t[k] - w);

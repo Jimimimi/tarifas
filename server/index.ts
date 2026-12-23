@@ -236,7 +236,7 @@ setInterval(() => {
   beat++;
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
   traffic.tick(Date.now(), city.wheels());
-  const text = JSON.stringify({ t: 'cabs', now: Date.now(), cabs: city.cabs() });
+  const now = Date.now(), text = JSON.stringify({ t: 'cabs', now, cabs: city.cabs(), trams: traffic.trams(now) });
   for (const [id, l] of here) {
     if (l.ws.readyState !== 1 || l.ws.bufferedAmount > SLOW) continue;
     if (city.people.get(id)?.state === 'drive' || beat % 10 === 0) post(l, text);

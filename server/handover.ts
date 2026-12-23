@@ -45,7 +45,7 @@ export function unload(flow: any, cars: any[], cabs: Map<string, object>) {
     if (!c.round) c.pass = null; // whoever it was going round has stayed behind
     c.boxes = c.boxes?.filter(([, T]: [number, object]) => c.route.includes(T)) ?? null;
     for (const [node, T] of c.boxes || []) flow.boxes.set(node, (flow.boxes.get(node) || new Map()).set(c, T));
-    if (c.halt) flow.halts.push(c);
+    if (c.halt) flow.stands(c);
     flow.add(c);
   }
   for (const c of here.values()) flow.plan(c);

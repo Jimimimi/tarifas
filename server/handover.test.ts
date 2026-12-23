@@ -100,6 +100,26 @@ test('every car goes on where it was, and drives as it would have', () => {
   for (let k = 11; k <= 300; k++) next.tick(now + k * 100, drivers), drivers.forEach((d) => next.frame(d.id));
   assert.ok(next.flow.cars.length > a.size * 0.85, `${next.flow.cars.length} of ${a.size}`); // and others come after them
 });
+test('a tram that is late stays late, and a bus at its stop stays there', () => {
+  const T = nav.trams, secs = START / 1000, a = T.at(secs).find((o: any) => o.line === 1 && o.v > 3 && o.s < 3500), [x, z, tx, tz] = T.lines[1].rail.at(a.s + 160);
+  const all = [...drivers, { id: 'c', x, z, h: Math.atan2(tz, tx) + 1.5, v: 0, here: true }], s = new Streets(nav, () => {});
+  let k = 0;
+  const go = (s: Streets) => (s.tick(START + ++k * 100, all), all.forEach((d) => s.frame(d.id)));
+  while (k < 3000 && !(k > 400 && s.flow.called.length && T.lateness(a.id, secs + k / 10) > 5)) go(s);
+  const now = START + k * 100, was = json(s.save()), late = T.lateness(a.id, now / 1000), stands = s.flow.called.map((c: any) => c.id).sort();
+  assert.ok(late > 5 && stands.length, `${late} s late, ${stands.length} buses`);
+  const old = json(was) as any, next = new Streets(streets(), () => {}), its = (next as any).nav.trams;
+  assert.ok(next.load(was));
+  assert.ok(Math.abs(its.lateness(a.id, now / 1000) - late) < 0.01);
+  assert.deepEqual(next.flow.called.map((c: any) => c.id).sort(), stands);
+  assert.equal(next.flow.halts.filter((c: any) => c.kind >= 8).length, 0);
+  assert.equal(next.trams(now)?.length, s.trams(now)?.length);
+  for (const c of next.flow.called as any[]) assert.ok(c.quay.on === c.route[c.i], 'its stop is in another street');
+  go(next);
+  assert.ok(next.trams(START + k * 100)?.some(([id]) => id === a.id));
+  delete old.trams, assert.ok(next.load(old)); // from a city that knew nothing of this
+  assert.equal(next.trams(now), undefined);
+});
 test('what no longer fits the streets stays behind, and new things about a car come along', () => {
   const { s } = traffic(), was = json(s.save()) as any, next = new Streets(nav, () => {}), n = was.cars.length;
   was.cars[0].route[0] = { $piece: '999999:1:0' }, (was.cars[1].x += 50);
