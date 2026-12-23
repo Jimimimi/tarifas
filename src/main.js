@@ -15,6 +15,7 @@ import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Cabin, EYE } from './cab/cabin.js';
 import { Car } from './cab/drive.js';
+import { X0, Z0, NCX, NCZ, CHUNK } from '../tools/geo.mjs';
 import { Nav } from './game/nav.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
@@ -189,8 +190,18 @@ function onRoad({ e, s }) {
 function atSyntagma() {
   onRoad(nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main));
 }
+/** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
+function backInTown(x, z) {
+  const M = 250, X1 = X0 + NCX * CHUNK - M, Z1 = Z0 + NCZ * CHUNK - M, inside = (x, z) => x > X0 + M && x < X1 && z > Z0 + M && z < Z1;
+  if (inside(x, z)) return false;
+  const back = (e) => { const [ex, ez, dx, dz] = nav.at(e, e.len / 2, 1); return e.main && inside(ex, ez) && ex * dx + ez * dz < 0; };
+  const road = nav.nearest(Math.min(Math.max(x, X0 + M), X1), Math.min(Math.max(z, Z0 + M), Z1), 1500, back);
+  if (road) onRoad(road);
+  return !!road;
+}
 /** And an old one where it stopped, or on the nearest road if that was not a place for a car. */
 function asItWas({ x, z, h }) {
+  if (nav.offRoad(x, z) && backInTown(x, z)) return;
   const road = nav.offRoad(x, z) && nav.nearest(x, z, 600, (e) => e.main);
   if (road) onRoad(road);
   else car.place(x, z, h);
