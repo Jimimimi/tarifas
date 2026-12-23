@@ -23,7 +23,7 @@ const BROKEN = {
 };
 const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 /** Whose game it is, at the foot of the menu. */
-const MAIL = 'christos.porios@gmail.com', TWITTER = '';
+const MAIL = 'christos.porios@gmail.com', TWITTER = 'christosporios';
 const keyList = () => KEYS.map(([a, b]) => `<span${a === 'Space' ? ' class="with-talk"' : ''}><kbd>${a}</kbd>${b}</span>`).join('');
 
 /** What is wrong with a key, and what to do about it. */
@@ -392,7 +392,7 @@ export class Hud {
           <p role="status"></p>
           <p class="small">Μένουν κρυπτογραφημένα στον browser σας για 30 μέρες. Εμείς δεν τα κρατάμε.</p></form></details></div>
         <p class="kept"><span class="with-talk">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. </span><a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a> <a class="no-talk" href="/oroi" target="_blank">Όροι πληρωμής</a></p>
-        <p class="me"><a href="mailto:${MAIL}">${MAIL}</a>${TWITTER && ` <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a>`}</p></div>
+        <p class="me"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a></p></div>
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
     this.root.append(m);
