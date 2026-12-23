@@ -10,11 +10,13 @@ import { key, secret } from '@/lib/keys';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { CENTS, held, link, seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
+import { Again } from '@/lib/talk/again';
 import { answer, late } from '@/lib/talk/answer';
 import { DRY, services, type Quick } from '@/lib/talk/services';
 
 export const maxDuration = 60;
 
+const SPOKEN = new Again();
 const used = new Map<string, number>(); // since the last time it was written down
 const HOUSE = services(key, (what, n) => void used.set(what, (used.get(what) || 0) + n));
 const write = () => {
@@ -164,13 +166,16 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
       const { who, english, text } = parsed.data as z.infer<typeof Speak>;
       if (!can.speak) return json({ error: 'no voice' }, 501);
       return lines(req, async (out, gone) => {
+        const name = `${who} ${english ? 'en' : 'el'} ${text}`, had = SPOKEN.get(name), sound: string[] = [];
+        if (had) return had.forEach((a) => out({ t: 'pcm', a }));
         const voice = S.voice(who, english);
         gone.addEventListener('abort', voice.close);
-        voice.onaudio = (a) => out({ t: 'pcm', a });
+        voice.onaudio = (a) => (sound.push(a), out({ t: 'pcm', a }));
         await voice.write(text);
         await voice.end();
         await Promise.race([voice.over, late(15_000)]);
         voice.close();
+        if (voice.whole) SPOKEN.put(name, sound);
         const dried = await empty(voice.error, 'voice');
         if (dried) out({ t: 'enough', who: dried });
       });

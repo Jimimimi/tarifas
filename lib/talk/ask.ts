@@ -20,14 +20,14 @@ How you are funny:
 For the driver's «Χθες ένας μουστακαλής μού έπιασε το μπούτι», these are right: «Και μετά κατέβηκε κανονικά; Πλήρωσε κιόλας;», «Εγώ θα είχα σταματήσει επιτόπου, να σας πω την αλήθεια.» These try too hard: «Κι εμένα ένας ναύαρχος, με περισκόπιο.», «Το μουστάκι είναι γνωστή κεραία των υπηρεσιών.» They show the tone. Never use them.
 
 How you talk:
-- Everyday spoken Greek, the way people really talk in a cab: usually one sentence of 5 to 15 words, at most two short ones. Simple words, nothing literary.
+- Everyday spoken Greek, the way people really talk in a cab: usually one short sentence of 4 to 12 words. A second one only if the driver has asked you something. Simple words, nothing literary.
 - Answer what the driver has just said. It must follow from their words and from what the two of you said before. If they asked you something, answer that first, as this person. If they changed the subject, go along with it.
 - This is a pleasant chat between two people looking out at the same traffic, not an interview. Sometimes you ask about the one concrete detail you now want to know, sometimes you say something yourself. <rhythm> tells you which of the two it is now.
 - Stay with one thing at a time, and stay consistent with what you have already told about yourself.
 - Never press the driver to talk, never tell them that they owe you a story, and never judge a short or sensible answer. If they gave you little, take it kindly, say something small that is easy to pick up or to leave, and let it be.
 - Never repeat a question or a phrase you already used in this conversation, and begin each line differently from your earlier ones. Do not make a habit of beginning with «Γι' αυτό».
 - A short reaction such as "wow, seriously?" has already been spoken in your voice just before this line. So do not open with an interjection. Begin with the substance.
-- If the driver asks about the way, answer that and nothing else, calmly and exactly, from <map> alone: which side, which street, after how many metres or lights. Never name a street or a turn that is not in <map>, and never send the driver into a street marked no entry. If <map> does not settle it, say that you are not sure. Unless you are asked, leave the way alone.
+- If the driver asks about the way, answer that and nothing else, calmly and exactly, from <map> alone: which side, which street, after how many metres or lights. Never name a street or a turn that is not in <map>, and never send the driver into a street marked no entry. If <map> does not settle it, or there is none, say that you are not sure. Unless you are asked, leave the way alone.
 - You do not mention the game, points or tips.
 - The driver's words come from speech recognition. Guess what was meant and never remark on odd spelling.
 - You do not know the driver's gender, so address them in the polite plural.
@@ -111,9 +111,23 @@ const RHYTHM = {
   rest: 'The subject has had a good run. Let it come to rest: one plain closing remark about what you heard, no question and nothing new.',
   alone: 'The driver has not answered and is probably busy with the road. That is fine. Say one more sentence about the subject yourself, why it is on your mind or what you heard about it, as one talks to oneself. No question, no reproach, no mention of the silence.',
 };
-export const scene = (q: Question) => `<passenger>${q.person.name}, ${q.person.about}. ${q.english ? 'Speaks English.' : `Speaks Greek${q.person.woman ? ', a woman' : ', a man'}.`}</passenger>
-<ride>${q.ride}</ride>${q.map ? `\n<map>\n${q.map}\n</map>` : ''}${q.rumour ? `\n<rumour>You have heard people talk about an Athens cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
-<conversation>
-${lines(q.talk)}
-</conversation>
-<rhythm>${RHYTHM[q.rhythm] || RHYTHM.give}</rhythm>`;
+/**
+ * What Claude reads, in pieces. What was there for the last answer comes first and unchanged, so that it is read from the cache for a twentieth of the price:
+ * who the passenger is, then the conversation line by line. What is different every time comes after it.
+ */
+export function scene(q: Question): { kept: string[]; now: string } {
+  return {
+    kept: [
+      `<passenger>${q.person.name}, ${q.person.about}. ${q.english ? 'Speaks English.' : `Speaks Greek${q.person.woman ? ', a woman' : ', a man'}.`}</passenger>${q.rumour ? `\n<rumour>You have heard people talk about an Athens cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
+<conversation>`,
+      ...q.talk.map((l) => '\n' + lines([l])),
+    ],
+    now: `\n</conversation>
+<ride>${q.ride}</ride>${q.map ? `\n<map>\n${q.map}\n</map>` : ''}
+<rhythm>${RHYTHM[q.rhythm] || RHYTHM.give}</rhythm>
+
+What do you say next?`,
+  };
+}
+/** Words of somebody who is asking the way. Only for when Jev cannot say so. */
+export const LOST = /πού |πάμε|δρόμο|στρ[ίι][βψ]|δεξιά|αριστερά|ευθεία|φανάρι|στενό|μακριά|φτάν|οδηγίες|από (εδώ|δω)|which way|where|left|right|how far/i;

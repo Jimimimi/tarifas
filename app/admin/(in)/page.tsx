@@ -85,7 +85,8 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
             <tr><td>Απαντήσεις φίλων</td><td className="n">{n1(s.today.friends)}</td></tr>
             <tr><td>Απαντήσεις με δικά τους κλειδιά</td><td className="n">{n1(s.today.own)}</td></tr>
             <tr><td>Claude, περίπου</td><td className="n">${s.today.claude.toFixed(2)}</td></tr>
-            <tr><td>Γράμματα που έγιναν φωνή</td><td className="n">{n1(s.today.letters)}</td></tr>
+            <tr><td>Φωνή, περίπου ({n1(s.today.letters)} γράμματα)</td><td className="n">${s.today.voice.toFixed(2)}</td></tr>
+            <tr><td>Κάθε απάντηση, περίπου</td><td className="n">{s.today.each === null ? '–' : `${(s.today.each * 100).toFixed(2)} σεντς δολαρίου`}</td></tr>
           </tbody></table></div>
         </section>
       </div>
