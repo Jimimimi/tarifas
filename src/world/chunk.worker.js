@@ -1,7 +1,7 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
 import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
-import { file } from '../files.js';
+import { load as fetched } from '../files.js';
 
 const KERB = 0.14;
 const Q = 1 / 50;
@@ -11,9 +11,7 @@ const files = new Map();
 async function load(i, j) {
   const k = i + '_' + j;
   if (files.has(k)) return files.get(k);
-  const res = await fetch(file(`map/c/${k}.bin`));
-  if (!res.ok) throw new Error(`chunk ${k}: HTTP ${res.status}`);
-  const buf = await res.arrayBuffer();
+  const buf = await fetched(`map/c/${k}.bin`);
   const n = new DataView(buf).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   const s = {};

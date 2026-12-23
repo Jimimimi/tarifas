@@ -127,6 +127,7 @@ export class Licence {
     if (m.t === 'out') {
       if (this.state === 'drive') this.stop();
       this.state = 'out';
+      g.fares.talk.check(null);
       return door.out(m.why);
     }
     if (m.t === 'tail') return g.street.wheels.hear(m);
@@ -150,10 +151,11 @@ export class Licence {
   }
   /** The black screen anew, with whatever there is to say now. */
   paint() {
-    const { door, extra } = this;
+    const { door, extra } = this, { talk } = this.g.fares, first = this.state === 'offer' && !(extra?.asked && (this.page2 ||= !!read()));
+    talk.check(first ? door.ear : null); // time to see whether the microphone works
     if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale), (door.go.disabled = !!this.paying);
     if (this.state !== 'offer') return;
-    if (extra?.asked && (this.page2 ||= !!read())) door.choice(extra.page);
+    if (!first) door.choice(extra.page);
     else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid);
     if (!this.loaded && !(extra?.asked && !this.page2)) door.progress(this.done || 0); // the first of two pages can be left at any time
     door.hurry(this.left);
@@ -201,6 +203,7 @@ export class Licence {
     this.started = true;
     this.g.others.soft = Math.max(this.g.others.soft, 5);
     this.door.close();
+    this.g.fares.talk.check(null);
     this.on();
     this.extra?.begin();
   }

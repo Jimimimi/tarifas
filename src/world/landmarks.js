@@ -1,7 +1,7 @@
 // Builds the landmarks that OpenStreetMap describes part by part: prisms with colours and shaped roofs.
 import * as THREE from 'three';
 import earcut from 'earcut';
-import { file } from '../files.js';
+import { load } from '../files.js';
 import { fit } from './photo.js';
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
@@ -235,8 +235,7 @@ function lettering(signs, mats) {
 }
 
 export async function addLandmarks(scene, mats) {
-  const res = await fetch(file('map/landmarks.json'));
-  if (!res.ok) throw new Error(`landmarks.json: HTTP ${res.status}`);
+  const all = await load('map/landmarks.json', 'json');
   const mat = mats.lit('landmark', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wall; varying vec3 vW; varying vec3 vM; varying vec3 vNo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = position; vW = wall; vNo = normal;');
@@ -349,7 +348,7 @@ export async function addLandmarks(scene, mats) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (diffuseColor.rgb * vec3(1., .74, .42) * vColor.a * (vW.z > 3.5 ? .62 : max(0., .75 - .018 * vM.y)) + fPane * fLit * (vW.z > 3.5 ? vec3(.34, .215, .095) : vec3(.5, .34, .16))) * uNight;');
   });
   const list = [], signs = [];
-  for (const L of await res.json()) {
+  for (const L of all) {
     const S = new Solid();
     for (const p of L.parts) part(S, p, L.win);
     const g = new THREE.BufferGeometry();

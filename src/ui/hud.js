@@ -15,6 +15,11 @@ const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 const bare = (to) => to.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''); // a place without its article
 const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 
+const BROKEN = {
+  much: 'Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.',
+  flat: 'Ο browser σας δεν δείχνει τρισδιάστατα γραφικά. Ανοίξτε την «επιτάχυνση υλικού» (hardware acceleration) στις ρυθμίσεις του και ξαναδοκιμάστε, ή παίξτε από άλλον browser.',
+  net: 'Η πόλη δεν φορτώνει. Δείτε αν έχετε σύνδεση και ξαναδοκιμάστε.',
+};
 const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
 
@@ -73,7 +78,7 @@ export class Hud {
     this.tk.dataset.state = state;
     const tap = key === 'Tap', new_ = !this.spoken; // spelled out until it has been done once
     this.spoken ||= state === 'answering';
-    const say = { listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (!new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
+    const say = { quiet: 'Δώστε μικρόφωνο', listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (!new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
     this.tk.querySelector('kbd').textContent = key;
     this.tk.querySelector('.hold b').textContent = say;
   }
@@ -185,11 +190,12 @@ export class Hud {
     f.querySelector('.drop').onclick = (e) => send(null, e.currentTarget);
   }
   /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
-  job(dest, lost) {
+  job(dest, lost, free) {
     this.jb.classList.toggle('on', !!dest);
     if (!dest) return;
     this.note.innerHTML = `<b>${esc(bare(dest.el))}</b>`;
     this.new.hidden = !lost;
+    this.new.querySelector('i').textContent = free ? 'δωρεάν στην πρώτη' : 'μισή κούρσα';
   }
   /** Points at the destination. angle: from straight ahead, to the right, or null for no arrow. */
   arrow(angle) {
@@ -328,12 +334,13 @@ export class Hud {
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
+        <button class="other dumb" hidden>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
           <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
           <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
-          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα.</p>
+          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</p>
           <p class="all for-keys">${keyList()}</p></details>
         <details class="fast"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
           <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και παίζετε για 24 ώρες. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
@@ -355,7 +362,7 @@ export class Hud {
     this.others(m);
     this.own(m);
     this.till(m);
-    const b = m.querySelector('.start'), need = m.querySelector('.need'), other = m.querySelector('.other');
+    const b = m.querySelector('.start'), need = m.querySelector('.need'), other = was && m.querySelector('.other'), dumb = m.querySelector('.dumb');
     if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
     let again = !!was, go = '';
     const choose = () => {
@@ -364,6 +371,12 @@ export class Hud {
       if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Πίσω στην παλιά βάρδια';
     };
     choose();
+    const off = () => {
+      m.classList.add('off');
+      setTimeout(() => m.remove(), 700);
+      this.root.classList.add('playing');
+      start(again);
+    };
     b.onclick = async () => {
       b.disabled = true;
       if (other) other.disabled = true;
@@ -372,16 +385,15 @@ export class Hud {
       if (why) {
         need.textContent = why;
         need.classList.add('no');
+        dumb.hidden = false;
         b.disabled = false;
         if (other) other.disabled = false;
         b.textContent = go;
         return;
       }
-      m.classList.add('off');
-      setTimeout(() => m.remove(), 700);
-      this.root.classList.add('playing');
-      start(again);
+      off();
     };
+    dumb.onclick = () => (this.onQuiet?.(), off());
     if (other) other.onclick = () => {
       again = !again;
       choose();
@@ -402,9 +414,20 @@ export class Hud {
       b.style.setProperty('--done', `${Math.round(p * 100)}%`);
     };
   }
-  /** The machine cannot show the game, not even the lightest way. */
-  broken() {
-    const b = el('div', 'broken', '<p>Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.</p><button class="go">Ξανά</button>');
+  /** The microphone gives no sound: a card with room for the bar that shows it. Null when it is over. shut: they close it themselves. */
+  deaf(shut) {
+    this.df?.remove();
+    this.df = null;
+    if (!shut) return;
+    this.df = el('div', 'deaf', '<button aria-label="Κλείσιμο">×</button><b>Το μικρόφωνο δεν δίνει ήχο</b><div></div><p>Δείτε αν είναι κλειστό, στο ίδιο, στο πληκτρολόγιο ή στις ρυθμίσεις ήχου.</p>');
+    this.df.firstChild.onclick = () => (shut(), this.deaf(null));
+    document.pointerLockElement && document.exitPointerLock(); // the mouse is needed here
+    this.root.append(this.df);
+    return this.df.children[2];
+  }
+  /** The game cannot go on. why: too much for the machine, not even the lightest way, or no 3D graphics at all, or no city. */
+  broken(why = 'much') {
+    const b = el('div', 'broken', `<p>${BROKEN[why]}</p><button class="go">Ξανά</button>`);
     b.lastChild.onclick = () => location.reload();
     this.root.append(b);
   }

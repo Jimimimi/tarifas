@@ -8,7 +8,7 @@ import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
 import { NEW } from '../look.js';
 import { ambient } from './ambient.js';
-import { file } from '../files.js';
+import { load } from '../files.js';
 import { fit } from './photo.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
@@ -39,11 +39,7 @@ export class City {
   }
 
   async init() {
-    const get = async (f, kind = 'arrayBuffer') => {
-      const r = await fetch(file('map/' + f));
-      if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
-      return r[kind]();
-    };
+    const get = (f, as) => load('map/' + f, as);
     const [hb, index, far, farIdx, cover, back] = await Promise.all([
       get('height.bin'), get('index.json', 'json'), get('far.bin'), get('far.json', 'json'), get('cover.bin'), get('backdrop.bin'),
     ]);
@@ -57,7 +53,7 @@ export class City {
       w.postMessage({ type: 'init', height: hb, look: NEW });
       w.onmessage = (e) => {
         w.busy--;
-        if (e.data.error) console.error('chunk', e.data.i, e.data.j, e.data.error);
+        if (e.data.error) this.missed(e.data);
         else this.ready.push(e.data);
       };
       w.onerror = (e) => console.error('worker', e.message);
@@ -202,6 +198,15 @@ export class City {
   }
 
   // ---------------------------------------------------------------- streaming
+  /** A piece did not come, after three tries: it is asked for again in a while. */
+  missed({ i, j, type, error }) {
+    console.error('chunk', i, j, error);
+    this.onMissed?.(error);
+    const k = i + '_' + j, c = this.chunks.get(k);
+    setTimeout(() => {
+      if (c && this.chunks.get(k) === c && c[type] === 'loading') type === 'base' ? this.chunks.delete(k) : (c.detail = undefined);
+    }, 8000);
+  }
   request(i, j, type, c) {
     const w = this.workers.reduce((a, b) => (a.busy <= b.busy ? a : b));
     if (w.busy > 2) return false;
