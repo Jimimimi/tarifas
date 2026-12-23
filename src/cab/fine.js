@@ -1,7 +1,7 @@
 // What comes with the finer pass, seen from the driver's seat: a packet on the dash, golden beads at the mirror, leather and a gold line.
 // Fetched by src/cab/better.js for those who have it. It wears the shaders the cab has already, so nothing has to be compiled for it.
 import * as THREE from 'three';
-import { PICTURE } from '../game/fine.js';
+import { NAME, PICTURE } from '../game/fine.js';
 import { SMALL } from '../level.js';
 import { TOUCH } from '../ui/touch.js';
 import { U } from '../world/materials.js';
@@ -183,6 +183,7 @@ const FACE = -Math.PI / 2 - 0.42; // the shield looks at the driver
 const hold = (v, most) => Math.max(-most, Math.min(most, v));
 
 export class Extras {
+  over = `Το ${NAME} τελείωσε. Πίσω στο γνωστό ταξί.`;
   constructor(cabin) {
     this.cabin = cabin;
     const M = cabin.mat;

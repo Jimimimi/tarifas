@@ -45,8 +45,8 @@ test('its engine turns slower at the same speed, and still changes up', () => {
 const soon = () => new Promise((ok) => setImmediate(ok));
 /** A game with nothing in it but what the finer cab asks about. */
 function game(load) {
-  const seen = [], g = { cabin: {}, car: road('plain'), clock: { now: 1000 }, fares: { ride: null, talk: { can: {} } } };
-  class Extras { async ready() { return seen.push('made'), this; } show(on) { seen.push(on); } update() { seen.moved = true; } }
+  const seen = [], g = { cabin: {}, hud: { toast: (t) => (seen.told = t) }, car: road('plain'), clock: { now: 1000 }, fares: { ride: null, talk: { can: {} } } };
+  class Extras { over = 'over'; async ready() { return seen.push('made'), this; } show(on) { seen.push(on); } update() { seen.moved = true; } }
   return { g, seen, better: new Better(g, {}, load || (async () => (seen.push('fetched'), { Extras }))) };
 }
 
@@ -69,10 +69,12 @@ test('it comes at once, and goes only when the cab stands and nobody sits in it'
   g.fares.ride = {}, (g.car.v = 0), better.update(0.016), await soon();
   g.fares.ride = null, (g.car.v = 14), better.update(0.016), await soon();
   assert.equal(better.on, true);
+  assert.equal(seen.told, undefined);
   g.car.v = 0, better.update(0.016), await soon();
   assert.equal(better.on, false);
   assert.equal(g.car.tune, TUNES.plain);
   assert.equal(seen.at(-1), false);
+  assert.equal(seen.told, 'over', 'and says why');
   g.fares.talk.can.paid.fine = 9e9, better.update(0.016), await soon(); // bought again
   assert.deepEqual([...seen].slice(-2), [false, true], 'made only once');
 });

@@ -26,6 +26,7 @@ export class Better {
         this.extras = await new Extras(this.g.cabin).ready(this.view);
       }
       this.extras?.show(on);
+      if (!on && this.on) this.g.hud?.toast(this.extras.over, 6);
       this.on = on;
     } catch (e) {
       console.warn('[cab]', e.message);

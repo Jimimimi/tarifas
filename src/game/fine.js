@@ -3,4 +3,5 @@
 export const NAME = 'Ταρίφας Excellence';
 export const CENTS = 550;
 export const MORE = 'Καλύτερο και πιο γρήγορο ταξί, χρυσό κομπολόι στον καθρέφτη, και στο ταμπλό ένα πακέτο τσιγάρα που δεν ανοίγει.'; // what the other one does not have
+export const WITH = 'με καλύτερο ταξί, χρυσό κομπολόι και τσιγάρα στο ταμπλό', BRIEF = 'με καλύτερο ταξί'; // the same on its ticket, and on a small screen
 export const PICTURE = '/cab/box.webp';

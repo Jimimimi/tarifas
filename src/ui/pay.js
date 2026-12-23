@@ -2,6 +2,7 @@
 const WRONG = {
   full: 'Αυτή τη στιγμή δεν χωράει κανέναν άλλο η πόλη, ούτε όποιον πληρώνει. Δοκιμάστε σε λίγο.',
   enough: 'Πολλές προσπάθειες για σήμερα. Ξαναδοκιμάστε αύριο.',
+  gone: 'Αυτό το πάσο δεν πουλιέται πια.', // taken out of sale while the page was open
 };
 /** Somebody has come back from Stripe, and it did not go well. */
 const BACK = {
@@ -32,9 +33,9 @@ export function till(at, now = Date.now()) {
   return `${['σήμερα', 'αύριο'][days] || `τις ${t.toLocaleDateString('el', { day: 'numeric', month: 'long' })}`} στ${t.getHours() === 1 ? 'η' : 'ις'} ${hour}`;
 }
 
-/** Leaves for Stripe's page. If that cannot be: says why. */
-export async function pay() {
-  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null), { url, error } = (await r?.json().catch(() => null)) || {};
+/** Leaves for Stripe's page. fine: for the dearer pass. If that cannot be: says why. */
+export async function pay(fine) {
+  const r = await fetch('pay/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: fine ? '{"fine":true}' : '{}' }).catch(() => null), { url, error } = (await r?.json().catch(() => null)) || {};
   if (!url) return WRONG[error] || 'Η σελίδα πληρωμής δεν άνοιξε. Δοκιμάστε ξανά σε λίγο.';
   addEventListener('pageshow', (e) => e.persisted && location.reload()); // the browser's own way back shows this page as it was left
   location.assign(url);

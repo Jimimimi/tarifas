@@ -117,6 +117,50 @@ a.go { display: inline-block; text-decoration: none; }
 .menu:not(.sale) .kept a.no-talk { display: none !important; }
 @media (max-width: 720px), (max-height: 520px) { .offer .ticket { padding: 11px 18px; } .ticket b { font-size: 18px; } .ticket em { margin-left: 12px; padding-left: 14px; font-size: 30px; } }
 
+/* the finer pass: the same ticket in deep blue and gold (src/ui/finer.js) */
+.ticket.fine { --gold: #e3c07a; position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; width: 100%; margin: 6px 0 0; padding: 14px 24px; background: linear-gradient(100deg, #14134c, #22378f 55%, #17165a); color: #f1e6cd; text-align: left; transition: background .15s;
+  --bites: radial-gradient(circle 9px at 0 50%, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 97%, #000) right / 51% 100% no-repeat; -webkit-mask: var(--bites); mask: var(--bites); }
+.ticket.fine::before { content: ''; position: absolute; inset: 4px 0; border: 3px double var(--gold); border-width: 3px 0; pointer-events: none; }
+.ticket.fine b { color: #f6dda3; }
+.ticket.fine svg { height: .95em; margin-right: 8px; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 2.7; }
+.ticket.fine em { color: #f6dda3; border-color: var(--gold); font-size: 27px; }
+.ticket.fine:hover:not(:disabled), .offer .ticket.fine:hover:not(:disabled) { background: #2b45ad; color: #fff; }
+.ticket.fine[hidden], .ticket .brief, .up .offer .ticket:not(.fine) { display: none; }
+.up .offer { display: block; } /* they have the plain one, and know what passengers are like */
+.menu.up .tales { display: none; }
+.now .ticket.fine { padding-block: 14px; }
+@media (max-height: 860px) and (min-width: 721px) {
+  .offer:has(.fine:not([hidden])) .ticket { padding-block: 10px; }
+  .menu.up .lead { display: none; }
+}
+@media (max-height: 860px) and (min-height: 521px) and (min-width: 721px) { .menu.up h1 { font-size: min(14vw, 15.5vh); } }
+@media (max-width: 720px), (max-height: 520px) { .ticket.fine { padding: 13px 18px; } .ticket.fine em { font-size: 23px; } }
+@media (max-width: 720px) and (min-height: 521px) {
+  .menu.up h1 { font-size: min((100vw - 40px) / 3.7, 10.5vh); }
+  .up .ticket .long { display: none; }
+  .up .ticket .brief { display: block; }
+}
+@media (max-width: 360px), (max-height: 620px) { /* one line for each */
+  .offer:has(.fine:not([hidden])) .ticket { padding-block: 9px; }
+  .offer:has(.fine:not([hidden])) i { margin-top: 2px; font-size: 13px; }
+  .ticket .long, .offer:has(.fine:not([hidden])) .ticket:not(.fine) i > span { display: none; }
+  .ticket .brief { display: block; }
+}
+@media (max-width: 360px) {
+  .menu:has(.offer .fine:not([hidden])) h1 { font-size: min((100vw - 40px) / 3.7, 11vh); }
+  .offer:has(.fine:not([hidden])) b, .door .fine b { font-size: 16px; }
+  .offer:has(.fine:not([hidden])) em, .door .fine em { margin-left: 8px; padding-left: 10px; font-size: 21px; }
+  .ticket.fine svg { display: none; }
+}
+.door .ticket.fine { grid-column: 1 / -1; margin-top: 10px; padding: 12px 24px; font: inherit; }
+@media (min-width: 1000px) and (min-height: 501px) { .door .ticket.fine { grid-column: 1; } }
+@media (max-width: 720px), (max-height: 520px) {
+  .door .ticket.fine { grid-column: 1 / 3; margin-top: 8px; }
+  .door .ticket .long { display: none; }
+  .door .ticket .brief { display: block; }
+}
+.door .ticket.fine:focus-visible { outline-offset: -7px; } /* outside, the bites would cut it off */
+
 /* closed: the drums of an old taximeter run backwards, until there are conversations again */
 .shutter { display: none; }
 .shut .shutter { display: block; }
