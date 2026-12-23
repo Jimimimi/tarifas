@@ -102,7 +102,13 @@ export class City {
     g.setAttribute('color', attr(col, 3));
     g.setIndex(attr(Uint32Array.from(blocks.flatMap((b) => [...b])), 1));
     g.computeVertexNormals();
-    const mat = this.m.lit('terrain', new THREE.MeshLambertMaterial({ vertexColors: true })), v = new THREE.Vector3(), span = new THREE.Box3();
+    // under the chunks that are there it sinks, or one would see it in the stairs of the metro
+    const mat = this.m.lit('terrain-near', new THREE.MeshLambertMaterial({ vertexColors: true }), (s) => {
+      s.uniforms.tMask = { value: this.maskTex };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec2 at = position.xz - vec2(${X0}., ${Z0}.), size = vec2(${NCX * CHUNK}., ${NCZ * CHUNK}.);
+        transformed.y -= 8. * min(min(texture2D(tMask, (at + 1.) / size).r, texture2D(tMask, (at - 1.) / size).r), min(texture2D(tMask, (at + vec2(1., -1.)) / size).r, texture2D(tMask, (at + vec2(-1., 1.)) / size).r));`);
+    }), v = new THREE.Vector3(), span = new THREE.Box3();
     for (const idx of blocks) {
       const part = new THREE.BufferGeometry();
       for (const n of ['position', 'color', 'normal']) part.setAttribute(n, g.attributes[n]);

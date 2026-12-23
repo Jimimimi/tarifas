@@ -13,6 +13,7 @@ import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
+import { covered, finish as metro, GONE, open as cuttings, stations, unnamed } from './rail.mjs';
 
 const RAW = path.resolve('data/raw');
 const OUT = path.resolve('public/map');
@@ -157,7 +158,7 @@ const acropolis = [G.toX(23.7266), G.toZ(37.9715)];
 const plaka = [G.toX(23.7305), G.toZ(37.9727)];
 for (const e of els.values()) {
   const t = e.tags || {};
-  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building)) continue;
+  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building) || GONE.has(e.type[0] + e.id)) continue;
   if (/Παρθενών|Ερέχθειο|Προπύλαια/.test(t.name || '') && !t.shop && t.tourism !== 'hotel') continue; // custom models
   let rings;
   if (e.type === 'way') {
@@ -653,7 +654,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
       if (i < 0 || j < 0 || i >= G.NCX || j >= G.NCZ) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [] }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], holes: [], clear: [] }));
       c[field].push(v);
     }
 };
@@ -723,6 +724,21 @@ for (const s of nav.stops) {
 const kinds = {}, blind = new Set(nav.stops.map((_, i) => i));
 for (const l of placed) (kinds[l.kind] = (kinds[l.kind] || 0) + 1), blind.delete(l.stop);
 log('lights', placed.length, 'on', placed.filter((l) => !l.bare).length, 'posts,', placed.filter((l) => l.arm).length, 'with an arm', JSON.stringify(kinds), 'places that go by the light of another lane:', blind.size);
+
+// the stairs of the metro next: they keep clear of the lights, and whatever else stands on the pavement keeps clear of them
+const RAIL = path.join(RAW, 'rail.json'), rails = fs.existsSync(RAIL) ? JSON.parse(fs.readFileSync(RAIL, 'utf8')).elements : [], deep = [], stops = [];
+const shareStations = (list, to) => share(list, (station) => {
+  const [x0, z0, x1, z1] = bbOf(station.mid || [...station.ents, ...station.lifts].map((e) => [e.x, e.z])).map((v, i) => v + (i < 2 ? -70 : 70)), here = (p) => p[0] > x0 && p[0] < x1 && p[1] > z0 && p[1] < z1;
+  return { station, edges: [...new Set([...eHash.query(x0, z0, x1, z1)].map((s) => s.e))], buildings: [...bHash.query(x0, z0, x1, z1)], posts: placed.map((l) => [l.x, l.z]).filter(here), shut: deep.flatMap(([S, at]) => covered(S, at, 1)).filter((r) => r.some(here)) };
+}, (m) => to.push([m.station, m.at]));
+await shareStations(cuttings(rails, els.values()), deep);
+{
+  const known = stations(rails, els.values());
+  await shareStations([...known, ...unnamed(known, deep)], stops);
+  const all = metro([...deep, ...stops].sort((a, b) => a[0].x - b[0].x), bin), sum = (k) => all.stations.reduce((s, o) => s + o[k].length, 0);
+  fs.writeFileSync(path.join(OUT, 'rail.json'), JSON.stringify(all));
+  log('metro', all.stations.length, 'stations,', sum('ents'), 'stairs,', sum('lifts'), 'lifts,', sum('signs'), 'signs, in the open', all.open.map((o) => o.name + ' ' + o.runs.map((r) => (r[1] - r[0]) * 4 + 'm').join('+')).join(', '));
+}
 
 const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
 const total = jobs.length;
