@@ -332,12 +332,12 @@ function matrix(out, o, x, y, z, heading, s, n) {
 function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const T = c.s.trees || NONE;
-  const byKind = [[], [], [], [], [], []];
+  const byKind = [[], [], [], [], [], [], []];
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {
     const x = T[k] * Q, z = T[k + 1] * Q;
     byKind[T[k + 2]].push([x, H(ox + x, oz + z) + KERB - 0.05, z, T[k + 3] / 100, k]);
-    solid.push(ox + x, oz + z, 0.22);
+    if (T[k + 2] < 6) solid.push(ox + x, oz + z, 0.22); // a bush gives way
   }
   const trees = byKind.map((list) => {
     const m = new Float32Array(list.length * 16);
@@ -754,7 +754,7 @@ function streetLitter(c, ox, oz, P, cars) {
   for (let k = 0; k < cars.length; k += 3) if (rnd(k, cars[k], 3) < 0.6) patch(cars[k] + Math.cos(cars[k + 2]) * 1.3, cars[k + 1] + Math.sin(cars[k + 2]) * 1.3, k, 0.45, 0.4, 0.017, k % 2, 6);
   // under the trees: leaves on the pavement and against the kerb, and the oranges nobody picks
   for (let k = 0; k < T.length; k += 4) {
-    if (T[k + 2] > 1 && T[k + 2] < 5) continue;
+    if (T[k + 2] > 1 && T[k + 2] !== 5) continue;
     const x = T[k] * Q, z = T[k + 1] * Q, r = rnd(T[k], T[k + 1], 6);
     patch(x, z, r * 6.28, 0.6, 0.6, KERB + 0.014, 2 + (k / 4) % 3, 6);
     let best = 2.4, e = null;

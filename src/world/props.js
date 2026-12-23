@@ -8,7 +8,7 @@ function rng(seed) {
 }
 
 /** Foliage from leaf cards whose normals point away from the crown centre. */
-function crown(blobs, cards, size, seed, fruit = 0) {
+function crown(blobs, cards, size, seed, fruit = 0, ripe = [0.95, 0.27, 0.012], thick = 0.054) {
   const r = rng(seed);
   const p = [], n = [], uv = [], col = [], idx = [];
   const total = blobs.reduce((s, b) => s + b[3] * b[3], 0);
@@ -44,12 +44,12 @@ function crown(blobs, cards, size, seed, fruit = 0) {
     // oranges hang just inside the skin of the crown
     for (let i = 0; i < Math.round((fruit * rad * rad) / total); i++) {
       const u = r() * 1.5 - 0.85, t = r() * 6.283, s = Math.sqrt(Math.max(0, 1 - u * u)), k = p.length / 3, d = rad * (0.8 + 0.13 * r());
-      const o = new THREE.IcosahedronGeometry(0.054, 1), op = o.attributes.position, tone = 0.8 + 0.3 * r();
+      const o = new THREE.IcosahedronGeometry(thick, thick > 0.05 ? 1 : 0), op = o.attributes.position, tone = 0.8 + 0.3 * r();
       for (let j = 0; j < op.count; j++) {
         p.push(cx + s * Math.cos(t) * d + op.getX(j), cy + u * d * squash + op.getY(j), cz + s * Math.sin(t) * d + op.getZ(j));
-        n.push(op.getX(j) / 0.054, op.getY(j) / 0.054, op.getZ(j) / 0.054);
+        n.push(op.getX(j) / thick, op.getY(j) / thick, op.getZ(j) / thick);
         uv.push(0.02, 0.98);
-        col.push(0.95 * tone, 0.27 * tone, 0.012);
+        col.push(...ripe.map((v) => v * tone));
         idx.push(k + j);
       }
     }
@@ -63,6 +63,29 @@ function crown(blobs, cards, size, seed, fruit = 0) {
   return g;
 }
 
+/** The head of a date palm: feathers that rise from the top of the trunk and bend over, the oldest hanging down. */
+function fronds(top, count, steps, seed) {
+  const r = rng(seed), p = [], n = [], uv = [], col = [], idx = [];
+  for (let i = 0; i < count; i++) {
+    const old = (i + 0.5) / count, az = i * 2.39996, c = Math.cos(az), s = Math.sin(az), len = 2.5 + 0.7 * r(), v0 = 0.1 + 0.5 * r();
+    let e = 1.35 - 1.75 * old, x = 0.12, y = top;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps, wide = 0.46 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8)), g = (0.45 + 0.55 * t) * (1 - 0.35 * old);
+      // left edge, rib, right edge: the leaflets hang a little to both sides
+      for (const [q, side] of [[-1, 0.03], [0, 0.17], [1, 0.31]]) {
+        p.push(c * x - s * wide * q, y - Math.abs(q) * wide * 0.42, s * x + c * wide * q);
+        const nx = -Math.sin(e) * c * 0.5 - s * q * 0.5, nz = -Math.sin(e) * s * 0.5 + c * q * 0.5, l = Math.hypot(nx, 0.8, nz);
+        n.push(nx / l, 0.8 / l, nz / l), uv.push(0.12 + 0.76 * t, v0 + side), col.push(g, g, g);
+      }
+      if (k < steps) for (const q of [0, 1]) { const a = p.length / 3 - 3 + q; idx.push(a, a + 1, a + 4, a, a + 4, a + 3); }
+      (x += (Math.cos(e) * len) / steps), (y += (Math.sin(e) * len) / steps), (e -= 1.5 / steps);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, a, k] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, k));
+  return g.setIndex(idx);
+}
+
 function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
   const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
   const g = new THREE.CylinderGeometry(r1, r0, len, 7, 1, true);
@@ -73,16 +96,16 @@ function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
   return g;
 }
 
-/** Six species: bitter orange, mulberry, Aleppo pine, cypress, palm, and the tall planes of the avenues. Each has a near and a far crown. */
+/** Seven species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, and the oleanders on their medians. Each has a near and a far crown. */
 export function treeKinds() {
   const pine = [[0, 6.6, 0, 1.9, 0.62], [1.3, 5.7, 0.6, 1.5, 0.6], [-1.2, 5.9, -0.7, 1.5, 0.6], [0.2, 7.6, -0.2, 1.3, 0.7]];
   const mul = [[0, 4.9, 0, 2.0, 0.85], [1.2, 4.3, 0.4, 1.4], [-1.1, 4.4, 0.6, 1.4], [0.1, 4.3, -1.2, 1.4]];
   const cyp = [[0, 1.6, 0, 0.75, 1.3], [0, 3.2, 0, 0.8, 1.4], [0, 5.0, 0, 0.7, 1.5], [0, 6.8, 0, 0.45, 1.7]];
-  const palm = [[0, 7.4, 0, 1.7, 0.5]];
   // nerantzia: a dense round head on a short trunk, whitewashed up to the waist
   const ner = [[0, 3.25, 0, 1.12, 0.95], [0.42, 2.95, 0.3, 0.86, 0.9], [-0.4, 3.0, -0.28, 0.88, 0.9], [-0.12, 3.75, 0.2, 0.78, 0.85]];
   // plane: a high, broad head that shades half the street, clear of the buses below
   const tall = [[0, 7.0, 0, 2.2, 0.85], [1.5, 6.3, 0.5, 1.6, 0.85], [-1.4, 6.5, 0.7, 1.6, 0.85], [0.2, 6.2, -1.5, 1.55, 0.85], [-0.2, 8.4, 0.1, 1.6, 0.85]];
+  const bush = [[0, 0.62, 0, 0.62, 1.05], [0.38, 0.46, 0.2, 0.48, 1], [-0.34, 0.48, -0.22, 0.5, 1], [0.05, 1.05, 0.05, 0.42, 1]];
   return [
     { leaf: 0, near: crown(ner, 190, 0.36, 5, 26), far: crown(ner, 30, 0.68, 6), wood: [
       limb(0, 0, 0, 0.02, 1.15, 0.01, 0.1, 0.08, 0xe9e6dc), limb(0.02, 1.15, 0.01, 0.05, 2.0, 0, 0.078, 0.066, 0x5b5040),
@@ -92,11 +115,12 @@ export function treeKinds() {
     { leaf: 1, near: crown(mul, 210, 0.52, 7), far: crown(mul, 34, 1.0, 8), wood: [limb(0, 0, 0, 0.1, 3.0, 0, 0.17, 0.12, 0x57493b), limb(0.1, 2.8, 0, 1.1, 4.3, 0.4, 0.09, 0.04, 0x57493b), limb(0.1, 2.8, 0, -1.0, 4.4, 0.5, 0.09, 0.04, 0x57493b)] },
     { leaf: 2, near: crown(pine, 170, 0.6, 9), far: crown(pine, 26, 1.15, 10), wood: [limb(0, 0, 0, 0.35, 3.4, 0.1, 0.2, 0.15, 0x6a5240), limb(0.35, 3.4, 0.1, 0.1, 6.6, 0, 0.15, 0.07, 0x6a5240), limb(0.35, 3.4, 0.1, 1.3, 5.5, 0.6, 0.09, 0.04, 0x6a5240)] },
     { leaf: 2, near: crown(cyp, 130, 0.42, 11), far: crown(cyp, 22, 0.8, 12), wood: [limb(0, 0, 0, 0, 1.2, 0, 0.13, 0.1, 0x5b4a3a)] },
-    { leaf: 2, near: crown(palm, 60, 1.0, 13), far: crown(palm, 14, 1.5, 14), wood: [limb(0, 0, 0, 0.15, 7.2, 0, 0.24, 0.17, 0x77664f)] },
-    { leaf: 1, near: crown(tall, 290, 0.62, 15), far: crown(tall, 46, 1.2, 16), wood: [limb(0, 0, 0, 0.12, 4.2, 0.05, 0.24, 0.17, 0x6d6353), limb(0.12, 4.1, 0.05, 0, 7.4, 0, 0.15, 0.07, 0x6d6353), limb(0.12, 4.1, 0.05, 1.4, 6.2, 0.5, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, -1.3, 6.4, 0.6, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, 0.2, 6.1, -1.4, 0.1, 0.05, 0x6d6353)] },
+    { leaf: 2, near: fronds(6.9, 44, 6, 13), far: fronds(6.9, 22, 3, 13), wood: [limb(0, 0, 0, 0, 6.4, 0, 0.3, 0.24, 0x6b5a45), limb(0, 6.3, 0, 0, 7.05, 0, 0.36, 0.2, 0x5d4a30)] },
+    { leaf: 1, near: crown(tall, 400, 0.52, 15), far: crown(tall, 46, 1.2, 16), wood: [limb(0, 0, 0, 0.12, 4.2, 0.05, 0.24, 0.17, 0x6d6353), limb(0.12, 4.1, 0.05, 0, 7.4, 0, 0.15, 0.07, 0x6d6353), limb(0.12, 4.1, 0.05, 1.4, 6.2, 0.5, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, -1.3, 6.4, 0.6, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, 0.2, 6.1, -1.4, 0.1, 0.05, 0x6d6353)] },
+    { leaf: 1, near: crown(bush, 90, 0.26, 17, 34, [0.9, 0.36, 0.46], 0.032), far: crown(bush, 16, 0.5, 18) }, // its stems are never seen
   ].map((t) => ({
     ...t,
-    wood: mergeGeometries(t.wood.map((g) => {
+    wood: t.wood && mergeGeometries(t.wood.map((g) => {
       if (!g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count * 3 }, (_, i) => [0.075, 0.055, 0.038][i % 3]), 3)); // soil
       return g.index ? g.toNonIndexed() : g;
     })),
@@ -123,7 +147,7 @@ export function bracketGeometry() {
 export function signalGeometry() {
   const coloured = (g, colour) => {
     const c = new THREE.Color(colour);
-    g = g.toNonIndexed();
+    if (g.index) g = g.toNonIndexed();
     g.deleteAttribute('uv');
     return g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
   };

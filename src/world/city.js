@@ -303,11 +303,12 @@ export class City {
         if (!mat.length) return;
         const t = this.trees[kind], n = mat.length / 16;
         for (const [geo, material] of [[t.far, this.m.leaves[t.leaf]], [t.wood, this.m.bark]]) {
+          if (!geo) continue;
           const mesh = new THREE.InstancedMesh(geo, material, 0);
           mesh.instanceMatrix = new THREE.InstancedBufferAttribute(geo === t.far ? mat : mat.slice(), 16);
           mesh.count = n;
           mesh.computeBoundingSphere();
-          casts(mesh, geo === t.far ? MIDDLE | WIDE : CLOSE | MIDDLE).receiveShadow = true;
+          casts(mesh, geo === t.far ? (t.wood ? MIDDLE | WIDE : MIDDLE) : CLOSE | MIDDLE).receiveShadow = true;
           c.group.add(mesh);
           if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
           else (c.trunks ??= []).push(mesh);
@@ -393,10 +394,10 @@ export class City {
       d.own.push(g);
     }
     if (this.parked) d.own.push(...this.parked(d, r.cars, ox, oz));
-    for (const [at, lamp] of [[r.lamps, this.lamp], [r.brackets, this.bracket]]) {
+    for (const [at, lamp, shade] of [[r.lamps, this.lamp, true], [r.brackets, this.bracket, false]]) {
       if (!at.length) continue;
       const im = new THREE.InstancedBufferAttribute(at, 16);
-      for (const [geo, mat, cast] of [[lamp.metal, this.m.metal, true], [lamp.head, this.lampHead, false]]) {
+      for (const [geo, mat, cast] of [[lamp.metal, this.m.metal, shade], [lamp.head, this.lampHead, false]]) {
         const mesh = new THREE.InstancedMesh(geo, mat, 0);
         mesh.instanceMatrix = im;
         mesh.count = at.length / 16;

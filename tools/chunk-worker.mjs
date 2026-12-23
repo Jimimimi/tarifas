@@ -5,7 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
-import { MULBERRY, OASA, ORANGE, PALM, PLANE } from './streets.mjs';
+import { MULBERRY, OASA, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
 import { ZEBRA } from '../src/game/nav.js';
 
@@ -187,6 +187,22 @@ function paved(edges, ox, oz) {
   };
   return { lines, asphalt, islands, roadDist };
 }
+/** The strips between the two directions of an avenue: what is left of the ground where its two sides come close, less the places where people cross. */
+function medians(c, lines, not, ox, oz) {
+  const streets = new Map(), out = [], disc = (x, z, r) => offset([toC([[x, z], [x + 0.02, z]], ox, oz)], r, OPEN);
+  for (const l of lines) if (l[1].one && l[1].cls <= 2 && l[1].name) streets.has(l[1].name) ? streets.get(l[1].name).push(l) : streets.set(l[1].name, [l]);
+  for (const list of streets.values()) {
+    const ways = list.map(([, { pts: p }]) => Math.atan2(p[p.length - 1][1] - p[0][1], p[p.length - 1][0] - p[0][0]));
+    if (!ways.some((a) => ways.some((b) => Math.cos(a - b) < -0.8))) continue;
+    const both = offset(offset(ribbons(list.map(([p, e]) => [p, e.hw])), 11, CLOSED), -11, CLOSED);
+    let less = not.concat(c.buildings.map((b) => orient(toC(b.rings[0], ox, oz))));
+    for (const [, e] of list) for (const [on, d] of [[e.sa, e.ta + 1.6], [e.sb, e.len - e.tb - 1.6]]) if (on && e.len > ZEBRA) less = less.concat(disc(...along(e.pts, d).slice(0, 2), e.hw + 4));
+    for (const { x, z, hw } of c.crossings) less = less.concat(disc(x, z, hw + 4));
+    const left = op(ctDifference, both, op(ctUnion, less));
+    if (left.length) out.push(...offset(offset(left, -0.95, CLOSED), 0.5, CLOSED).filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 14 * SC * SC));
+  }
+  return out;
+}
 const H = G.makeHeight(workerData.heights);
 
 function build(c) {
@@ -221,8 +237,10 @@ function build(c) {
   const road = op(ctUnion, asphalt, walks);
   const layers = {};
   let used = op(ctUnion, road, ped);
-  // the long strips between two carriageways are planted; only a kerb's width around them is paved
-  const beds = islands.filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 70 * SC * SC), median = beds.length ? op(ctDifference, offset(beds, -0.45, CLOSED), asphalt) : [];
+  // big islands are planted, and so are the strips between the two directions of an avenue; a kerb's width around them is paved
+  const beds = islands.filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 70 * SC * SC), strips = medians(c, lines, asphalt.concat(ped), ox, oz);
+  const median = beds.length || strips.length ? op(ctUnion, beds.length ? op(ctDifference, offset(beds, -0.45, CLOSED), asphalt) : [], strips) : [];
+  if (median.length) used = op(ctUnion, used, median);
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
@@ -306,7 +324,18 @@ function build(c) {
   }
 
   // ---- markings, parked cars, street trees, lamps
-  const mark = [], cars = [], trees = [], lamps = [], lampAt = new Set();
+  const mark = [], cars = [], trees = [], lamps = [], lampAt = new G.Hash(8);
+  const lampNear = (x, z) => [...lampAt.query(x - 4.5, z - 4.5, x + 4.5, z + 4.5)].find((l) => Math.hypot(l[0] - x, l[1] - z) < 4.5);
+  /** Where along a street its lamps stand. Under trolley wires the rows of both carriageways of an avenue are in line, so that one post between them serves both. */
+  const lampRows = (e) => {
+    const out = [], from = Math.max(e.ta, 2) + (e.wire ? 2 : 5), a = e.pts[0], b = e.pts[e.pts.length - 1];
+    if (!e.wire) for (let d = from; d < e.len - 4; d += 27) out.push([d, out.length]);
+    else {
+      const t = (Math.round((Math.atan2(b[1] - a[1], b[0] - a[0]) / Math.PI) * 8) * Math.PI) / 8, side = t <= 0 ? t + Math.PI : t, row = (d) => { const p = along(e.pts, d); return Math.floor((p[0] * Math.cos(side) + p[1] * Math.sin(side)) / 27); };
+      for (let d = from, was = row(d); d < e.len - Math.max(e.tb, 2) - 1; d += 0.5) { const now = row(d); if (now !== was) out.push([d, out.length]); was = now; }
+    }
+    return out;
+  };
   const line = (x0, z0, x1, z1, w, type) => {
     if (mine((x0 + x1) / 2, (z0 + z1) / 2)) mark.push(rel(x0, ox), rel(z0, oz), rel(x1, ox), rel(z1, oz), Math.round(w * 100), type);
   };
@@ -408,13 +437,14 @@ function build(c) {
           if (!plant(px, pz, across < 3.4 ? 5.5 : 3.2, kind === PLANE ? 2.6 : 1.4)) continue;
           trees.push(rel(px, ox), rel(pz, oz), kind, Math.round((0.75 + 0.45 * G.rnd(e.i, k, 31)) * (e.gap < 5.5 ? 0.72 : 1) * 100));
         }
-      for (let d = Math.max(e.ta, 2) + 5, k = 0; d < e.len - 4; d += 27, k++) for (const s of e.wire ? [1, -1] : [k % 2 ? 1 : -1]) { // trolley wires hang between pairs of posts
+      for (const [d, k] of lampRows(e)) for (const s of e.wire ? [1, -1] : [k % 2 ? 1 : -1]) { // trolley wires hang between pairs of posts
         const [x, z, dx, dz] = along(e.pts, d);
         const off = s * (e.hw + 0.35);
         const px = x - dz * off, pz = z + dx * off;
-        if (!mine(px, pz) || inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18 || c.lights.some((l) => Math.hypot(l.x - px, l.z - pz) < 0.9)) continue;
-        lampAt.add(rel(px, ox) + '_' + rel(pz, oz));
-        lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
+        if (inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18 || c.lights.some((l) => Math.hypot(l.x - px, l.z - pz) < 0.9)) continue;
+        if (lampNear(px, pz)) continue;
+        lampAt.insert(px, pz, px, pz, [px, pz]);
+        if (mine(px, pz)) lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
       }
     }
   }
@@ -424,6 +454,21 @@ function build(c) {
   const open = c.parks.filter((p) => p.kind === 3 || p.kind === 4), bare = (x, z) => open.some((p) => G.pointInRing(x, z, p.ring)); // water, playing fields
   for (const [x, z, kind] of c.trees)
     if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && !bare(x, z) && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), kind, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
+  // oleanders on the medians
+  if (median.length) {
+    const low = ClipperLib.Clipper.CleanPolygons(median, 5).filter((r) => r.length > 2).map((r) => r.map((p) => [p.X / SC + ox, p.Y / SC + oz]));
+    for (const ring of low) {
+      if (Math.abs(G.ringArea(ring)) > 2500) continue;
+      const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+      for (let gx = Math.floor(Math.min(...xs) / 1.7); gx * 1.7 < Math.max(...xs); gx++)
+        for (let gz = Math.floor(Math.min(...zs) / 1.7); gz * 1.7 < Math.max(...zs); gz++) {
+          const x = (gx + 0.2 + 0.6 * G.rnd(gx, gz, 21)) * 1.7, z = (gz + 0.2 + 0.6 * G.rnd(gx, gz, 22)) * 1.7;
+          if (!mine(x, z) || G.rnd(gx, gz, 23) > 0.72 || low.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 0 || roadDist(x, z) < 0.9) continue;
+          if (lampAt.query(x - 0.7, z - 0.7, x + 0.7, z + 0.7).size && lampNear(x, z) && Math.hypot(lampNear(x, z)[0] - x, lampNear(x, z)[1] - z) < 0.7) continue;
+          if (plant(x, z, 1.15, 0.5)) trees.push(rel(x, ox), rel(z, oz), OLEANDER, Math.round((0.7 + 0.45 * G.rnd(gx, gz, 24)) * 100));
+        }
+    }
+  }
   // park and hillside trees on a jittered lattice
   const step = 7;
   const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2 || p.kind === 6).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
@@ -656,12 +701,12 @@ function build(c) {
       if (!mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
       for (const o of rows) wires.push(rel(a[0] - a[3] * o, ox), rel(a[1] + a[2] * o, oz), 56, rel(b[0] - b[3] * o, ox), rel(b[1] + b[2] * o, oz), 56);
     }
-    for (let d = Math.max(e.ta, 2) + 5; d < e.len - 4; d += 27) {
+    for (const [d] of lampRows(e)) {
       const [x, z, dx, dz] = along(e.pts, d);
       if (!mine(x, z)) continue;
       const ends = [1, -1].map((s) => {
-        const at = (o) => [x - dz * s * o, z + dx * s * o], post = at(e.hw + 0.35);
-        if (lampAt.has(rel(post[0], ox) + '_' + rel(post[1], oz))) return post;
+        const at = (o) => [x - dz * s * o, z + dx * s * o], post = lampNear(...at(e.hw + 0.35));
+        if (post) return post;
         for (let o = e.hw + 0.4; o < e.hw + 5; o += 0.2) if (inB(...at(o))) return at(o);
       });
       if (ends[0] && ends[1]) for (const p of ends) wires.push(rel(p[0], ox), rel(p[1], oz), 66, rel(x, ox), rel(z, oz), 58);
