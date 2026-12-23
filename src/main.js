@@ -368,7 +368,7 @@ function tick(dt, now) {
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
-  trams.update(dt, car, traffic.time, sound);
+  trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
   if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt)), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);

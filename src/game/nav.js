@@ -40,6 +40,7 @@ export class Nav {
       return e;
     });
     this.lights();
+    this.trams = null;
     lay(g.tram, this);
     this.places = p;
     this.boundary = [];

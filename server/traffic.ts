@@ -36,7 +36,7 @@ export class Streets {
   private spent = 0;
   private cost = 0;
   /** say: for the few things that do not go with the rest. */
-  constructor(nav: Nav, private say: (id: string, m: object) => void = () => {}) {
+  constructor(private nav: Nav, private say: (id: string, m: object) => void = () => {}) {
     this.flow = new Flow(nav, USUAL);
     this.flow.thrift = true;
     this.flow.rush = RUSH;
@@ -126,6 +126,10 @@ export class Streets {
     const said = pack(this.last, p.x, p.z, gone, fresh, moved, all);
     this.spent += performance.now() - from;
     return said;
+  }
+  /** The trams that had to brake for somebody and are late, for every page: where the others are they know by themselves. */
+  trams(now: number): [number, number, number, number][] | undefined {
+    return this.nav.trams?.tell(now / 1000);
   }
   /** Another connection: it knows nothing yet. */
   forget(id: string) {

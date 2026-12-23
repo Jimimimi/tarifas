@@ -2,6 +2,7 @@
 import { FLAG } from '../actors/others.js';
 import { pay } from '../ui/pay.js';
 import { Line } from './line.js';
+import { trams } from './tram.js';
 import { CARS, unpack } from './wire.js';
 
 const EVERY = 95; // milliseconds: how often the city hears where the cab is
@@ -110,7 +111,10 @@ export class Licence {
 
   hear(m) {
     const { door, g } = this;
-    if (m.t === 'cabs') return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
+    if (m.t === 'cabs') {
+      if (g.traffic.shared) trams()?.told(m.trams, m.now / 1000); // as long as the cars are our own, so are the trams
+      return g.clock.heard(m.now), g.others.hear(m), door.cabs(m.cabs);
+    }
     if (m.t === 'set') return (this.licences = m.licences), this.more(m.radio || 0);
     if (m.t === 'up') return clearTimeout(this.cutT), clearTimeout(this.lateT), this.state === 'calling' && door.calling(), g.hud.cut(false), this.extra?.again();
     if (m.t === 'down') return this.down();
