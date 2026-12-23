@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import type Stripe from 'stripe';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
-const { db } = await import('./db'), { passes } = await import('../db/schema'), { checkout, claim, grant, hear, held, revoke, sales, seat } = await import('./pay'), { everyCode, give } = await import('./codes'), { signed } = await import('./guard');
+const { db } = await import('./db'), { passes } = await import('../db/schema'), { checkout, claim, grant, hear, held, revoke, sales, seat } = await import('./pay'), { everyCode, give, link, shown } = await import('./codes'), { signed } = await import('./guard');
 const { DEFAULTS, settle, settled } = await import('./settings'), { default: S } = await import('stripe'), { CENTS, NAME } = await import('../src/game/fine.js');
 
 before(async () => {
@@ -118,6 +118,25 @@ test("an admin's code of this kind works also while it is not for sale, and one 
   const kinds = Object.fromEntries((await everyCode()).map((c) => [c.code, c.fine]));
   assert.deepEqual([kinds[mine], kinds[year]], [true, false]);
   await settle({ fine: true });
+});
+test('a code from /admin is of the kind that was chosen there, typed in or opened as a link, here and on a second device, and a plain one when nothing was chosen', async () => {
+  await settle({ fine: false }); // what is for sale has nothing to do with it
+  const [plain] = await give({ kind: 'friend', name: 'φίλος', hours: 72 }), [fine] = await give({ kind: 'friend', name: 'φίλος', hours: 72, fine: true });
+  for (const [made, extras] of [[plain, 0], [fine, 72]] as const) {
+    const A = player(), B = player(), typed = ` ${shown(made).toLowerCase()} `, opened = new URL(link(made)).searchParams.get('code')!; // the page hands in the first from the form, and the second from its address
+    assert.deepEqual([await claim(typed, A), await left(A)], ['ok', [72, extras]]);
+    await later(A, 10);
+    assert.deepEqual([await claim(opened, B), await left(B), await left(A)], ['ok', [62, extras && 62], [0, 0]]); // its hours go on
+    assert.deepEqual([await claim(typed, A), await left(A)], ['ok', [62, extras && 62]]); // and back again, also after a reload
+  }
+  await settle({ fine: true });
+});
+test('a row from before there were two is a plain one', async () => {
+  const A = player(), d = await db();
+  await d.execute(`insert into passes (id, code, kind, hours, player_id, until, cents) values ('cs_test_before', 'AEHKAEHK', 'paid', 24, '${A}', now() + interval '20 hours', 300), ('c_before', 'AEHKAEHM', 'press', 24, null, null, 0)`);
+  assert.deepEqual(await left(A), [20, 0]);
+  const B = player();
+  assert.deepEqual([await claim('AEHK-AEHM', B), await left(B)], ['ok', [24, 0]]);
 });
 test('a web from before there were two has written it down: a plain pass there, and here what it was', async () => {
   const A = player(), id = await buy(A, true);
