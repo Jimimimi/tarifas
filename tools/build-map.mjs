@@ -419,8 +419,8 @@ const dm = (v) => Math.round(v * 10);
 const graph = (sides) => ({
   names,
   nodes: gNodes.map((n) => (n.sig ? [dm(n.x), dm(n.z), n.cl, +n.axis.toFixed(2)] : [dm(n.x), dm(n.z)])),
-  // a, b, class, name, oneway, half-width dm, speed, main, lanes, [x,z,...], pavement dm, parked cars dm, where people walk (see sides)
-  edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), sides?.[e.i] || 0]),
+  // a, b, class, name, oneway, half-width dm, speed, main, lanes, [x,z,...], pavement dm, parked cars dm, where people walk (see sides), bus lanes (see streets.mjs) plus 4 under trolley wires
+  edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), sides?.[e.i] || 0, ...(e.bus || e.wire ? [e.bus + 4 * e.wire] : [])]),
   boundary: boundary.flatMap((p) => [dm(p[0]), dm(p[1])]),
 });
 const nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });

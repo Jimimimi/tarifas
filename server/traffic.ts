@@ -8,15 +8,18 @@ import { LIT, pack, REACH } from '../src/game/wire.js';
 
 /** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. */
 export type Driver = { id: string; x: number; z: number; h: number; v: number; gaze?: number; here: boolean };
-type Car = { id: number; kind: number; look: number; x: number; z: number; h: number; v: number; brake: number; blink: number; struck: number; honk?: number; tail?: boolean; gone?: boolean; hops?: number; away?: boolean };
-type Told = { x: number; z: number; h: number; v: number; lit: number };
-type Page = Driver & { fresh: boolean; begun: boolean; has: number; told: Map<number, Told> | null; trail: Trail; round: Round; tail: { n: number; c: Car; said: string } | null; walkers: { x: number; z: number; h: number; v: number; on: true }[]; walked: number };
+type Car = { id: number; n: number; beat: number; kind: number; look: number; len: number; hw: number; x: number; z: number; h: number; v: number; brake: number; blink: number; struck: number; honk?: number; tail?: boolean; gone?: boolean; hops?: number; away?: boolean };
+type Told = { id: number; x: number; z: number; h: number; v: number; lit: number; turn: number };
+type Page = Driver & { fresh: boolean; begun: boolean; has: number; told: Map<number, Told> | null; turn: number; trail: Trail; round: Round; tail: { n: number; c: Car; said: string } | null; walkers: { x: number; z: number; h: number; v: number; on: true }[]; walked: number };
 
 const JUMP = 150; // metres at once: somewhere else altogether
-const CLOSE = 140; // metres: every piece of news about these cars, and every third about the rest
-const TOUCH = 14; // metres: nobody runs into a car that is further away
+const CLOSE = 140; // metres: every piece of news about these cars, and every fourth about the rest
+const TOUCH = 12; // metres: nobody runs into a car whose end is further away
 const CROSSING = 700; // milliseconds that we believe in somebody on a zebra without hearing of them again
 const HONK = 300; // milliseconds that a horn is passed on
+// Milliseconds that a tick may take on average, with everything that is told about it. Above that there are fewer cars for everybody, and below the second number slowly more again.
+const FULL = 38, EASY = 28, FEWEST = 0.35;
+const RUSH = 60; // tries at once to put a car around somebody who has just got here, four ticks long: more would keep the others waiting
 
 export function streets() {
   const read = (f: string) => JSON.parse(readFileSync(new URL(`../public/map/${f}.json`, import.meta.url), 'utf8'));
@@ -30,21 +33,26 @@ export class Streets {
   private beat = 0;
   private next = 0;
   private ids = new Set<number>();
+  private spent = 0;
+  private cost = 0;
   /** say: for the few things that do not go with the rest. */
   constructor(nav: Nav, private say: (id: string, m: object) => void = () => {}) {
     this.flow = new Flow(nav, USUAL);
+    this.flow.thrift = true;
+    this.flow.rush = RUSH;
     this.flow.onHonk = (c: Car) => (c.honk = this.last);
   }
 
   /** One step of the whole traffic, ten times a second. */
   tick(now: number, drivers: Driver[]) {
-    const { flow } = this, dt = Math.min(0.25, (now - this.last) / 1000), hour = hourAt(now), seen = new Set(drivers.map((d) => d.id));
+    const from = performance.now(), { flow } = this, dt = Math.min(0.25, (now - this.last) / 1000), hour = hourAt(now), seen = new Set(drivers.map((d) => d.id));
     this.last = now;
     this.beat++;
+    this.spare();
     for (const id of this.pages.keys()) if (!seen.has(id)) this.pages.delete(id);
     for (const d of drivers) {
       let p = this.pages.get(d.id);
-      if (!p) this.pages.set(d.id, (p = { ...d, fresh: true, begun: false, has: 0, told: null, trail: new Trail(flow), round: new Round(flow), tail: null, walkers: [], walked: 0 }));
+      if (!p) this.pages.set(d.id, (p = { ...d, fresh: true, begun: false, has: 0, told: null, turn: 0, trail: new Trail(flow), round: new Round(flow), tail: null, walkers: [], walked: 0 }));
       else if (Math.hypot(d.x - p.x, d.z - p.z) > JUMP) p.fresh = true;
       Object.assign(p, d);
       if (d.here && !p.begun) (p.begun = true), this.clear(d);
@@ -70,34 +78,52 @@ export class Streets {
       used.add(c.id);
     }
     this.ids = used;
+    this.spent += performance.now() - from;
+  }
+  /** Rather fewer cars than late ones: the more there is to do, the thinner the traffic, a little at a time. */
+  private spare() {
+    const { flow } = this;
+    this.cost += (this.spent - this.cost) * 0.03;
+    this.spent = 0;
+    if (this.cost > FULL) flow.thin = Math.max(FEWEST, flow.thin - 0.002);
+    else if (this.cost < EASY) flow.thin = Math.min(1, flow.thin + 0.0005);
   }
 
   /** A cab has just come into the street: whoever drove through that spot until now is not there. */
   private clear({ x, z, h }: Driver) {
     const c = Math.cos(h), s = Math.sin(h);
-    for (const o of [...(this.flow.cars as Car[])]) if (Math.abs((o.x - x) * c + (o.z - z) * s) < 5 && Math.abs((o.z - z) * c - (o.x - x) * s) < 1.8) this.flow.remove(o);
+    for (const o of [...(this.flow.cars as Car[])]) if (Math.abs((o.x - x) * c + (o.z - z) * s) < 2.7 + o.len / 2 && Math.abs((o.z - z) * c - (o.x - x) * s) < 0.9 + o.hw) this.flow.remove(o);
   }
 
   /** What this page has not heard yet, or null. */
   frame(id: string): Uint8Array | null {
-    const p = this.pages.get(id);
+    const p = this.pages.get(id), from = performance.now();
     if (!p) return null;
-    const all = !p.told, told = (p.told ??= new Map());
-    const gone: number[] = [], fresh: Car[] = [], moved: (Told & { id: number })[] = [], here = new Set<number>();
+    const all = !p.told, told = (p.told ??= new Map()), turn = ++p.turn;
+    const gone: number[] = [], fresh: Car[] = [], moved: Told[] = [];
     for (const c of this.flow.cars as Car[]) {
-      const d = Math.max(Math.abs(c.x - p.x), Math.abs(c.z - p.z)), was = told.get(c.id);
-      if (d > (was ? REACH + 5 : REACH - 10)) continue;
-      here.add(c.id);
-      if (!was) fresh.push(c);
+      const d = Math.max(Math.abs(c.x - p.x), Math.abs(c.z - p.z));
+      if (d > REACH + 5) continue;
+      const was = told.get(c.id);
+      if (!was && d > REACH - 10) continue;
+      if (was) was.turn = turn;
+      else fresh.push(c);
       const lit = (c.brake && LIT.brake) | (c.blink < 0 ? LIT.left : c.blink > 0 ? LIT.right : 0) | (c.honk && this.last - c.honk < HONK ? LIT.horn : 0);
       if (was && was.x === c.x && was.z === c.z && was.v === c.v && was.lit === lit) continue; // still standing there
-      if (was && d > CLOSE && c.v && (this.beat + c.id) % 3) continue;
-      const now = { x: c.x, z: c.z, h: c.h, v: c.v, lit };
-      told.set(c.id, now);
-      moved.push({ id: c.id, ...now });
+      if (was && d > CLOSE && c.v && (this.flow.beat + c.n) % 4) continue; // the flow moves the far ones at every second of these
+      if (!was) {
+        const news = { id: c.id, x: c.x, z: c.z, h: c.h, v: c.v, lit, turn };
+        told.set(c.id, news), moved.push(news);
+        continue;
+      }
+      // written over what was there: a new one for every car and page ten times a second is a lot to throw away
+      (was.x = c.x), (was.z = c.z), (was.h = c.h), (was.v = c.v), (was.lit = lit);
+      moved.push(was);
     }
-    for (const c of told.keys()) if (!here.has(c)) told.delete(c), gone.push(c);
-    return pack(this.last, p.x, p.z, gone, fresh, moved, all);
+    for (const c of told.values()) if (c.turn !== turn) told.delete(c.id), gone.push(c.id);
+    const said = pack(this.last, p.x, p.z, gone, fresh, moved, all);
+    this.spent += performance.now() - from;
+    return said;
   }
   /** Another connection: it knows nothing yet. */
   forget(id: string) {
@@ -111,7 +137,7 @@ export class Streets {
   /** Somebody has run into a car, on their own page. It stands still for everybody. */
   hit(id: string, car: number) {
     const p = this.pages.get(id), c = p?.here && this.find(car);
-    if (c && Math.hypot(c.x - p.x, c.z - p.z) < TOUCH) c.struck = 2.5;
+    if (c && Math.hypot(c.x - p.x, c.z - p.z) < TOUCH + c.len / 2) c.struck = 2.5;
   }
 
   /** Who is crossing the road on this page. Nobody else sees them, but a car that stops at a zebra surprises nobody. */

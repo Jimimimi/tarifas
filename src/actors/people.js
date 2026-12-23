@@ -403,7 +403,7 @@ export class People {
   blocked(x, z) {
     for (const c of this.traffic ? [...this.traffic.cars, ...this.traffic.cabs] : [this.cab]) {
       const dx = x - c.x, dz = z - c.z;
-      if (dx * dx + dz * dz > 20) continue;
+      if (dx * dx + dz * dz > ((c.len || 4.4) / 2 + 2.3) ** 2) continue;
       const u = dx * Math.cos(c.h) + dz * Math.sin(c.h), w = -dx * Math.sin(c.h) + dz * Math.cos(c.h);
       if (Math.abs(u) < (c.len || 4.4) / 2 + 0.35 && Math.abs(w) < (c.hw || 0.9) + 0.35) return true;
     }

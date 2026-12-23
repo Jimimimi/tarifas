@@ -1,21 +1,26 @@
 // The other cars: in the city they are the same for everybody and the city says where they are, in the menu and without a connection they are our own.
 import * as THREE from 'three';
-import { BLACK, Flow, LENS, MOTO, TAXI } from '../game/flow.js';
+import { BLACK, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TAXI, TROLLEY, VAN } from '../game/flow.js';
 import { LIT } from '../game/wire.js';
+import { POLES, says } from './heavy.js';
 import { delay, easing, heard, settle, turn, where } from './track.js';
 import { paintOf, TAXI as YELLOW } from './vehicles.js';
 
-const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3();
-const SALOON = new THREE.Color(0x060607), paint = (look) => (look === TAXI ? YELLOW : look === BLACK ? SALOON : paintOf(look));
+const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _s = new THREE.Matrix4(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _d = new THREE.Vector3();
+const SALOON = new THREE.Color(0x060607), WHITE = new THREE.Color(0xf0f0ec), PLAIN = [VAN, LORRY, REFUSE]; // those that are white as a rule
+const paint = ({ look, kind }) => (look === TAXI ? YELLOW : look === BLACK ? SALOON : look === POLICE || (PLAIN.includes(kind) && look % 9) ? WHITE : paintOf(look));
+const FORCE = 63; // what a police car has in place of a licence
+const STYLE = { [TROLLEY]: 1, [COACH]: 2, [LORRY]: 3, [REFUSE]: 4 };
+const HERE = 45; // metres: whoever is as near as that is drawn even behind one's back, for their shadow and for a quick look round
 const CUT = 2.5; // seconds without news, as far as this page has been awake: from then on they drive by themselves
 const ZEBRA = 60; // metres: our walkers on a crossing, for whom the city's cars should stop
-const STILL = 350; // milliseconds: whoever we have not heard of for so long has been standing there
+const STILL = 450; // milliseconds: whoever we have not heard of for so long has been standing there
 
 export class Traffic extends Flow {
-  /** count: how many of our own around us at an ordinary hour. most: to draw at once, besides the cabs of the other players. */
-  constructor(scene, city, nav, vehicles, clock, count, most, others = 0) {
+  /** count: how many of our own around us at an ordinary hour. most: to draw at once, besides the cabs of the other players. camera: what it does not see need not be drawn. */
+  constructor(scene, city, nav, vehicles, clock, count, most, others = 0, camera = null) {
     super(nav, count);
-    Object.assign(this, { city, clock, most });
+    Object.assign(this, { city, clock, most, camera });
     this.pools = vehicles.pool(scene, most + 2 + others);
     this.shade = vehicles.shade(scene, most + 2 + others);
     this.me = {};
@@ -34,7 +39,7 @@ export class Traffic extends Flow {
     this.late = Math.max(late, this.late - 1.5);
     for (const id of gone) this.byId.delete(id);
     for (const { id, kind, look } of fresh) this.byId.set(id, {
-      id, kind, look, taxi: look === TAXI, len: LENS[kind], hw: kind === MOTO ? 0.35 : 0.9, track: [], ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, spin: 0, roll: 0, brake: 0, blink: 0, struck: 0, said: 0,
+      id, kind, look, taxi: look === TAXI, len: LENS[kind], hw: HALF[kind], track: [], ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, spin: 0, roll: 0, brake: 0, blink: 0, struck: 0, said: 0,
     });
     for (const { id, x, z, h, v, lit } of moved) {
       const c = this.byId.get(id), last = c?.track.at(-1), place = { t: now, x, z, h, v };
@@ -58,7 +63,7 @@ export class Traffic extends Flow {
     for (const c of this.cars) {
       const h = c.h;
       settle(c, where(c.track, at), dt);
-      c.spin -= (c.v * dt) / 0.32;
+      c.spin -= spun(c, c.v * dt);
       // motorcycles tip into the bend, as far as speed and curve ask for
       if (c.kind === MOTO && dt > 0) c.roll += (Math.max(-0.42, Math.min(0.42, Math.atan((c.v * turn(c.h - h)) / dt / 9.8))) - c.roll) * Math.min(1, dt * 4);
       if (c.struck && now - c.said > 400) (c.said = now), this.tell?.({ t: 'hit', car: c.id });
@@ -84,11 +89,11 @@ export class Traffic extends Flow {
   adopt({ kind, look, x, z, h, v }) {
     const { nav } = this, hit = nav.nearest(x, z, 12, (e) => e.main && e.cls < 6);
     if (!hit) return;
-    const { e, s } = hit, [cx, cz, dx, dz] = nav.at(e, s, 1), dir = dx * Math.cos(h) + dz * Math.sin(h) > 0 ? 1 : -1, lanes = dir > 0 ? e.fwd : e.bwd, off = dir * ((z - cz) * dx - (x - cx) * dz);
-    if (!lanes.length) return;
-    const k = lanes.reduce((b, l, i) => (Math.abs(l - off) < Math.abs(lanes[b] - off) ? i : b), 0), L = this.lane(e, dir, k);
-    const c = this.make(L, Math.max(0, Math.min(L.len, (dir > 0 ? s : e.len - s) - this.trim(e, dir > 0 ? e.a : e.b))), { kind, look, v, side: Math.max(-2, Math.min(2, off - lanes[k])) });
-    if (this.around(c.x, c.z).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 4)) return;
+    const { e, s } = hit, [cx, cz, dx, dz] = nav.at(e, s, 1), dir = dx * Math.cos(h) + dz * Math.sin(h) > 0 ? 1 : -1, all = dir > 0 || !e.one ? (dir > 0 ? e.fwd : e.bwd) : e.contra === null ? [] : [e.contra], off = dir * ((z - cz) * dx - (x - cx) * dz);
+    if (!all.length) return;
+    const k = all.reduce((b, l, i) => (Math.abs(l - off) < Math.abs(all[b] - off) ? i : b), 0), L = this.lane(e, dir, k), free = kind >= VAN || kind === MOTO || look >= TAXI;
+    const c = this.make(L, Math.max(0, Math.min(L.len, (dir > 0 ? s : e.len - s) - this.trim(e, dir > 0 ? e.a : e.b))), { kind, look, v, free, side: Math.max(-2, Math.min(2, off - all[k])) });
+    if (this.around(c.x, c.z).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < (o.route[o.i] === L ? (o.len + c.len) / 2 : 2))) return;
     this.plan(c);
     this.add(c);
   }
@@ -117,62 +122,103 @@ export class Traffic extends Flow {
       this.step(dt, drivers, wet);
     }
     const lit = night > 0.25 || wet > 0.4 ? 1 : 0;
-    for (const list of [this.cars, others]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c.look));
+    for (const list of [this.cars, others]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c));
     this.draw();
   }
 
+  /** Whoever the camera or a mirror can see, or no more than this computer can draw of them: the nearest. */
+  choose(eye) {
+    const { camera, cars, most } = this, seen = (this.seenNow ??= []);
+    seen.length = 0;
+    if (!eye) return cars;
+    const from = camera?.position ?? eye, wide = camera ? Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect) + 0.15 : 9, cs = Math.cos(eye.h), sn = Math.sin(eye.h);
+    if (camera) camera.getWorldDirection(_d);
+    const flat = camera ? Math.hypot(_d.x, _d.z) : 0, fx = _d.x / flat, fz = _d.z / flat;
+    for (const c of cars) {
+      const dx = c.x - eye.x, dz = c.z - eye.z;
+      c.far = dx * dx + dz * dz;
+      if (c.far > HERE * HERE && flat > 0.3) {
+        const x = c.x - from.x, z = c.z - from.z, u = x * fx + z * fz, back = -(dx * cs + dz * sn);
+        if (Math.abs(z * fx - x * fz) > u * wide + 12) {
+          if (Math.abs(dz * cs - dx * sn) > back * 0.55 + 6) continue;
+          c.far *= 3; // small, in a mirror
+        }
+      }
+      seen.push(c);
+    }
+    if (seen.length > most) seen.sort((a, b) => a.far - b.far).length = most;
+    return seen;
+  }
+  /** How far a trolley has to turn its poles to reach the wires. */
+  reachUp(c) {
+    if (!(c.seek-- > 0)) {
+      c.seek = 12;
+      const x = c.x + Math.cos(c.h) * (POLES.x - POLES.long), z = c.z + Math.sin(c.h) * (POLES.x - POLES.long), hit = this.nav.nearest(x, z, 11, (e) => e.wire);
+      c.swing = 0;
+      if (hit) {
+        const { e, s } = hit, [cx, cz, dx, dz] = this.nav.at(e, s, 1), way = dx * Math.cos(c.h) + dz * Math.sin(c.h), at = e.one ? e.hw * 0.3 : Math.sign(way) * e.hw * 0.45;
+        if (Math.abs(way) > 0.6) c.swing = Math.asin(Math.max(-0.7, Math.min(0.7, (Math.sign(way) * (at - ((z - cz) * dx - (x - cx) * dz))) / POLES.long)));
+      }
+    }
+    return (c.poles = (c.poles ?? c.swing) + (c.swing - (c.poles ?? c.swing)) * 0.06);
+  }
+
   draw() {
-    for (const p of this.pools) (p.n = 0), p.low && (p.low.n = p.least.n = 0);
+    const all = (this.lists ??= [...new Set(this.pools.flatMap((p) => (p.list ? [...p.list, ...(p.box || [])] : [])))]);
+    for (const p of all) p.n = 0;
     let shades = 0;
     const eye = this.playerAt, on = (this.time * 1.5) % 1 < 0.5;
-    // no more than this computer can draw: the nearest
-    let cars = this.cars;
-    if (cars.length > this.most && eye) {
-      for (const c of cars) c.far = (c.x - eye.x) ** 2 + (c.z - eye.z) ** 2;
-      cars = [...cars].sort((a, b) => a.far - b.far).slice(0, this.most);
-    }
-    for (const list of [cars, this.others]) for (const c of list) {
-      const full = this.pools[c.kind], d = full.low && eye ? Math.hypot(c.x - eye.x, c.z - eye.z) : 0;
-      let p = full;
-      if (d > 80) p = full.least;
-      else if (d > 38) p = full.low;
-      const i = p.n++;
-      const cs = Math.cos(c.h), sn = Math.sin(c.h);
+    for (const list of [this.choose(eye), this.others]) for (const c of list) {
+      const full = this.pools[c.kind], cs = Math.cos(c.h), sn = Math.sin(c.h);
+      if (!full) continue;
       this.city.normal(c.x, c.z, _u);
+      let y = this.city.H(c.x, c.z);
       _f.set(cs, 0, sn);
-      _f.y = -(cs * _u.x + sn * _u.z) / _u.y;
-      _f.normalize();
+      if (c.len > 5) {
+        // a long one stands on its axles, and not on the ground under its middle
+        const l = c.len * 0.28, a = this.city.H(c.x + cs * l, c.z + sn * l), b = this.city.H(c.x - cs * l, c.z - sn * l);
+        (_f.y = (a - b) / (2 * l)), (y = (a + b) / 2);
+        _r.set(-sn, -(-sn * _u.x + cs * _u.z) / _u.y, cs).normalize();
+        _f.normalize();
+        _u.crossVectors(_r, _f).normalize();
+      } else {
+        _f.y = -(cs * _u.x + sn * _u.z) / _u.y;
+        _f.normalize();
+      }
       _r.crossVectors(_f, _u);
-      _m.makeBasis(_f, _u, _r).setPosition(c.x, this.city.H(c.x, c.z), c.z);
+      _m.makeBasis(_f, _u, _r).setPosition(c.x, y, c.z);
       if (full.place) {
         full.place(c, _m); // drawn by somebody else
         continue;
       }
-      if (c.kind === MOTO) {
-        p.setMatrixAt(i, _m.multiply(_t.makeRotationX(c.roll || 0)));
-        c.paint.toArray(p.instanceColor.array, i * 3);
+      const d = eye ? Math.hypot(c.x - eye.x, c.z - eye.z) : 0, moto = c.kind === MOTO;
+      let l = 0;
+      while (l < full.to.length && d > full.to[l]) l++;
+      const p = (moto && c.look % 2 ? full.box : full.list)[l], i = p.n;
+      if (i === p.most) continue;
+      p.n++;
+      c.paint.toArray(p.paint.array, i * 3);
+      if (moto) {
+        p.mesh.setMatrixAt(i, _m.multiply(_t.makeRotationX(c.roll || 0)));
         continue;
       }
       p.mesh.setMatrixAt(i, _m);
-      if (full.low) this.shade.setMatrixAt(shades++, _m);
-      c.paint.toArray(p.paint.array, i * 3);
+      this.shade.setMatrixAt(shades++, c.len > 5 ? _t.copy(_m).multiply(_s.makeScale((c.len + 0.5) / 5.1, 1, (c.hw * 2 + 0.7) / 2.5)) : _m);
       // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
-      p.state.array.set([c.lights, c.brake, c.spin % 6.2832, (c.taxi ? 1 : 0) + (on ? (c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0)], i * 4);
+      const own = c.look === POLICE ? 1 + 32 * FORCE : (c.taxi ? 1 : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0);
+      p.state.array.set([c.lights, c.brake, c.spin % 6.2832, own + (on ? (c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
+      if (p.more) {
+        const style = STYLE[c.kind] || 0;
+        p.more.array.set([style, says(style, c.look), c.kind === TROLLEY ? this.reachUp(c) : 0], i * 3);
+      }
     }
-    for (const full of this.pools) {
-      if (full.place) continue;
-      if (full.instanceColor) {
-        full.count = full.n;
-        full.visible = full.n > 0;
-        full.instanceMatrix.needsUpdate = full.instanceColor.needsUpdate = true;
-        continue;
-      }
-      for (const p of [full, full.low, full.least]) {
-        if (!p) continue;
-        p.mesh.count = p.n;
-        p.mesh.visible = p.n > 0;
-        p.mesh.instanceMatrix.needsUpdate = p.paint.needsUpdate = p.state.needsUpdate = true;
-      }
+    for (const p of all) {
+      p.mesh.count = p.n;
+      p.mesh.visible = p.n > 0;
+      if (!p.n) continue;
+      p.mesh.instanceMatrix.needsUpdate = p.paint.needsUpdate = true;
+      if (p.state) p.state.needsUpdate = true;
+      if (p.more) p.more.needsUpdate = true;
     }
     this.shade.count = shades;
     this.shade.visible = shades > 0;

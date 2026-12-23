@@ -192,8 +192,8 @@ export function distantScooter() {
   }));
 }
 
-/** Scooters and motorbikes, side on along +x. Vertex colours; white parts take the instance colour. */
-export function scooterGeometry(rider = false, lite = false) {
+/** Scooters and motorbikes, side on along +x. Vertex colours; white parts take the instance colour. box: with the big box of those who bring food. */
+export function scooterGeometry(rider = false, lite = false, box = false) {
   const parts = [], q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const add = (g, colour) => {
     if (g.index) g = g.toNonIndexed();
@@ -225,7 +225,8 @@ export function scooterGeometry(rider = false, lite = false) {
   ball(0.46, 0.99, 0, 0.09, 0.09, 0.12, BODY);
   ball(0.535, 0.99, 0, 0.03, 0.05, 0.07, 0xdfe6ea, 10, 8);
   ball(-0.88, 0.6, 0, 0.03, 0.04, 0.08, 0x9c1014, 8, 6);
-  add(new THREE.BoxGeometry(0.34, 0.27, 0.36).translate(-0.8, 0.98, 0), rider ? 0xd8631c : DARK);
+  if (box) add(new THREE.BoxGeometry(0.46, 0.46, 0.5).translate(-0.66, 1.03, 0), BODY), add(new THREE.BoxGeometry(0.48, 0.07, 0.52).translate(-0.66, 1.2, 0), DARK), add(new THREE.BoxGeometry(0.4, 0.06, 0.3).translate(-0.62, 0.77, 0), DARK);
+  else add(new THREE.BoxGeometry(0.34, 0.27, 0.36).translate(-0.8, 0.98, 0), DARK);
   if (rider) {
     const LEG = 0x232833, TOP = 0x33404f, SKIN = 0xc08a66;
     for (const s of [-1, 1]) {

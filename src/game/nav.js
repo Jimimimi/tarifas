@@ -20,14 +20,14 @@ export class Nav {
     this.names = g.names;
     this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
     this.hash = new Hash(40);
-    this.edges = g.edges.map(([a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides], i) => {
+    this.edges = g.edges.map(([a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0], i) => {
       const pts = [], cum = [0];
       for (let k = 0; k < flat.length; k += 2) {
         pts.push([flat[k] / 10, flat[k + 1] / 10]);
         const n = pts.length;
         if (n > 1) cum.push(cum[n - 2] + Math.hypot(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]));
       }
-      const e = { i, a, b, cls, name, one, hw: hw / 10, speed, main, lanes, pts, cum, walk: (walk ?? 15) / 10, kerbside: (park || 0) / 10, sides: sides ? [0, 4].map((k) => (sides[k + 1] ? sides.slice(k, k + 4).map((v) => v / 10) : null)) : [null, null], len: cum[cum.length - 1] };
+      const e = { i, a, b, cls, name, one, hw: hw / 10, speed, main, lanes, pts, cum, walk: (walk ?? 15) / 10, kerbside: (park || 0) / 10, sides: sides ? [0, 4].map((k) => (sides[k + 1] ? sides.slice(k, k + 4).map((v) => v / 10) : null)) : [null, null], bus: own & 3, wire: own >> 2, len: cum[cum.length - 1] };
       this.lanesOf(e);
       for (let k = 1; k < pts.length; k++) {
         const p0 = pts[k - 1], p1 = pts[k];
@@ -35,6 +35,7 @@ export class Nav {
       }
       this.nodes[a].out.push({ e, dir: 1, to: b });
       if (!one) this.nodes[b].out.push({ e, dir: -1, to: a });
+      else if (e.contra !== null) (this.nodes[b].buses ??= []).push({ e, dir: -1, to: a });
       for (const n of a === b ? [a] : [a, b]) (this.nodes[n].all ??= []).push(e);
       if (cls < 6) for (const n of [a, b]) (this.nodes[n].deg = (this.nodes[n].deg || 0) + 1), (this.nodes[n].hw = Math.max(this.nodes[n].hw, e.hw));
       return e;
@@ -67,6 +68,8 @@ export class Nav {
       e.fwd = side(1);
       e.bwd = side(-1);
     }
+    // the lane by the left-hand kerb of a one-way street in which buses come the other way, to the right of their travel
+    e.contra = e.one && e.bus & 2 && e.fwd.length > 1 ? -e.fwd[0] : null;
   }
 
   /** Where cars wait for the lights: stops, and on every edge `stop` by direction. Traffic, people and the map builder all go by this one
@@ -92,7 +95,7 @@ export class Nav {
           if (s - trim > (F.deg > 2 ? 4.8 : 1)) {
             // which light: by where they come from, for a turning lane may bend round until it runs along the other road
             const [x0, z0] = this.at(e, Math.max(0, s - 20), d), [x1, z1] = this.at(e, s, d), l = Math.hypot(x1 - x0, z1 - z0) || 1;
-            const stop = { e, dir: d, s: Math.min(s, e.len), node, m, zebra, way, cl: N.cl, ph: this.phase(N, (x1 - x0) / l, (z1 - z0) / l) };
+            const stop = { e, dir: d, s: Math.min(s, e.len), node, m, zebra, way, cl: N.cl, ph: 2, from: [(x1 - x0) / l, (z1 - z0) / l] };
             (e.stop ??= {})[d] = stop;
             this.stops.push(stop);
             break;
@@ -104,10 +107,35 @@ export class Nav {
         }
       }
     });
+    this.split();
+    for (const s of this.stops) s.ph = this.phase(this.nodes[s.node], ...s.from), delete s.from;
+  }
+  /** Which streets of a junction have their green together: those that run rather along the main road, and those that rather cross it. Where they meet at
+      a slant, 45 degrees may leave two streets that cross on the same side, so the line is drawn where there is the most room between them. */
+  split() {
+    const all = new Map();
+    for (const { node, from: [x, z] } of this.stops) {
+      const n = this.nodes[node];
+      if (!n.cross) (all.get(n.cl) ?? all.set(n.cl, []).get(n.cl)).push(Math.acos(Math.min(1, Math.abs(x * Math.cos(n.axis) + z * Math.sin(n.axis)))));
+    }
+    for (const n of this.nodes) {
+      const l = n.cl && all.get(n.cl);
+      if (!l) continue;
+      if (Array.isArray(l)) {
+        l.sort((a, b) => a - b);
+        let best = 0.25, at = Math.PI / 4;
+        for (let k = 1; k < l.length; k++) {
+          const mid = (l[k] + l[k - 1]) / 2;
+          if (l[k] - l[k - 1] > best && mid > 0.3 && mid < 1.25) (best = l[k] - l[k - 1]), (at = mid);
+        }
+        all.set(n.cl, Math.cos(at));
+      }
+      n.split = all.get(n.cl);
+    }
   }
   /** Which of the lights of a junction somebody driving that way has to obey: 0 the main road, 1 the others, 2 a crossing for people only. */
   phase(n, dx, dz) {
-    return n.cross ? 2 : Math.abs(dx * Math.cos(n.axis) + dz * Math.sin(n.axis)) > 0.7 ? 0 : 1;
+    return n.cross ? 2 : Math.abs(dx * Math.cos(n.axis) + dz * Math.sin(n.axis)) > (n.split ?? 0.7) ? 0 : 1;
   }
 
   /** Point at distance s along an edge in direction dir: [x, z, dx, dz]. */
