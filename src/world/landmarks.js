@@ -65,7 +65,7 @@ const PROFILE = {
 };
 
 function part(S, [min, top, shape, rh, dir, across, wall, roof, flat, look], win) {
-  // famous.mjs says what is drawn on the walls: pattern, bay, floor, first floor's height, floodlight, share of lit windows
+  // site.mjs says what is drawn on the walls: pattern, bay, floor, first floor's height, floodlight, share of lit windows
   // (and for a slanting bar: how much higher its far end lies)
   const [kind, bay, floor, from, flood, lit, skew = 0] = look || [];
   S.flood = look ? Math.min(255, Math.round(flood * 2.55)) : 255;
@@ -112,7 +112,8 @@ function part(S, [min, top, shape, rh, dir, across, wall, roof, flat, look], win
         if ((va - k) * (vb - k) < 0) cuts.push((k - va) / (vb - va));
       }
       cuts.sort((p, q) => p - q);
-      const panes = look ? kind + 0.05 + (lit / 100) * 0.9 : win && N[3] > 3.2 && eave - Math.max(y0, 0) > 3 ? win : 0, bays = Math.max(1, Math.round(N[3] / (look ? bay / 100 : win === 2 ? 4.5 : 3.7)));
+      // no window on a wall too narrow for one
+      const panes = look ? (kind > 12 && N[3] < bay / 230 ? 12.05 : kind + 0.05 + (lit / 100) * 0.9) : win && N[3] > 3.2 && eave - Math.max(y0, 0) > 3 ? win : 0, bays = Math.max(1, Math.round(N[3] / (look ? bay / 100 : win === 2 ? 4.5 : 3.7)));
       for (let k = 1; k < cuts.length; k++) {
         const P = [cuts[k - 1], cuts[k]].map((t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
         const [A, B] = P, ya = eave + high(A), yb = eave + high(B), w = (t, y) => [t * bays, look ? ((y * 100 - from) / floor) : y, panes];
@@ -240,7 +241,7 @@ export async function addLandmarks(scene, mats) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 wall; varying vec3 vW; varying vec3 vM; varying vec3 vNo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvM = position; vW = wall; vNo = normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; uniform float uNight, uWet; varying vec3 vW; varying vec3 vM; varying vec3 vNo; float fPane, fLit;\nfloat cellHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; uniform float uNight, uWet; varying vec3 vW; varying vec3 vM; varying vec3 vNo; float fPane, fLit;\nfloat cellHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n// how far p is outside an opening (half width, sill, top): a rectangle, or an arch springing from the top\nfloat hole(vec2 p, vec3 o, float square) { return square < .5 && p.y > o.z ? length(p - vec2(0., o.z)) - o.x : max(abs(p.x) - o.x, max(o.y - p.y, square * (p.y - o.z))); }')
       .replace('#include <color_fragment>', `#include <color_fragment>
         fPane = 0.; fLit = 1.;
         // marble and plaster are never paper white
@@ -249,7 +250,7 @@ export async function addLandmarks(scene, mats) {
         vec3 n1 = texture2D(tNoise, q * .06).rgb, n2 = texture2D(tNoise, vec2(q.x * .4, q.y * .03)).rgb;
         diffuseColor.rgb *= mix(vec3(.80, .75, .68), vec3(1.06), smoothstep(.22, .72, n1.r * .6 + n1.b * .4)) * (.88 + .2 * n2.g);
         diffuseColor.rgb *= mix(.78, 1., smoothstep(-.2, 2.2, vM.y));
-        if (vW.z > 3.5) { // see famous.mjs
+        if (vW.z > 3.5) { // see site.mjs
           float kind = floor(vW.z), some = (vW.z - kind - .05) / .9;
           vec2 cell = floor(vW.xy), f = fract(vW.xy), w = fwidth(vW.xy) + 1e-4;
           float far = smoothstep(.4, 1.1, max(w.x, w.y)), edge = 0., inW = 0.; // too small to draw: only the average is left
@@ -289,6 +290,40 @@ export async function addLandmarks(scene, mats) {
           } else if (kind < 11.5) { // narrow upright slits
             inW = (1. - smoothstep(.10, .10 + w.x, abs(f.x - .5))) * smoothstep(.08, .1, f.y) * (1. - smoothstep(.9, .92, f.y));
             inW = mix(inW, .2, far); diffuseColor.rgb = mix(wall, vec3(.035, .045, .055), inW);
+          } else if (kind > 12.5) { // openings with depth, in metres: 13 arched windows, 14 plain ones in ashlar, 15 an open arcade, 16 like 14 with green shutters
+            vec3 N = normalize(vNo), T = vec3(-N.z, 0., N.x), V = -vViewPosition * mat3(viewMatrix);
+            float al = dot(vM, T);
+            vec2 m = vec2(length(vec2(dFdx(al), dFdy(al))), length(vec2(dFdx(vM.y), dFdy(vM.y)))) / (vec2(length(vec2(dFdx(vW.x), dFdy(vW.x))), length(vec2(dFdx(vW.y), dFdy(vW.y)))) + 1e-7);
+            vec2 into = vec2(dot(V, T), V.y) / max(.06 * length(V), -dot(V, N)), p = vec2(f.x - .5, f.y) * m;
+            float px = max(w.x * m.x, w.y * m.y), arch = kind > 15.5 ? 1. : step(abs(kind - 14.), .5), deep = .22; // a pixel in metres
+            vec3 o = arch > .5 ? vec3(.165 * m.x, .2 * m.y, .72 * m.y) : kind < 13.5 ? vec3(.2 * m.x, .13 * m.y, .86 * m.y - .2 * m.x) : vec3(.41 * m.x, -.1, .94 * m.y - .41 * m.x);
+            if (abs(kind - 15.) < .5) deep = .5;
+            float d = vW.y < 0. ? 9. : hole(p, o, arch), shut = cellHash(cell + 3.1 + floor(N.xz * 3.));
+            inW = 1. - smoothstep(0., px, d);
+            if (arch > .5) {
+              vec2 j = vec2(al / 1.25 + .5 * mod(floor(vM.y / .6), 2.), vM.y / .6), jn = min(fract(j), 1. - fract(j)) * vec2(1.25, .6);
+              wall *= 1. - .17 * (1. - smoothstep(.012, .012 + px, min(jn.x, jn.y))) * (1. - smoothstep(.03, .12, px));
+              wall *= 1. - .3 * step(abs(p.x), o.x + .24) * step(abs(p.y - o.y + .26), .07);
+              diffuseColor.rgb = mix(wall, diffuseColor.rgb * 1.12, 1. - smoothstep(.17, .17 + px, d));
+            } else diffuseColor.rgb = mix(wall, vec3(.80, .78, .73), 1. - smoothstep(.2, .2 + px, d));
+            vec3 side = diffuseColor.rgb * .72;
+            vec2 g = p + into * deep; // the same point on the pane, behind the thickness of the wall
+            float pane = 1. - smoothstep(0., px, hole(g, o, arch));
+            vec3 back;
+            if (abs(kind - 15.) > .5) {
+              back = mix(vec3(.035, .045, .055), vec3(.5, .49, .45), max(1. - smoothstep(.035, .035 + px, abs(g.x)), 1. - smoothstep(.035, .035 + px, abs(g.y - mix(o.y, o.z, arch > .5 ? .68 : 1.)))) * (1. - far));
+              float blind = step(shut, .55) * step(shut < .4 ? o.y : mix(o.y, o.z, .55), g.y);
+              back = mix(back, (kind > 15.5 ? vec3(.09, .22, .20) : vec3(.235, .225, .20)) * (.86 + .14 * step(.5, fract(g.y * 7.))), blind * .95);
+              pane *= inW; inW = pane * (1. - blind * .85);
+            } else {
+              vec2 r = p + into * 2.6; // the wall at the back of the arcade, with its doors
+              float door = step(abs(fract(vW.x + into.x * 2.6 / m.x) - .5) * m.x, .7) * step(r.y, .6 * m.y);
+              back = r.y > m.y * .97 ? wall * .5 : r.y < 0. ? wall * .42 : mix(wall * mix(.42, .3, r.y / m.y), vec3(.03, .035, .04), door * .9);
+              back = mix(back, wall * .3, far);
+              pane *= inW; inW *= .01; fLit = 0.;
+            }
+            diffuseColor.rgb = mix(diffuseColor.rgb, side, 1. - smoothstep(0., px, d));
+            diffuseColor.rgb = mix(diffuseColor.rgb, back, pane);
           }
           fPane = inW * step(.05, inW);
         } else if (vW.z > .5) {
