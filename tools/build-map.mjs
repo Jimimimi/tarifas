@@ -16,6 +16,9 @@ import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
+import { covered, finish as metro, GONE, open as cuttings, railway, stations, unnamed } from './rail.mjs';
+import { tram } from './tram.mjs';
+import { lay } from '../src/game/tram.js';
 
 const RAW = path.resolve('data/raw');
 const OUT = path.resolve('public/map');
@@ -170,7 +173,7 @@ const acropolis = [G.toX(23.7266), G.toZ(37.9715)];
 const plaka = [G.toX(23.7305), G.toZ(37.9727)];
 for (const e of els.values()) {
   const t = e.tags || {};
-  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building)) continue;
+  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building) || GONE.has(e.type[0] + e.id)) continue;
   if (/Παρθενών|Ερέχθειο|Προπύλαια/.test(t.name || '') && !t.shop && t.tourism !== 'hotel') continue; // custom models
   let rings;
   if (e.type === 'way') {
@@ -436,10 +439,17 @@ const graph = (sides) => ({
   // a, b, class, name, oneway, half-width dm, speed, main, lanes, [x,z,...], pavement dm, parked cars dm, where people walk (see sides)
   edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), sides?.[e.i] || 0]),
   boundary: boundary.flatMap((p) => [dm(p[0]), dm(p[1])]),
+  ...(trams && { tram: trams.data }),
 });
+let trams = null;
 const nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
 hashEdges(); // some streets are in two now
 const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, nearestEdge, log });
+// the tram: where its tracks fit, and what waits for it
+const RAIL = path.join(RAW, 'rail.json'), rails = fs.existsSync(RAIL) ? JSON.parse(fs.readFileSync(RAIL, 'utf8')).elements : [];
+const beside = { near: (x, z, R) => nav.hash.query(x - R, z - R, x + R, z + R), inB: insideBuilding, nodes: nav.nodes }, railLines = railway(rails, beside);
+trams = tram(rails, beside);
+if (trams) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
 
 // ---------------------------------------------------------------- places
 const inTown = (x, z) => G.pointInRing(x, z, boundary);
@@ -674,7 +684,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
       if (i < 0 || j < 0 || i >= G.NCX || j >= G.NCZ) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [] }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [] }));
       c[field].push(v);
     }
 };
@@ -729,14 +739,15 @@ const share = (jobs, make, each) => Promise.all(pool.map((w) => new Promise((res
 // the lights first, one junction at a time: they have to know the streets for some way around, and the trees have to know about them
 const byLight = new Map();
 nav.stops.forEach((s) => byLight.has(s.cl) ? byLight.get(s.cl).push(s) : byLight.set(s.cl, [s]));
-const placed = [];
+const placed = [], tracks = (trams?.strips || []).map((ring) => ({ rings: [ring], bb: bbOf(ring) })); // no post may stand on the tracks of the tram
+for (const t of tracks) bin(...t.bb, 'clear', t);
 await share([...byLight.values()], (list) => {
   const stops = list.map((s) => {
     const e = edges[s.e.i], pts = s.way.flatMap(([q, d], k) => (d > 0 ? edges[q.i].pts : edges[q.i].pts.slice().reverse()).slice(k ? 1 : 0)), n = nav.nodes[s.node];
     return { id: nav.stops.indexOf(s), pts, s: s.s, m: s.m, zebra: s.zebra, cross: n.deg < 3, cl: s.cl, ph: s.ph, hw: e.hw, one: e.one, cls: e.cls, lanes: s.dir > 0 ? s.e.fwd : s.e.bwd };
   });
   const [x0, z0, x1, z1] = bbOf(stops.flatMap((s) => [along(s.pts, s.s), s.pts.at(-1)])).map((v, i) => v + (i < 2 ? -60 : 60));
-  return { stops, edges: [...new Set([...eHash.query(x0, z0, x1, z1)].map((s) => s.e))], buildings: [...bHash.query(x0, z0, x1, z1)] };
+  return { stops, edges: [...new Set([...eHash.query(x0, z0, x1, z1)].map((s) => s.e))], buildings: [...bHash.query(x0, z0, x1, z1), ...tracks.filter(({ bb }) => bb[0] < x1 && bb[2] > x0 && bb[1] < z1 && bb[3] > z0)] };
 }, (m) => placed.push(...m.lights));
 for (const l of placed) bin(...bbOf([l.sight.slice(0, 2), l.sight.slice(2)]), 'lights', l);
 for (const s of nav.stops) {
@@ -747,6 +758,21 @@ for (const s of nav.stops) {
 const kinds = {}, blind = new Set(nav.stops.map((_, i) => i));
 for (const l of placed) (kinds[l.kind] = (kinds[l.kind] || 0) + 1), blind.delete(l.stop);
 log('lights', placed.length, 'on', placed.filter((l) => !l.bare).length, 'posts,', placed.filter((l) => l.arm).length, 'with an arm', JSON.stringify(kinds), 'places that go by the light of another lane:', blind.size);
+
+// the stairs of the metro next: they keep clear of the lights, and whatever else stands on the pavement keeps clear of them
+const deep = [], stops = [];
+const shareStations = (list, to) => share(list, (station) => {
+  const [x0, z0, x1, z1] = bbOf(station.mid || [...station.ents, ...station.lifts].map((e) => [e.x, e.z])).map((v, i) => v + (i < 2 ? -70 : 70)), here = (p) => p[0] > x0 && p[0] < x1 && p[1] > z0 && p[1] < z1;
+  return { station, edges: [...new Set([...eHash.query(x0, z0, x1, z1)].map((s) => s.e))], buildings: [...bHash.query(x0, z0, x1, z1)], posts: placed.map((l) => [l.x, l.z]).filter(here), shut: [...deep.flatMap(([S, at]) => covered(S, at, 1)), ...(trams?.strips || [])].filter((r) => r.some(here)) };
+}, (m) => to.push([m.station, m.at]));
+await shareStations(cuttings(rails, els.values()), deep);
+{
+  const known = stations(rails, els.values());
+  await shareStations([...known, ...unnamed(known, deep)], stops);
+  const all = metro([...deep, ...stops].sort((a, b) => a[0].x - b[0].x), bin, railLines), sum = (k) => all.stations.reduce((s, o) => s + o[k].length, 0);
+  fs.writeFileSync(path.join(OUT, 'rail.json'), JSON.stringify(all));
+  log('metro', all.stations.length, 'stations,', sum('ents'), 'stairs,', sum('lifts'), 'lifts,', sum('signs'), 'signs, in the open', all.open.map((o) => o.name + ' ' + o.runs.map((r) => (r[1] - r[0]) * 4 + 'm').join('+')).join(', '), 'and', railLines.reduce((n, r) => n + r.length - 1, 0) * 8, 'm of railway');
+}
 
 const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
 const total = jobs.length;

@@ -1,6 +1,7 @@
 // The street network: lookups, lane positions and routes.
 import { Hash, rnd } from '../../tools/geo.mjs';
 import { load } from '../files.js';
+import { alone, closed, lay } from './tram.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
@@ -38,6 +39,7 @@ export class Nav {
       return e;
     });
     this.lights();
+    lay(g.tram, this);
     this.places = p;
     this.boundary = [];
     for (let k = 0; k < g.boundary.length; k += 2) this.boundary.push([g.boundary[k] / 10, g.boundary[k + 1] / 10]);
@@ -226,6 +228,8 @@ export class Nav {
 
 /** 0 green, 1 amber, 2 red */
 export function lightState(cluster, phase, t) {
+  const tram = closed(cluster, t);
+  if (tram === 2 || alone(cluster)) return tram;
   const c = 46, u = (t + rnd(cluster, 77) * c + phase * (c / 2)) % c, green = phase === 2 ? 26 : 18; // cars wait less for people than for cars
-  return u < green ? 0 : u < green + 3 ? 1 : 2;
+  return Math.max(tram, u < green ? 0 : u < green + 3 ? 1 : 2);
 }

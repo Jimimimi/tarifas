@@ -9,6 +9,7 @@ import { MULBERRY, OASA, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
 import { graves } from './cemetery.mjs';
 import { BOARD } from './signs.mjs';
+import { fitted, place } from './rail.mjs';
 import { ZEBRA } from '../src/game/nav.js';
 
 const SC = 100; // clipper works in whole centimetres
@@ -213,9 +214,10 @@ function build(c) {
   const mine = (x, z) => x >= ox && x < ox + S && z >= oz && z < oz + S;
   const rel = (v, o) => Math.round((v - o) * Q);
   const q3 = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
-  const rect = [[{ X: 0, Y: 0 }, { X: S * SC, Y: 0 }, { X: S * SC, Y: S * SC }, { X: 0, Y: S * SC }]];
+  const square = [[{ X: 0, Y: 0 }, { X: S * SC, Y: 0 }, { X: S * SC, Y: S * SC }, { X: 0, Y: S * SC }]];
+  const rect = c.holes.length ? op(ctDifference, square, c.holes.map((r) => orient(toC(r, ox, oz)))) : square; // the stairs of the metro go down through the ground
 
-  const inB = houses(c.buildings);
+  let inB = houses(c.buildings.concat(c.clear)); // nothing is put where the metro's entrances are, as if they were houses too
   const rh = new G.Hash(20);
   for (const e of c.edges)
     for (let k = 1; k < e.pts.length; k++) {
@@ -501,7 +503,7 @@ function build(c) {
       for (let gx = Math.floor(Math.min(...xs) / 1.7); gx * 1.7 < Math.max(...xs); gx++)
         for (let gz = Math.floor(Math.min(...zs) / 1.7); gz * 1.7 < Math.max(...zs); gz++) {
           const x = (gx + 0.2 + 0.6 * G.rnd(gx, gz, 21)) * 1.7, z = (gz + 0.2 + 0.6 * G.rnd(gx, gz, 22)) * 1.7;
-          if (!mine(x, z) || G.rnd(gx, gz, 23) > 0.72 || low.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 0 || roadDist(x, z) < 0.9) continue;
+          if (!mine(x, z) || G.rnd(gx, gz, 23) > 0.72 || low.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 0 || inB(x, z) || roadDist(x, z) < 0.9) continue;
           if (plant(x, z, 1.15, 0.5)) trees.push(rel(x, ox), rel(z, oz), OLEANDER, Math.round((0.7 + 0.45 * G.rnd(gx, gz, 24)) * 100));
         }
     }
@@ -566,6 +568,8 @@ function build(c) {
   }
 
   // ---- buildings owned by this chunk
+  const shut = inB;
+  inB = houses(c.buildings);
   const bld = [];
   let nb = 0;
   const walls = [];
@@ -651,6 +655,8 @@ function build(c) {
       if (mine(c.x, c.z) && !inB(c.x + c.w.nx * 1.6, c.z + c.w.nz * 1.6)) lamps.push(rel(c.x, ox), rel(c.z, oz), q3(Math.atan2(c.w.nz, c.w.nx)), 2);
     }
   }
+
+  inB = shut;
 
   // ---- shop signs
   const shops = [], kiosks = [];
@@ -817,6 +823,10 @@ parentPort.on('message', (c) => {
     // the lights of one junction. Measured from the corner of a chunk, or the kerbs would come out a hair different from the ones that are drawn
     const [x, z] = [G.X0, G.Z0].map((o, i) => o + Math.floor((c.stops[0].pts[0][i] - o) / G.CHUNK) * G.CHUNK);
     return parentPort.postMessage({ lights: posts(c.stops, { ...paved(c.edges, x, z), inB: houses(c.buildings), H }) });
+  }
+  if (c.station) {
+    const [x, z] = [G.X0, G.Z0].map((o, i) => o + Math.floor(((i ? c.station.z : c.station.x) - o) / G.CHUNK) * G.CHUNK);
+    return parentPort.postMessage({ station: c.station, at: (c.station.open ? fitted : place)(c.station, { edges: c.edges, lights: c.posts, shut: c.shut, ...paved(c.edges, x, z), inB: houses(c.buildings) }) });
   }
   const [stats, paths] = build(c);
   parentPort.postMessage({ i: c.i, j: c.j, stats, paths });
