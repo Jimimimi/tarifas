@@ -527,7 +527,7 @@ export class Fares {
   /** Waiting at a red light or behind others is nobody's fault. */
   stuck() {
     const { car, nav, traffic } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
-    if ([...traffic.cars, ...traffic.cabs].some((o) => { const x = o.x - car.x, z = o.z - car.z, u = x * c + z * s; return u > 2 && u < 12 && Math.abs(z * c - x * s) < 2.4; })) return true;
+    if ([...traffic.cars, ...traffic.cabs].some((o) => { const x = o.x - car.x, z = o.z - car.z, u = x * c + z * s; return u > 2 && u < 10 + (o.len || 4.4) / 2 && Math.abs(z * c - x * s) < 2.4; })) return true;
     const h = this.ways.here(car.x, car.z, car.h);
     if (!h) return false;
     const [, , dx, dz] = nav.at(h.e, h.s, 1), dir = dx * c + dz * s >= 0 ? 1 : -1, left = dir > 0 ? h.e.len - h.s : h.s;

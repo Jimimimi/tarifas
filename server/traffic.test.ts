@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Flow } from '../src/game/flow.js';
+import { BUS, Flow, LENS } from '../src/game/flow.js';
 import { pack, unpack } from '../src/game/wire.js';
 import { type Driver, Streets, streets } from './traffic';
 
@@ -36,6 +36,20 @@ test('the wire loses nothing that anybody would see', () => {
   const moved = [{ id: 65535, x: -1203.337, z: 88.012, h: -3.1, v: 13.84, lit: 5 }, { id: 0, x: -900.5, z: 400, h: 2, v: 0, lit: 0 }], r = unpack(pack(1.7e12 + 5, -1100.4, 100, [7, 9], [{ id: 3, kind: 4, look: 1001 }], moved).buffer as ArrayBuffer);
   assert.deepEqual([r.now, r.gone, r.fresh], [1.7e12 + 5, [7, 9], [{ id: 3, kind: 4, look: 1001 }]]);
   r.moved.forEach((m: any, i: number) => assert.ok(m.id === moved[i].id && m.lit === moved[i].lit && Math.hypot(m.x - moved[i].x, m.z - moved[i].z) < 0.02 && Math.abs(m.h - moved[i].h) < 0.001 && Math.abs(m.v - moved[i].v) <= 0.05));
+});
+test('a bus reaches a page of today as a bus, and an older one as something it can draw', () => {
+  const b = pack(0, 0, 0, [], [{ id: 1, kind: BUS, look: 37 }, { id: 2, kind: LENS.length + 3, look: 5 }, { id: 3, kind: 3, look: 999 }], []);
+  assert.deepEqual(unpack(b.buffer as ArrayBuffer).fresh.map((c: any) => [c.kind, c.look]), [[BUS, 37], [2, 5], [3, 999]]); // the second does not exist yet
+  assert.deepEqual([0, 1, 2].map((i) => b[24 + i * 5 + 2] <= 4), [true, true, true]); // what a page from before the buses reads
+});
+test('rather fewer cars than late ones', () => {
+  const s: any = new Streets(nav), work = (ms: number, ticks: number) => { for (let k = 0; k < ticks; k++) (s.spent = ms), s.spare(); return s.flow.thin; };
+  assert.equal(work(20, 600), 1);
+  const less = work(90, 200), least = work(90, 3000);
+  assert.ok(less < 1 && less > 0.6 && least > 0.3 && least < 0.4, `${less}, ${least}`); // little by little, and never none
+  assert.equal(work(10, 2000), 1);
+  const count = (thin: number) => { const { s } = run([driver('a', 73, 40)], 5, (s) => (s.flow.thin = thin)); return s.flow.cars.length; };
+  assert.ok(count(0.4) < count(1) * 0.7);
 });
 test('two who are side by side see the same cars in the same places', () => {
   const { s, pages: [a, b] } = run([driver('a', 73, 40), driver('b', 130, 60)], 30);

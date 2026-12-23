@@ -1,9 +1,14 @@
 // The traffic on its way from the city to a page: ten bytes for each car that has moved, ten times a second. server/traffic.ts writes it, actors/traffic.js reads it.
+import { LENS } from './flow.js';
+
 export const SOUND = 1, CARS = 2; // the first byte of everything from the city that is not words
 export const LIT = { brake: 1, left: 2, right: 4, horn: 8 };
 const FINE = 80; // steps in a metre: 16 bits reach 409 m to either side
 export const REACH = 400;
 const TURN = 65536 / (2 * Math.PI);
+// A page from before there were buses knows five kinds, and stops for good at any other. So the first byte always holds one of those, and what it really is
+// goes where such a page does not look: above the ten bits of the look. In the same way a page of today shows a van for whatever comes after it.
+const OLD = 4, INSTEAD = 2;
 
 /** now: milliseconds by the city's clock. x, z: near the reader. gone: numbers. fresh: { id, kind, look }. moved: { id, x, z, h, v, lit }. all: this is everything there is, whatever has been said before. */
 export function pack(now, x, z, gone, fresh, moved, all = false) {
@@ -12,7 +17,7 @@ export function pack(now, x, z, gone, fresh, moved, all = false) {
   d.setUint8(0, CARS), d.setUint8(1, all ? 1 : 0), d.setFloat64(2, now), d.setInt32(10, x), d.setInt32(14, z), d.setUint16(18, gone.length), d.setUint16(20, fresh.length), d.setUint16(22, moved.length);
   let i = 24;
   for (const id of gone) d.setUint16(i, id), (i += 2);
-  for (const c of fresh) d.setUint16(i, c.id), d.setUint8(i + 2, c.kind), d.setUint16(i + 3, c.look), (i += 5);
+  for (const c of fresh) d.setUint16(i, c.id), d.setUint8(i + 2, c.kind > OLD ? INSTEAD : c.kind), d.setUint16(i + 3, c.look | (c.kind > OLD ? c.kind << 10 : 0)), (i += 5);
   for (const c of moved) {
     d.setUint16(i, c.id), d.setInt16(i + 2, Math.round((c.x - x) * FINE)), d.setInt16(i + 4, Math.round((c.z - z) * FINE));
     d.setUint16(i + 6, Math.round(c.h * TURN) & 65535), d.setUint8(i + 8, Math.min(255, Math.round(c.v * 10))), d.setUint8(i + 9, c.lit), (i += 10);
@@ -23,7 +28,10 @@ export function unpack(buffer) {
   const d = buffer instanceof DataView ? buffer : new DataView(buffer), x = d.getInt32(10), z = d.getInt32(14), gone = [], fresh = [], moved = [];
   let i = 24;
   for (let n = d.getUint16(18); n; n--, i += 2) gone.push(d.getUint16(i));
-  for (let n = d.getUint16(20); n; n--, i += 5) fresh.push({ id: d.getUint16(i), kind: d.getUint8(i + 2), look: d.getUint16(i + 3) });
+  for (let n = d.getUint16(20); n; n--, i += 5) {
+    const kind = d.getUint8(i + 2), look = d.getUint16(i + 3), more = look >> 10;
+    fresh.push({ id: d.getUint16(i), kind: LENS[more || kind] ? more || kind : INSTEAD, look: look & 1023 });
+  }
   for (let n = d.getUint16(22); n; n--, i += 10) {
     const h = d.getUint16(i + 6) / TURN;
     moved.push({ id: d.getUint16(i), x: x + d.getInt16(i + 2) / FINE, z: z + d.getInt16(i + 4) / FINE, h: h > Math.PI ? h - 2 * Math.PI : h, v: d.getUint8(i + 8) / 10, lit: d.getUint8(i + 9) });

@@ -42,7 +42,7 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 - **`city` keeps everything in memory.** It reads two things from Postgres: the settings, and how long past shifts lasted.
 - **Next.js stays.** It builds the game and runs `/admin` well. Replacing it would be a rewrite that brings players nothing.
 - **At home** Postgres runs in Docker too. PGlite allows one process only, and now there are two, so `lib/db.ts` loses its second driver.
-- **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB; the traffic around them makes it about 0.4 TB.
+- **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB; the cars around them add about as much again, and twice that with 40.
 
 ## The city server
 
@@ -112,13 +112,16 @@ Two euros: in at once, and 24 hours without a queue and without being put out. N
 At first every page had its own traffic, and other cabs crashed into cars that only they could see. Now the city drives it.
 
 - **One simulation, two places.** `src/game/flow.js` is the traffic without the drawing, for any number of drivers. The city runs it ten times a second (`server/traffic.ts`). A page runs the same code for itself in the menu, and when the city has not answered for 2.5 seconds: then it takes over the cars it can see and they drive on.
-- **Cars exist only near drivers.** Each driver is worth about 70 cars at a busy hour, and drivers who are close share them. None appears or goes where any of the drivers could see it.
-- **A page hears about the cars within 400 m**, ten bytes for each that has moved: every tenth of a second when it is near, three times a second further away. That is about 8 KB a second. It draws the nearest 36 to 130, as many as the computer can take.
+- **Cars exist only near drivers.** Each driver is worth about 150 cars at a busy hour, 90 before midnight and 45 at three in the morning, and drivers who are close share them. None appears or goes where any of the drivers could see it. Where many have waited for longer than one red light, fewer come after them until it moves again.
+- **A page hears about the cars within 400 m**, ten bytes for each that has moved: every tenth of a second when it is near, every fourth of these further away. That is 3 to 8 KB a second. It draws the nearest 36 to 170 of those that can be seen, as many as the computer can take.
 - **Whoever runs into a car tells the city**, and it stops for everybody. The city only believes it from less than 14 m away.
+- **What drives there** (`flow.kind`): cars, taxis, motorcycles, some of them with a box for deliveries, white vans and lorries by day, the refuse lorry at night, now and then the police or a coach. City buses go where they fit and can go on, trolleys only under their wires, and both use the bus lanes, also those against the traffic. The map knows both for each street (`bus` and `wire` in `tools/build-map.mjs`). Motorcycles ride between the lanes to the front of a queue.
+- **An old page and a new city** get on during a deploy: a kind that a page does not know is a van to it (`src/game/wire.js`).
+- **The more there is to do, the thinner the traffic.** When a tick takes more than 38 ms on average, everybody gets fewer cars, a little at a time, down to a third (`spare` in `server/traffic.ts`). A late tick would be worse.
 - **The scrap collector and the black saloon** are ordinary cars of the city (`src/game/errands.js`), so others see them too.
 - **Pedestrians and passengers stay with each page.** But a page tells the city who is on a crossing, and cars stop for them. So another driver may see a car stop at an empty crossing.
 
-Measured between two browsers on one computer: the same cars at both, within 5 cm of each other 99% of the time while the computer keeps up, and back together a few tenths of a second after it stutters. With 20 drivers far apart there are about 1,300 cars, and the server needs 22% of one processor and 280 MB.
+Measured between two browsers on one computer: the same cars at both, within 5 cm of each other 99% of the time while the computer keeps up, and back together a few tenths of a second after it stutters. With 20 drivers far apart there are up to 2,400 cars, and they need about a quarter of one processor: 15 to 20 ms for a tick, and up to 48 ms for the slowest in a hundred. With 40, half of them within 1.5 km of Syntagma, there are 3,600 cars, and it is about 40%, 30 to 38 ms and 55 to 80 ms.
 
 ## The radio
 

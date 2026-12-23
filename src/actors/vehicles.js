@@ -6,40 +6,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Lod } from '../world/lod.js';
 import { scooterGeometry } from '../world/props.js';
 import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js';
+import { BUS, COACH, LORRY, MOTO, REFUSE, TROLLEY, VAN } from '../game/flow.js';
+import { dress, rail } from './coat.js';
+import { heavyMaterial, SHAPES as HEAVY } from './heavy.js';
 
 const DARK = [0.012, 0.013, 0.015];
 // what a surface is: 0 plain, 3 taxi sign, 4 cabin, 5 lower body, 6 mirror housing
 const CABIN = 4, LOWER = 5;
-
-/** Gives a part its colour and surface: paint 0/1, roughness, kind, wheel centre, roof and shoulder heights. */
-function dress(g, { color = [1, 1, 1], paint = 0, rough = 0.4, kind = 0, wheel = null, lines = null }) {
-  const n = g.attributes.position.count, P = g.attributes.position;
-  const col = new Float32Array(n * 3), m = new Float32Array(n * 3), w = new Float32Array(n * 3), l = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) {
-    col.set(color, i * 3);
-    m.set([paint, rough, kind], i * 3);
-    if (wheel) w.set([wheel[0], wheel[1], 1], i * 3);
-    if (lines) l.set(lines(P.getX(i)), i * 2);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.setAttribute('surf', new THREE.BufferAttribute(m, 3));
-  g.setAttribute('hub', new THREE.BufferAttribute(w, 3));
-  g.setAttribute('lines', new THREE.BufferAttribute(l, 2));
-  g.deleteAttribute('uv');
-  if (!g.index) g.setIndex(Array.from({ length: n }, (_, i) => i));
-  return g;
-}
-
-/** Smooth height or width along the car, from a few control points running front to back. */
-function rail(points) {
-  const c = curve(points, 160).map(([x, y]) => [x, y]);
-  return (x) => {
-    if (x >= c[0][0]) return c[0][1];
-    for (let i = 1; i < c.length; i++)
-      if (x >= c[i][0]) return c[i][1] + ((c[i - 1][1] - c[i][1]) * (x - c[i][0])) / (c[i - 1][0] - c[i][0] || 1);
-    return c[c.length - 1][1];
-  };
-}
 
 const SHAPES = {
   sedan: {
@@ -60,6 +33,13 @@ const SHAPES = {
     half: [[2.35, 0.62], [2.29, 0.75], [2.12, 0.85], [1.8, 0.905], [1.3, 0.93], [0, 0.935], [-1.6, 0.935], [-2.1, 0.92], [-2.3, 0.89], [-2.35, 0.83]],
     roof: [[1.5, 1.05], [1.2, 1.3], [0.86, 1.56], [0.52, 1.75], [0.1, 1.835], [-0.6, 1.86], [-1.5, 1.86], [-2.0, 1.835], [-2.2, 1.74], [-2.28, 1.4], [-2.34, 1.05]],
   },
+};
+// the white van that brings parcels: glass only in front
+const GOODS = {
+  len: 5.7, wf: 1.9, wr: -1.55, goods: true,
+  deck: [[2.85, 0.78], [2.81, 0.94], [2.66, 1.06], [2.35, 1.16], [2.0, 1.24], [1.2, 1.27], [-1, 1.28], [-2.7, 1.28], [-2.84, 1.27], [-2.85, 1.24]],
+  half: [[2.85, 0.68], [2.79, 0.82], [2.62, 0.92], [2.3, 0.97], [1.7, 0.99], [0, 0.995], [-2.6, 0.995], [-2.8, 0.985], [-2.85, 0.965]],
+  roof: [[2.2, 1.2], [1.86, 1.56], [1.5, 1.93], [1.2, 2.19], [0.8, 2.33], [0.2, 2.38], [-2.4, 2.38], [-2.7, 2.36], [-2.8, 2.27], [-2.845, 1.95], [-2.87, 1.2]],
 };
 const WR = 0.385, WY = 0.325;
 
@@ -105,17 +85,17 @@ function body(S, level) {
   const cab = Array.from({ length: N + 1 }, (_, i) => {
     const t = i / N, x = F + (R - F) * (t < 0.5 ? 2 * t * t * 0.4 + t * 0.6 : 1 - (2 * (1 - t) ** 2 * 0.4 + (1 - t) * 0.6));
     const d = deck(x) - 0.02, top = roof(x), h = Math.max(top - d, 0.004), full = Math.min(1, h / 0.44), peak = tall ? 0.78 : 0.44;
-    const base = half(x) * 0.925, tw = base - 0.205 * Math.min(1, h / peak);
+    const base = half(x) * (S.goods ? 0.985 : 0.925), tw = base - (S.goods ? 0.1 : 0.205) * Math.min(1, h / peak);
     const P = curve([[base, d], [base + (tw - base) * 0.4 + 0.012 * full, d + h * 0.4], [tw + 0.012 * full, d + h * 0.76], [tw - 0.022, d + h * 0.92], [tw - 0.085, top + 0.0 - 0.004 * full], [tw * 0.6, top + 0.014 * full], [0, top + 0.022 * full]], by(17, 10, 5, 4));
     return [...P.map(([z, y]) => [x, y, z]), ...P.slice(0, -1).reverse().map(([z, y]) => [x, y, -z])];
   });
   parts.push(dress(skin(cab), { paint: 1, rough: 0.36, kind: CABIN, lines }));
 
   if (!tiny) for (const s of [1, -1]) {
-    const y = deck(0.72) + 0.075, z = half(0.72);
-    parts.push(dress(puff(0.075, 0.066, 0.105, 0.6, 0.65, by(22, 10, 6), by(12, 6, 4)).translate(0.76, y, s * (z + 0.075)), { paint: 1, rough: 0.32, kind: 6 }));
-    parts.push(dress(rbox(0.05, 0.03, 0.14, 0.01, 1).translate(0.78, y - 0.05, s * (z - 0.02)), { color: DARK, rough: 0.6 }));
-    for (const hx of [-0.12, -1.02]) if (fine) parts.push(dress(sweep(curve([[hx - 0.095, deck(hx) - 0.125, s * (half(hx) - 0.004)], [hx - 0.06, deck(hx) - 0.125, s * (half(hx) + 0.02)], [hx + 0.06, deck(hx) - 0.125, s * (half(hx) + 0.02)], [hx + 0.095, deck(hx) - 0.125, s * (half(hx) - 0.004)]], 10), () => oval(0.008, 0.014, 8)), { paint: 1, rough: 0.3 }));
+    const at = S.goods ? 1.72 : 0.72, y = deck(at) + 0.075, z = half(at), tall = S.goods ? 2.1 : 1;
+    parts.push(dress(puff(0.075, 0.066 * tall, 0.105, 0.6, 0.65, by(22, 10, 6), by(12, 6, 4)).translate(at + 0.04, y + (tall - 1) * 0.06, s * (z + 0.075)), { paint: 1, rough: 0.32, kind: 6 }));
+    parts.push(dress(rbox(0.05, 0.03, 0.14, 0.01, 1).translate(at + 0.06, y - 0.05, s * (z - 0.02)), { color: DARK, rough: 0.6 }));
+    for (const hx of S.goods ? [0.86, 0.42] : [-0.12, -1.02]) if (fine) parts.push(dress(sweep(curve([[hx - 0.095, deck(hx) - 0.125, s * (half(hx) - 0.004)], [hx - 0.06, deck(hx) - 0.125, s * (half(hx) + 0.02)], [hx + 0.06, deck(hx) - 0.125, s * (half(hx) + 0.02)], [hx + 0.095, deck(hx) - 0.125, s * (half(hx) - 0.004)]], 10), () => oval(0.008, 0.014, 8)), { paint: 1, rough: 0.3 }));
   }
   // dark underside and wheel wells
   parts.push(dress(new THREE.BoxGeometry(S.len - 0.5, 0.34, 1.3).translate(0, 0.42, 0), { color: [0.004, 0.004, 0.004], rough: 1 }));
@@ -149,7 +129,7 @@ function body(S, level) {
   // taxi sign (hidden on private cars)
   parts.push(dress(puff(0.075, 0.07, 0.2, 0.35, 0.35, by(28, 20, 12, 8), by(12, 8, 6, 4)).translate(-0.1, roof(-0.1) + 0.095, 0), { color: [1, 1, 1], rough: 0.35, kind: 3 }));
   const g = mergeGeometries(parts);
-  g.userData.info = { L0, L1, mid: tall ? -0.42 : -0.3, belt: deck(0), signY: roof(-0.1) + 0.095, tall };
+  g.userData.info = { L0, L1, mid: tall ? -0.42 : -0.3, belt: deck(S.goods ? 1.6 : 0), signY: roof(-0.1) + 0.095, tall, goods: S.goods };
   return g;
 }
 
@@ -166,21 +146,25 @@ export class Vehicles {
     this.mid = KINDS.map((k) => body(SHAPES[k], 1));
     this.far = KINDS.map((k) => body(SHAPES[k], 0)); // light mesh for the thousands of parked cars
     this.len = KINDS.map((k) => SHAPES[k].len);
-    // roof signs, five by five: the word, then the numbers of the licences
+    this.goods = [3, 2, 1].map((level) => body(GOODS, level));
+    this.big = Object.fromEntries(Object.entries(HEAVY).map(([k, make]) => [k, [2, 1, 0].map(make)]));
+    this.steel = heavyMaterial(mats);
+    // roof signs, seven by seven: the word, the numbers of the licences, and what a police car says
     const c = document.createElement('canvas'), x = c.getContext('2d');
-    c.width = 5 * 256;
-    c.height = 5 * 96;
+    c.width = 7 * 256;
+    c.height = 7 * 96;
     x.fillStyle = '#fff';
     x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = '#111';
     x.textAlign = 'center';
-    for (let i = 0; i < 25; i++) {
-      x.font = i ? '900 112px Arial' : '800 76px "Avenir Next Condensed", "Arial Narrow", Arial';
-      x.fillText(i || 'ΤΑΞΙ', (i % 5) * 256 + 128, Math.floor(i / 5) * 96 + (i ? 88 : 75));
+    for (let i = 0; i < 49; i++) {
+      const word = i === 48 ? 'ΑΣΤΥΝΟΜΙΑ' : !i && 'ΤΑΞΙ';
+      x.font = word ? `800 ${i ? 60 : 76}px "Avenir Next Condensed", "Arial Narrow", Arial` : '900 112px Arial';
+      x.fillText(word || i, (i % 7) * 256 + 128, Math.floor(i / 7) * 96 + (i === 48 ? 69 : i ? 88 : 75), 236);
     }
     const sign = new THREE.CanvasTexture(c);
     sign.anisotropy = 8;
-    this.material = this.geo.map((g, k) => this.paint(k, g.userData.info, sign));
+    this.material = [...this.geo, this.goods[0]].map((g, k) => this.paint(k, g.userData.info, sign));
     // soft contact shadow under every car
     this.blobGeo = new THREE.PlaneGeometry(5.1, 2.5).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
     this.blobMat = new THREE.ShaderMaterial({
@@ -205,7 +189,8 @@ export class Vehicles {
           if (hub.z > .5) transformed.xy = mat2(cs, -sn, sn, cs) * (transformed.xy - hub.xy) + hub.xy;
           if (abs(surf.z - 3.) < .5) {
             // hidden on private cars, and larger where a player drives
-            if (iState.w > 31.5) transformed = (transformed - vec3(-.1, ${f(I.signY - 0.065)}, 0.)) * vec3(1.3, 2., 1.7) + vec3(-.1, ${f(I.signY - 0.065)}, 0.);
+            if (iState.w > 2000.) transformed = (transformed - vec3(-.1, ${f(I.signY - 0.07)}, 0.)) * vec3(1.2, 1., 2.7) + vec3(-.1, ${f(I.signY - 0.07)}, 0.);
+            else if (iState.w > 31.5) transformed = (transformed - vec3(-.1, ${f(I.signY - 0.065)}, 0.)) * vec3(1.3, 2., 1.7) + vec3(-.1, ${f(I.signY - 0.065)}, 0.);
             transformed = mix(vec3(-.1, .9, 0.), transformed, step(.5, mod(iState.w, 2.)));
           }
           vSurf = surf; vState = iState; vPaint = iPaint; vLoc = position; vNor = normal; vLin = lines;`);
@@ -234,19 +219,25 @@ export class Vehicles {
             float sd = max(.034 - up, .078 - down);
             float corner = .05; // rounded where belt and roofline meet
             sd = max(sd, corner - (up * .62 + down * .5) * 1.0 + .02);
-            float side = smoothstep(.42, .55, abs(n.z));
+            float side = smoothstep(.42, .55, abs(n.z))${I.goods ? ' * step(.72, p.x)' : ''};
             float g1 = fill(sd) * side, t1 = fill(sd - .016) * side;
             // front and rear screens
-            float w = ${I.tall ? '.80 - .26 * smoothstep(0., .78, up)' : '.785 - .4 * up'};
-            float sc = max(max(${f(I.tall ? 0.06 : 0.045)} - up, az - w + .05), p.y - ${f(I.belt)} - ${I.tall ? '.66' : '.405'});
-            float ends = smoothstep(.2, .34, abs(n.x)) * (1. - side);
+            float w = ${I.goods ? '.93 - .12 * up' : I.tall ? '.80 - .26 * smoothstep(0., .78, up)' : '.785 - .4 * up'};
+            float sc = max(max(${f(I.tall ? 0.06 : 0.045)} - up, az - w + .05), p.y - ${f(I.belt)} - ${I.goods ? '.82' : I.tall ? '.66' : '.405'});
+            float ends = smoothstep(.2, .34, ${I.goods ? 'n.x' : 'abs(n.x)'}) * (1. - smoothstep(.42, .55, abs(n.z)));
             float g2 = fill(sc) * ends, t2 = fill(sc - .018) * ends;
             glass = max(g1 * (1. - step(abs(p.x - MID + (p.y - 1.) * .06), .042)), g2);
             trim = max(t1, t2) * (1. - glass);
+            ${I.goods ? `// blind behind the driver: the sliding door on the right, two doors at the back with their hinges
+            float seam = ink(p.x - .62, .004) * step(.42, abs(n.z)) + ink(p.x + .72, .004) * step(.42, abs(n.z)) * step(0., p.z) + ink(p.z, .005) * step(.4, -n.x) + ink(rr(vec2(p.x + 1.5, p.y - 1.8), vec2(.66, .36), .06), .004) * step(.42, abs(n.z)) * .5;
+            base *= 1. - .8 * min(1., seam) * (1. - glass);
+            float rear4 = step(p.x, L1 + .3), tl = fill(rr(vec2(az - .88, p.y - 1.42), vec2(.07, .3), .03)) * rear4, ty4 = p.y - 1.42, turn4 = p.z < 0. ? step(1.5, mod(says, 4.)) : step(3.5, mod(says, 8.));
+            base = mix(base, ty4 > .12 ? vec3(.42, .12, .01) : vec3(.34, .008, .01), tl);
+            fE += tl * (step(ty4, .12) * vec3(1., .025, .012) * (vState.x * .5 + vState.y * 2.8) + step(.12, ty4) * turn4 * vec3(1., .3, .015) * 6.);` : ''}
           }
           if (kind == 5) {
             float line = 0., side = step(.6, abs(n.z)), top = step(.55, n.y);
-            float doorF = p.x - .98 + (p.y - .5) * .1, doorM = p.x - MID + (p.y - 1.) * .06, doorR = p.x + 1.16 - max(0., p.y - .66) * -.45 - max(0., .66 - p.y) * .3;
+            float doorF = p.x - ${I.goods ? '1.62' : '.98'} + (p.y - .5) * .1, doorM = p.x - ${I.goods ? '.62' : 'MID + (p.y - 1.) * .06'}, doorR = p.x + ${I.goods ? '.72 + step(p.z, 0.) * 9.' : '1.16 - max(0., p.y - .66) * -.45 - max(0., .66 - p.y) * .3'};
             float inDoor = smoothstep(.29, .3, p.y) * side;
             line = max(line, ink(doorF, .0024) * inDoor);
             line = max(line, ink(doorM, .0024) * inDoor);
@@ -254,16 +245,16 @@ export class Vehicles {
             line = max(line, ink(p.y - .3, .0022) * side * step(-1.3, p.x) * step(p.x, 1.0));
             // bonnet and boot lids
             float bz = az - .70 + max(0., p.x - 1.2) * .1;
-            line = max(line, ink(bz, .0024) * step(1.16, p.x) * step(p.x, L0 - .13) * step(.3, n.y));
+            line = max(line, ink(bz, .0024) * step(${I.goods ? '2.1' : '1.16'}, p.x) * step(p.x, L0 - .13) * step(.3, n.y));
             line = max(line, ink(p.x - L0 + .13, .0026) * step(az, .62) * step(.25, n.y));
             ${I.tall ? '' : 'line = max(line, ink(az - .66, .0024) * step(p.x, -1.86) * step(L1 + .05, p.x) * step(.3, n.y));'}
             base *= 1. - .93 * line; fCoat *= 1. - line;
             float front = step(L0 - .5, p.x), rear = step(p.x, L1 + .5);
             // plastic along the sill
-            float sill = 1. - smoothstep(.262, .266, p.y);
+            float sill = 1. - smoothstep(0., .004, p.y - ${I.goods ? 'mix(.34, .56, max(step(L0 - .42, p.x), step(p.x, L1 + .1)))' : '.262'});
             base = mix(base, vec3(.014), sill); fCoat *= 1. - sill; fR = mix(fR, .8, sill);
             // headlamps: clear lens over a dark bowl with a bright projector
-            float ly = ${f(I.tall ? 0.8 : 0.655)}, lx = az + max(0., L0 - .1 - p.x) * .85 - .74; // measured round the corner
+            float ly = ${f(I.goods ? 0.88 : I.tall ? 0.8 : 0.655)}, lx = az + max(0., L0 - .1 - p.x) * .85 - .74; // measured round the corner
             vec2 lp = vec2(lx, p.y - ly - lx * .16);
             float lamp = fill(rr(lp, vec2(.19, .058), .034)) * front;
             float eye = length(lp - vec2(-.035, -.004)), eye2 = length(lp - vec2(.085, .004));
@@ -284,7 +275,7 @@ export class Vehicles {
             // tail lamps
             float ty = ${f(I.tall ? 0.92 : 0.815)};
             vec2 tp = vec2(az + max(0., p.x - L1 - .1) * .85 - .72, p.y - ty);
-            float tail = fill(rr(tp, vec2(${I.tall ? '.13, .15' : '.2, .062'}), .03)) * rear;
+            float tail = ${I.goods ? '0. *' : ''} fill(rr(tp, vec2(${I.tall ? '.13, .15' : '.2, .062'}), .03)) * rear;
             float rib = .7 + .3 * step(.4, fract(tp.y / .016));
             vec3 red = mix(vec3(.34, .008, .01) * rib, vec3(.5, .48, .46), fill(rr(tp - vec2(-.09, -.012), vec2(.05, .022), .01)) * ${I.tall ? '0.' : '.8'});
             base = mix(base, red, tail); fR = mix(fR, .12, tail); fCoat = mix(fCoat, 1., tail);
@@ -292,6 +283,14 @@ export class Vehicles {
             // indicators, front and rear corners
             float ind = p.z < 0. ? step(1.5, mod(says, 4.)) : step(3.5, mod(says, 8.));
             fE += vec3(1., .3, .015) * 6. * ind * (fill(rr(lp - vec2(.15, -.03), vec2(.05, .02), .01)) * front + fill(rr(tp - vec2(.1, 0.), vec2(.055, .03), .01)) * rear);
+            ${I.goods || I.tall ? '' : `if (licence > 62.5) {
+              // the police: white, a blue band with the word on it
+              float band = fill(abs(p.y - .66) - .085) * side; base = mix(base, vec3(.01, .06, .32), band * step(L1 + .3, p.x) * step(p.x, L0 - .35));
+              vec2 u = vec2(((p.z > 0. ? p.x : -p.x) + (p.z > 0. ? .1 : -.1)) / 1.7 + .5, (p.y - .66) / .3 + .5);
+              vec2 dx = dFdx(u), dy = dFdy(u);
+              float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(6., 0.) + u) / 7., dx / 7., dy / 7.).r : 0.;
+              base = mix(base, vec3(.85), t * side);
+            }`}
             // plates
             float py = p.x > 0. ? .455 : ${f(I.tall ? 0.72 : 0.62)};
             vec2 q = vec2(p.x > 0. ? -p.z : p.z, p.y - py);
@@ -309,13 +308,14 @@ export class Vehicles {
           fR = mix(fR, .04, glass); fR = mix(fR, .3, trim); fCoat = mix(fCoat, .6, max(glass, trim));
           if (kind == 3) {
             vec2 u = vec2((n.x > 0. ? -p.z : p.z) / .36 + .5, (p.y - ${f(I.signY)}) / .125 + .5);
-            vec2 cell = vec2(mod(licence, 5.), 4. - floor(licence / 5.));
-            float t = abs(n.x) > .5 ? texture2D(tSign, (cell + clamp(u, .02, .98)) / 5.).r : 1.;
+            vec2 cell = vec2(mod(licence, 7.), 6. - floor(licence / 7.));
+            float t = abs(n.x) > .5 && licence < 62.5 ? texture2D(tSign, (cell + clamp(u, .02, .98)) / 7.).r : 1.;
             if (licence > .5) t = smoothstep(.3, .7, t); // to be read from afar
             // the number of a player: white and lit while the cab is free, dark while somebody is in it
             float taken = mod(floor(says / 16.), 2.);
             base = (licence > .5 ? mix(vec3(.9, .9, .86), vec3(.34, .34, .32), taken) : vec3(.95, .68, .04)) * t;
             fE += base * (licence > .5 ? (1. - taken) * (.3 + .3 * uNight) + .05 * uNight : .12 + 1.5 * uNight);
+            if (licence > 62.5) base = vec3(.02, .08, .55), fE = vec3(.01, .06, .6) * (.4 + uNight);
           }
           diffuseColor.rgb = base;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fR;')
@@ -352,29 +352,44 @@ export class Vehicles {
     return own;
   }
 
-  /** Moving cars: fixed-size pools rewritten every frame. */
+  /** Moving cars: pools of a fixed size, rewritten for every picture. By kind; the buses, trolleys and coaches are one body. */
   pool(scene, max) {
-    const moto = new THREE.InstancedMesh(scooterGeometry(true), this.mats.gloss, max);
-    moto.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
-    moto.frustumCulled = false;
-    casts(moto, CLOSE | MIDDLE).receiveShadow = true;
-    scene.add(moto);
-    const make = (base, k, rings) => {
-      const g = base.clone();
-      const paint = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3), state = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
-      paint.setUsage(THREE.DynamicDrawUsage);
-      state.setUsage(THREE.DynamicDrawUsage);
-      g.setAttribute('iPaint', paint);
-      g.setAttribute('iState', state);
-      const mesh = new THREE.InstancedMesh(g, this.material[k], max);
+    const adds = (mesh, rings) => {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       casts(mesh, rings).receiveShadow = true;
       scene.add(mesh);
-      return { mesh, paint, state };
+      return mesh;
     };
-    // three models of each, lighter and lighter further down the street
-    return this.geo.map((g, k) => ({ ...make(g, k, CLOSE | MIDDLE), low: make(this.near[k], k, MIDDLE), least: make(this.mid[k], k, MIDDLE) })).concat(moto);
+    const make = (base, mat, rings, most, more) => {
+      const g = base.clone(), own = (n) => {
+        const a = new THREE.InstancedBufferAttribute(new Float32Array(most * n), n);
+        a.setUsage(THREE.DynamicDrawUsage);
+        return a;
+      };
+      const paint = own(3), state = own(4);
+      g.setAttribute('iPaint', paint);
+      g.setAttribute('iState', state);
+      const p = { mesh: adds(new THREE.InstancedMesh(g, mat, most), rings), paint, state, most };
+      if (more) g.setAttribute('iMore', (p.more = own(3)));
+      return p;
+    };
+    // three models of each, lighter and lighter further down the street: up to how many metres
+    const set = ([a, b, c], mat, most, to, more) => ({ list: [make(a, mat, CLOSE | MIDDLE, most, more), make(b, mat, MIDDLE, most, more), make(c, mat, MIDDLE, most, more)], to });
+    const pools = this.geo.map((g, k) => set([g, this.near[k], this.mid[k]], this.material[k], max, [38, 80]));
+    pools[VAN] = set(this.goods, this.material[3], Math.ceil(max / 2), [38, 80]);
+    const few = Math.ceil(max / 3);
+    pools[BUS] = pools[TROLLEY] = pools[COACH] = set(this.big.bus, this.steel, few, [34, 90], true);
+    pools[LORRY] = set(this.big.lorry, this.steel, few, [34, 90], true);
+    pools[REFUSE] = set(this.big.refuse, this.steel, 8, [34, 90], true);
+    // motorcycles, half of them with something to deliver
+    const moto = (g, rings) => {
+      const mesh = adds(new THREE.InstancedMesh(g, this.mats.gloss, max), rings);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+      return { mesh, paint: mesh.instanceColor, most: max };
+    };
+    pools[MOTO] = { to: [30], list: [moto(scooterGeometry(true), CLOSE | MIDDLE), moto(scooterGeometry(true, true), MIDDLE)], box: [moto(scooterGeometry(true, false, true), CLOSE | MIDDLE), moto(scooterGeometry(true, true, true), MIDDLE)] };
+    return pools;
   }
 
   /** The soft shadow under every moving car, all in one. */

@@ -35,9 +35,9 @@ export class Trail {
     if (!hit) return null;
     let need = back - (last.dir > 0 ? hit.s : last.e.len - hit.s);
     for (let k = t.length - 1; k >= 0; k--) {
-      const { e, dir } = t[k], n = (dir > 0 ? e.fwd : e.bwd).length;
+      const { e, dir } = t[k], { n, hi } = flow.lanes(e, dir);
       if (need < 0 && n && e.cls < 5) {
-        const L = flow.lane(e, dir, n - 1), c = place(flow, L, Math.min(Math.max(-need, 2), L.len - 1), { look: BLACK, eager: 1.3, tail: true });
+        const L = flow.lane(e, dir, hi), c = place(flow, L, Math.min(Math.max(-need, 2), L.len - 1), { look: BLACK, eager: 1.3, tail: true });
         if (c) this.tails.add(c);
         return c;
       }
@@ -63,18 +63,18 @@ export class Trail {
       // the next turning that is not yours
       const mine = want?.e ?? nav.nodes[L.node].out.find((o) => o.e.name === L.e.name && o.e !== L.e)?.e;
       if (then.e !== mine) return void (c.away = true);
-      const o = nav.nodes[L.node].out.find((o) => o.e !== L.e && o.e !== mine && o.e.main && o.e.cls <= 4 && (o.dir > 0 ? o.e.fwd : o.e.bwd).length && nav.nodes[o.to].out.some((q) => q.e !== o.e && q.e.main && q.e.cls <= 4));
+      const o = nav.nodes[L.node].out.find((o) => o.e !== L.e && o.e !== mine && o.e.main && o.e.cls <= 4 && this.flow.lanes(o.e, o.dir).n && nav.nodes[o.to].out.some((q) => q.e !== o.e && q.e.main && q.e.cls <= 4));
       if (o) this.reroute(c, i, o), (c.away = true);
       return;
     }
     if (want && then?.e !== want.e && want.e.cls < 5) this.reroute(c, i, want);
   }
   reroute(c, i, { e, dir }) {
-    const T = this.flow, L = c.route[i], n = (dir > 0 ? e.fwd : e.bwd).length;
+    const T = this.flow, L = c.route[i], { n, lo, hi } = T.lanes(e, dir);
     if (!n) return;
     T.leave(c, true);
     c.route.length = i + 1;
-    const M = T.lane(e, dir, Math.min(L.k, n - 1));
+    const M = T.lane(e, dir, Math.min(Math.max(L.k, lo), hi));
     c.route.push(T.turn(L, M), M);
     T.plan(c);
   }
@@ -98,8 +98,9 @@ export class Round {
     const a = Math.random() * 6.283, d = 80 + Math.random() * 90, hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 40, (e) => e.main && (e.cls === 3 || e.cls === 4) && e.len > 30);
     if (!hit) return;
     const e = hit.e, dir = e.one || Math.random() < 0.5 ? 1 : -1;
-    if (!(dir > 0 ? e.fwd : e.bwd).length) return;
-    const L = flow.lane(e, dir, 0), [x, z] = L.at(L.len / 2, [0, 0, 0, 0]);
+    const { n, lo } = flow.lanes(e, dir);
+    if (!n) return;
+    const L = flow.lane(e, dir, lo), [x, z] = L.at(L.len / 2, [0, 0, 0, 0]);
     if (!drivers.some((p) => flow.seen(x, z, p))) this.truck = place(flow, L, L.len / 2, { kind: TRUCK, look: Math.floor(Math.random() * 3), eager: 0.42 });
   }
 }
@@ -107,7 +108,7 @@ export class Round {
 /** Null if somebody is already standing there. */
 function place(flow, L, s, o) {
   const c = flow.make(L, s, { v: L.v * 0.6, ...o });
-  if (flow.around(c.x, c.z).some((q) => Math.hypot(q.x - c.x, q.z - c.z) < 9)) return null;
+  if (flow.around(c.x, c.z).some((q) => Math.hypot(q.x - c.x, q.z - c.z) < (c.len + q.len) / 2 + 4.4)) return null;
   flow.plan(c);
   flow.add(c);
   return c;
