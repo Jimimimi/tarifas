@@ -152,8 +152,9 @@ function markings(c, ox, oz) {
   return { pos, typ, idx };
 }
 
-/** Walks the building stream, giving rings in metres relative to the chunk. */
-function* eachBuilding(c) {
+/** The buildings of a chunk with rings in metres relative to it. Kept only while one message is being answered. */
+const eachBuilding = (c) => (c.list ??= [...readBuildings(c)]);
+function* readBuildings(c) {
   const B = c.s.bld || NONE;
   let p = 0;
   while (p < B.length) {
@@ -171,6 +172,7 @@ function* eachBuilding(c) {
 }
 
 function layout(b, ox, oz) {
+  if (b.up) return; // done already
   let lo = 1e9, sum = 0;
   for (const [x, z] of b.rings[0]) {
     const h = H(ox + x, oz + z);
@@ -184,12 +186,78 @@ function layout(b, ox, oz) {
   b.top = b.y + b.height;
   b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : 0.95;
   b.tint = TINTS[tintIndex(b.seed, b.style)];
+  terraces(b);
 }
 
-/** Bays and balcony span of one wall; shared by the facade shader and balcony builder. */
-function wallPlan(b, w, len) {
+/** An outline with its street fronts moved in by d; nothing if that leaves too little of it, or a shape that crosses itself. Knows for every wall where it came from. */
+function inset(ring, d) {
+  const n = ring.length, out = [], from = [], till = [];
+  if (n > 28) return null;
+  const way = ring.map((a, i) => { const b = ring[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }), off = ring.map((a) => (a[2] === 1 ? d : 0));
+  for (let i = 0; i < n; i++) {
+    const h = (i + n - 1) % n, [ex, ez] = way[h], [fx, fz] = way[i], turn = ex * fz - ez * fx, [x, z] = ring[i];
+    if (Math.abs(turn) < 0.2) {
+      // straight on: where a street front begins or ends there, a short wall across joins the two
+      if (ex * fx + ez * fz < 0) return null;
+      if (off[h] !== off[i]) out.push([x - ez * off[h], z + ex * off[h], 2]);
+      till[h] = out.length - (off[h] !== off[i]);
+      out.push([x - fz * off[i], z + fx * off[i], ring[i][2]]);
+    } else {
+      const vx = (off[h] * fx - off[i] * ex) / turn, vz = (off[h] * fz - off[i] * ez) / turn;
+      if (Math.hypot(vx, vz) > d * 2.6) return null;
+      till[h] = out.length;
+      out.push([x + vx, z + vz, ring[i][2]]);
+    }
+    from[i] = out.length - 1;
+  }
+  const m = out.length, area = (r) => r.reduce((s, a, i) => { const b = r[(i + 1) % r.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+  if (area(out) < Math.max(55, area(ring) * 0.55)) return null;
+  for (let i = 0; i < n; i++) {
+    const a = out[from[i]], b = out[till[i]];
+    if ((b[0] - a[0]) * way[i][0] + (b[1] - a[1]) * way[i][1] < 0.3) return null;
+  }
+  const side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  const cross = (a, b, p, q) => side(a, b, p) > 0 !== side(a, b, q) > 0 && side(p, q, a) > 0 !== side(p, q, b) > 0;
+  for (let i = 0; i < m; i++) {
+    const a = out[i], b = out[(i + 1) % m], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    for (let k = i + 2; k < m; k++) if ((k + 1) % m !== i && cross(a, b, out[k], out[(k + 1) % m])) return null;
+    // and nothing may stick out of the house below
+    for (const p of [a, c]) if (!ring.every((q, k) => cleared(p, q, ring[(k + 1) % n])) && !within(p, ring)) return null;
+  }
+  return Object.assign(out, { from, till });
+}
+const cleared = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1]; return dx * (p[1] - a[1]) - dz * (p[0] - a[0]) > -0.02 * Math.hypot(dx, dz); };
+/** Inside a ring, or on its edge. */
+function within(p, ring) {
+  let odd = false;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(a[0] + dx * t - p[0], a[1] + dz * t - p[1]) < 0.05) return true;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd;
+  }
+  return odd;
+}
+/** Retire: the top floors of most blocks of flats stand back from the street, one after the other, behind terraces.
+    b.up: their outlines from below; b.eave: how high the walls on the street go; b.floors: and how many floors that is. */
+function terraces(b) {
+  (b.up = []), (b.floors = b.levels), (b.eave = b.top);
+  if (b.style !== 0 || b.levels < 5 || b.levels > 14 || b.area < 95 || b.rings.length > 1 || rnd(b.seed, 80) > 0.84) return;
+  const r = rnd(b.seed, 81), most = b.levels > 6 ? (r < 0.3 ? 1 : r < 0.78 ? 2 : 3) : b.levels > 5 ? (r < 0.5 ? 1 : 2) : 1;
+  for (let k = 0, ring = b.rings[0]; k < most; k++) {
+    const d = 1.5 + rnd(b.seed, 82 + k), next = inset(ring, d) || inset(ring, 1.5);
+    if (!next) break;
+    b.up.push((ring = next));
+  }
+  b.floors -= b.up.length;
+  b.eave -= b.up.length * b.fh;
+  b.railed = rnd(b.seed, 86) < 0.62; // a railing round the terraces, or a wall
+}
+
+/** Bays and balcony span of one wall; shared by the facade shader and balcony builder. `up`: a wall that stands back, with doors to the terrace all along. */
+function wallPlan(b, w, len, up = false) {
   const flag = len < 1.7 ? 0 : w;
   const n = Math.max(1, Math.round(len / 3.1));
+  if (up) return { flag, n, b0: 0, b1: flag === 1 ? n : 0, door: 0 };
   let b0 = 0, b1 = 0;
   const r = rnd(b.seed, 50), r2 = rnd(b.seed, Math.round(len * 10), 51);
   if (b.style === 0 && flag && b.levels > 1) {
@@ -205,6 +273,27 @@ function wallPlan(b, w, len) {
   return { flag, n, b0, b1, door };
 }
 
+/** Whether wall i of a house is where it was on all the floors above; these leave it out then. */
+function stays(b, i, A, B) {
+  const at = [];
+  for (const ring of b.up) (i = ring.from[i]), at.push(i);
+  const P = b.up.at(-1)[i], S = b.up.at(-1)[(i + 1) % b.up.at(-1).length];
+  if (Math.abs(P[0] - A[0]) + Math.abs(P[1] - A[1]) + Math.abs(S[0] - B[0]) + Math.abs(S[1] - B[1]) > 0.002) return false;
+  b.up.forEach((ring, k) => (ring.done ??= new Set()).add(at[k]));
+  return true;
+}
+
+/** The parts of a roof's edge that the floor above leaves open to the air. */
+function open(below, ring) {
+  const out = [];
+  below.forEach((A, i) => {
+    const B = below[(i + 1) % below.length], from = ring[ring.from[i]], till = ring[ring.till[i]];
+    if (A[2] === 1) out.push([A, B, true]);
+    else for (const [a, b] of [[A, from], [till, B]]) if ((b[0] - a[0]) * (B[0] - A[0]) + (b[1] - a[1]) * (B[1] - A[1]) > 0 && Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.08) out.push([a, b, false]);
+  });
+  return out;
+}
+
 /** Roof heights and wall colours on a one-metre grid, with 25 m to spare, for the light in the streets. */
 function raster(c, ox, oz) {
   const S = 300, out = new Uint8Array(S * S * 4);
@@ -212,21 +301,24 @@ function raster(c, ox, oz) {
     layout(b, ox, oz);
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const [x, z] of b.rings[0]) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z));
-    const g = H(ox + (x0 + x1) / 2, oz + (z0 + z1) / 2), h = Math.max(1, Math.min(255, Math.round((b.top + (b.style === 6 ? 0 : b.parapet * 0.6) - g) * 4)));
-    for (let j = Math.max(0, Math.ceil(z0 + 24.5)); j <= Math.min(S - 1, z1 + 24.5); j++) {
-      const z = j - 24.5, cut = [];
-      for (const R of b.rings)
-        for (let i = 0; i < R.length; i++) {
-          const A = R[i], B = R[(i + 1) % R.length];
-          if (A[1] > z !== B[1] > z) cut.push(A[0] + ((z - A[1]) / (B[1] - A[1])) * (B[0] - A[0]));
-        }
-      cut.sort((a, b) => a - b);
-      for (let k = 0; k + 1 < cut.length; k += 2)
-        for (let i = Math.max(0, Math.ceil(cut[k] + 24.5)); i <= Math.min(S - 1, cut[k + 1] + 24.5); i++) {
-          const o = (j * S + i) * 4;
-          if (h < out[o + 3]) continue;
-          (out[o] = b.tint >> 16), (out[o + 1] = (b.tint >> 8) & 255), (out[o + 2] = b.tint & 255), (out[o + 3] = h);
-        }
+    const g = H(ox + (x0 + x1) / 2, oz + (z0 + z1) / 2);
+    for (const [k, rings] of [b.rings, ...b.up.map((r) => [r])].entries()) {
+      const h = Math.max(1, Math.min(255, Math.round((b.eave + k * b.fh + (b.style === 6 ? 0 : b.parapet * 0.6) - g) * 4)));
+      for (let j = Math.max(0, Math.ceil(z0 + 24.5)); j <= Math.min(S - 1, z1 + 24.5); j++) {
+        const z = j - 24.5, cut = [];
+        for (const R of rings)
+          for (let i = 0; i < R.length; i++) {
+            const A = R[i], B = R[(i + 1) % R.length];
+            if (A[1] > z !== B[1] > z) cut.push(A[0] + ((z - A[1]) / (B[1] - A[1])) * (B[0] - A[0]));
+          }
+        cut.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < cut.length; k += 2)
+          for (let i = Math.max(0, Math.ceil(cut[k] + 24.5)); i <= Math.min(S - 1, cut[k + 1] + 24.5); i++) {
+            const o = (j * S + i) * 4;
+            if (h < out[o + 3]) continue;
+            (out[o] = b.tint >> 16), (out[o + 1] = (b.tint >> 8) & 255), (out[o + 2] = b.tint & 255), (out[o + 3] = h);
+          }
+      }
     }
   }
   return out;
@@ -239,36 +331,63 @@ function buildings(c, ox, oz) {
     nr.push(nx * 127, ny * 127, nz * 127, 0);
     uv.push(u, v);
     info.push(s, st, f, lv);
-    bal.push(a.b0, a.b1, a.n, a.door || 0);
+    bal.push(a.b0, a.b1, a.n, a.door);
     tint.push(t >> 16, (t >> 8) & 255, t & 255, 255);
+  };
+  const zero = { flag: 0, n: 0, b0: 0, b1: 0, door: 0 }, blank = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
+  /** A flat roof or a terrace. */
+  const floor = (rings, y, seed, style) => {
+    const flat = [], holes = [];
+    rings.forEach((r, ri) => {
+      if (ri) holes.push(flat.length / 2);
+      for (const q of r) flat.push(q[0], q[1]);
+    });
+    const t = earcut(flat, holes), k = p.length / 3;
+    for (let i = 0; i < flat.length; i += 2) tri(flat[i], y, flat[i + 1], 0, 1, 0, flat[i], flat[i + 1], seed, style, 3, 1, zero, 0xffffff);
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, m, e] = [t[i], t[i + 1], t[i + 2]];
+      const cr = (flat[m * 2] - flat[a * 2]) * (flat[e * 2 + 1] - flat[a * 2 + 1]) - (flat[m * 2 + 1] - flat[a * 2 + 1]) * (flat[e * 2] - flat[a * 2]);
+      cr > 0 ? idx.push(k + a, k + e, k + m) : idx.push(k + a, k + m, k + e);
+    }
   };
   for (const b of eachBuilding(c)) {
     layout(b, ox, oz);
-    const seed = b.seed & 255;
+    const seed = b.seed & 255, L = Math.min(b.levels, 250);
+    const wall = (A, B, w, y0, y1, v0, v1) => {
+      const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l, k = p.length / 3, s = b.style, f = w.flag, t = b.tint;
+      tri(B[0], y0, B[1], nx, 0, nz, 0, v0, seed, s, f, L, w, t);
+      tri(A[0], y0, A[1], nx, 0, nz, w.n, v0, seed, s, f, L, w, t);
+      tri(A[0], y1, A[1], nx, 0, nz, w.n, v1, seed, s, f, L, w, t);
+      tri(B[0], y1, B[1], nx, 0, nz, 0, v1, seed, s, f, L, w, t);
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
     for (const ring of b.rings)
       for (let i = 0; i < ring.length; i++) {
         const A = ring[i], B = ring[(i + 1) % ring.length];
         const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz);
         if (len < 0.05) continue;
-        const nx = dz / len, nz = -dx / len;
         const w = wallPlan(b, A[2], len);
-        const L = Math.min(b.levels, 250);
-        const strips = b.style === 6 ? [] : [[b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1]];
-        if (strips.length && b.levels > 1) strips.push([b.y + b.gf, b.top, 1, b.levels]);
-        if (strips.length) strips.push([b.top, b.top + b.parapet, b.levels, b.levels + b.parapet / 3.1]);
-        for (const [y0, y1, v0, v1] of strips) {
-          const k = p.length / 3;
-          tri(B[0], y0, B[1], nx, 0, nz, 0, v0, seed, b.style, w.flag, L, w, b.tint);
-          tri(A[0], y0, A[1], nx, 0, nz, w.n, v0, seed, b.style, w.flag, L, w, b.tint);
-          tri(A[0], y1, A[1], nx, 0, nz, w.n, v1, seed, b.style, w.flag, L, w, b.tint);
-          tri(B[0], y1, B[1], nx, 0, nz, 0, v1, seed, b.style, w.flag, L, w, b.tint);
-          idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+        if (b.style !== 6) {
+          // the ground floor, and the rest up to the edge of the roof in one piece, unless the top floors stand back
+          const whole = !b.up.length || (w.b0 === w.b1 && stays(b, i, A, B));
+          wall(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
+          if (whole) wall(A, B, w, b.y + b.gf, b.top + b.parapet, 1, b.levels + b.parapet / (b.fh || 3.1));
+          else wall(A, B, w, b.y + b.gf, b.eave, 1, b.floors);
         }
-        if (ring === b.rings[0]) col.push(ox + A[0], oz + A[1], ox + B[0], oz + B[1], b.top);
+        if (ring === b.rings[0]) col.push(ox + A[0], oz + A[1], ox + B[0], oz + B[1], A[2] === 1 ? b.eave : b.top);
       }
+    // the floors that stand back, a terrace before each and a parapet round the last
+    b.up.forEach((ring, k) => {
+      const y = b.eave + k * b.fh, below = k ? b.up[k - 1] : b.rings[0], v = b.floors + k, low = b.railed ? 0.16 : b.parapet, more = k === b.up.length - 1 ? b.parapet : 0;
+      for (let i = 0; i < ring.length; i++) {
+        const A = ring[i], B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        if (len >= 0.05 && !ring.done?.has(i)) wall(A, B, wallPlan(b, A[2], len, true), y, y + b.fh + more, v, v + 1 + more / b.fh);
+      }
+      for (const [A, B] of open(below, ring)) wall(A, B, blank, y, y + low, v, v + low / 3.1);
+      floor([below], y + 0.02, seed, b.style);
+    });
     if (b.style === 6) continue; // modelled separately, see landmarks.js
     // roof
-    const zero = { b0: 0, b1: 0, n: 0 };
     const R = b.rings[0];
     let convex = b.rings.length === 1 && R.length <= 8;
     for (let i = 0; i < R.length && convex; i++) {
@@ -295,19 +414,7 @@ function buildings(c, ox, oz) {
         idx.push(k, k + 1, k + 2);
       }
     } else {
-      const flat = [], holes = [];
-      b.rings.forEach((r, ri) => {
-        if (ri) holes.push(flat.length / 2);
-        for (const q of r) flat.push(q[0], q[1]);
-      });
-      const t = earcut(flat, holes);
-      const k = p.length / 3;
-      for (let i = 0; i < flat.length; i += 2) tri(flat[i], b.top + 0.02, flat[i + 1], 0, 1, 0, flat[i], flat[i + 1], seed, b.style, 3, 1, zero, 0xffffff);
-      for (let i = 0; i < t.length; i += 3) {
-        const [a, m, e] = [t[i], t[i + 1], t[i + 2]];
-        const cr = (flat[m * 2] - flat[a * 2]) * (flat[e * 2 + 1] - flat[a * 2 + 1]) - (flat[m * 2 + 1] - flat[a * 2 + 1]) * (flat[e * 2] - flat[a * 2]);
-        cr > 0 ? idx.push(k + a, k + e, k + m) : idx.push(k + a, k + m, k + e);
-      }
+      floor(b.up.length ? [b.up.at(-1)] : b.rings, b.top + 0.02, seed, b.style);
     }
   }
   fences(c, ox, oz, tri, idx, p, col);
@@ -375,36 +482,48 @@ function base(c, i, j) {
 
 // ------------------------------------------------------------------ detail (only near the player)
 const L = { plain: 0, bars: 1, ornate: 2, stripes: 3, canvas: 4, solar: 5, ac: 6, plant: 7, glass: 8, press: 9, fridge: 10, cabinet: 11, poster: 12, slats: 13, globe: 14 };
+let room = null;
+/** Collects boxes and quads. Written out, into arrays that are kept from block to block: much of the time a block takes goes by in here. */
 class Props {
   constructor() {
-    this.p = [];
-    this.n = [];
-    this.uv = [];
-    this.l = [];
-    this.c = [];
-    this.i = [];
+    this.k = 0; // quads so far
+    room ??= this.grow(24000);
+  }
+  grow(n) {
+    const old = room, to = { n, p: new Float32Array(n * 12), nr: new Int8Array(n * 16), uv: new Float32Array(n * 8), l: new Uint8Array(n * 4), c: new Uint8Array(n * 16) };
+    if (old) for (const a of ['p', 'nr', 'uv', 'l', 'c']) to[a].set(old[a]);
+    return to;
+  }
+  face(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, layer, col, u, v) {
+    if (this.k === room.n) room = this.grow(room.n * 2);
+    const { p, nr, uv, l, c } = room, k = this.k++, r = col >> 16, g = (col >> 8) & 255, b = col & 255;
+    let q = k * 12;
+    (p[q] = ax), (p[q + 1] = ay), (p[q + 2] = az), (p[q + 3] = bx), (p[q + 4] = by), (p[q + 5] = bz);
+    (p[q + 6] = cx), (p[q + 7] = cy), (p[q + 8] = cz), (p[q + 9] = dx), (p[q + 10] = dy), (p[q + 11] = dz);
+    q = k * 8;
+    (uv[q] = uv[q + 1] = uv[q + 3] = uv[q + 6] = 0), (uv[q + 2] = uv[q + 4] = u), (uv[q + 5] = uv[q + 7] = v);
+    for (let e = k * 4; e < k * 4 + 4; e++) l[e] = layer;
+    for (q = k * 16; q < k * 16 + 16; q += 4) (nr[q] = nx * 127), (nr[q + 1] = ny * 127), (nr[q + 2] = nz * 127), (nr[q + 3] = 0), (c[q] = r), (c[q + 1] = g), (c[q + 2] = b), (c[q + 3] = 255);
   }
   /** Quad a-b-c-d counter-clockwise from the front. */
   quad(a, b, c, d, n, layer, col, u = 1, v = 1) {
-    const k = this.p.length / 3;
-    this.p.push(...a, ...b, ...c, ...d);
-    for (let i = 0; i < 4; i++) {
-      this.n.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
-      this.l.push(layer);
-      this.c.push(col >> 16, (col >> 8) & 255, col & 255, 255);
-    }
-    this.uv.push(0, 0, u, 0, u, v, 0, v);
-    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    this.face(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2], n[0], n[1], n[2], layer, col, u, v);
   }
   /** Box: centre base point o, half extents along r (right) and n (front), height h. */
   box(o, r, n, hr, hn, h, layer, col, front = layer, frontCol = col) {
-    const P = (a, b, y) => [o[0] + r[0] * a + n[0] * b, o[1] + y, o[2] + r[1] * a + n[1] * b];
-    const F = [n[0], 0, n[1]], R = [r[0], 0, r[1]];
-    this.quad(P(-hr, hn, 0), P(hr, hn, 0), P(hr, hn, h), P(-hr, hn, h), F, front, frontCol);
-    this.quad(P(hr, -hn, 0), P(-hr, -hn, 0), P(-hr, -hn, h), P(hr, -hn, h), [-F[0], 0, -F[2]], layer, col);
-    this.quad(P(hr, hn, 0), P(hr, -hn, 0), P(hr, -hn, h), P(hr, hn, h), R, layer, col);
-    this.quad(P(-hr, -hn, 0), P(-hr, hn, 0), P(-hr, hn, h), P(-hr, -hn, h), [-R[0], 0, -R[2]], layer, col);
-    this.quad(P(-hr, hn, h), P(hr, hn, h), P(hr, -hn, h), P(-hr, -hn, h), [0, 1, 0], layer, col);
+    const rx = r[0] * hr, rz = r[1] * hr, fx = n[0] * hn, fz = n[1] * hn, y = o[1], t = y + h;
+    // the corners: 1 front left, 2 front right, 3 back right, 4 back left
+    const x1 = o[0] - rx + fx, z1 = o[2] - rz + fz, x2 = o[0] + rx + fx, z2 = o[2] + rz + fz, x3 = o[0] + rx - fx, z3 = o[2] + rz - fz, x4 = o[0] - rx - fx, z4 = o[2] - rz - fz;
+    this.face(x1, y, z1, x2, y, z2, x2, t, z2, x1, t, z1, n[0], 0, n[1], front, frontCol, 1, 1);
+    this.face(x3, y, z3, x4, y, z4, x4, t, z4, x3, t, z3, -n[0], 0, -n[1], layer, col, 1, 1);
+    this.face(x2, y, z2, x3, y, z3, x3, t, z3, x2, t, z2, r[0], 0, r[1], layer, col, 1, 1);
+    this.face(x4, y, z4, x1, y, z1, x1, t, z1, x4, t, z4, -r[0], 0, -r[1], layer, col, 1, 1);
+    this.face(x1, t, z1, x2, t, z2, x3, t, z3, x4, t, z4, 0, 1, 0, layer, col, 1, 1);
+  }
+  mesh() {
+    const { k } = this, { p, nr, uv, l, c } = room, idx = new Uint32Array(k * 6);
+    for (let q = 0, e = 0; q < k * 4; q += 4) (idx[e++] = q), (idx[e++] = q + 1), (idx[e++] = q + 2), (idx[e++] = q), (idx[e++] = q + 2), (idx[e++] = q + 3);
+    return { pos: p.slice(0, k * 12), nrm: nr.slice(0, k * 16), uv: uv.slice(0, k * 8), lay: l.slice(0, k * 4), col: c.slice(0, k * 16), idx };
   }
 }
 
@@ -429,7 +548,7 @@ function facadeProps(P, b, ox, oz) {
       const N3 = [nx, 0, nz], R3 = [rx, 0, rz], LL = [-rx, 0, -rz], UP = [0, 1, 0], DN = [0, -1, 0];
       const at = (u, o, y) => [B[0] + rx * u + nx * o, y, B[1] + rz * u + nz * o];
       const bay = len / w.n;
-      const last = b.style === 1 ? Math.min(2, b.levels) : b.levels;
+      const last = b.style === 1 ? Math.min(2, b.levels) : b.floors;
       // cornices, string courses and roof edges throw the long shadows that make a facade
       const ledge = (y, out, h, col) => {
         P.quad(at(-out * 0.7, 0, y), at(len + out * 0.7, 0, y), at(len + out * 0.7, out, y), at(-out * 0.7, out, y), DN, L.plain, 0xb9b2a4);
@@ -442,7 +561,7 @@ function facadeProps(P, b, ox, oz) {
           ledge(b.y + b.gf - 0.2, 0.3, 0.26, wall);
           if (b.levels > 4) ledge(b.y + b.gf + (b.levels - 2) * b.fh - 0.12, 0.24, 0.2, wall);
         } else if (b.style === 1) ledge(b.top - 0.1, 0.42, 0.24, 0xf1eadb), ledge(b.top - 0.32, 0.22, 0.22, 0xf1eadb);
-        else if (b.style === 0 && b.levels > 1) ledge(b.top + b.parapet - 0.1, 0.09, 0.12, 0xe3ddd0);
+        else if (b.style === 0 && b.levels > 1) ledge(b.eave + (b.up.length && b.railed ? 0.16 : b.parapet) - 0.1, 0.09, 0.12, 0xe3ddd0);
       }
       // the grand hotels: iron balconies on the first and top floors, white canvas over the windows
       if (b.style === 7 && w.flag === 1 && b.levels > 2)
@@ -498,7 +617,7 @@ function facadeProps(P, b, ox, oz) {
         }
       // air conditioners
       if (b.style === 0 || b.style === 2)
-        for (let f = 1; f < b.levels; f++)
+        for (let f = 1; f < b.floors; f++)
           for (let k = 0; k < w.n; k++) {
             if (rnd(b.seed + k * 13, i, f + 40) > 0.13) continue;
             const y = b.y + b.gf + (f - 1) * b.fh + 2.2;
@@ -518,9 +637,10 @@ function facadeProps(P, b, ox, oz) {
           P.quad(at(u0, out, yt - drop - 0.22), at(u1, out, yt - drop - 0.22), at(u1, out, yt - drop), at(u0, out, yt - drop), N3, L.canvas, col, 1.4, 0.2);
         }
     }
+  retire(P, b, { railLayer, railCol, awnLayer, awnCol });
   // rooftop: stair house, solar water heaters, aerials
   if (b.style === 0 && b.area > 75 && b.levels > 1) {
-    const R = b.rings[0];
+    const R = b.up.at(-1) || b.rings[0];
     let k = 0, best = 0;
     R.forEach((q, i) => {
       const m = R[(i + 1) % R.length], l = Math.hypot(m[0] - q[0], m[1] - q[1]);
@@ -529,6 +649,7 @@ function facadeProps(P, b, ox, oz) {
     const A = R[k], B = R[(k + 1) % R.length];
     const r = [(B[0] - A[0]) / best, (B[1] - A[1]) / best], n = [r[1], -r[0]];
     const c = [(A[0] + B[0]) / 2 - n[0] * 4.2, (A[1] + B[1]) / 2 - n[1] * 4.2];
+    if (b.up.length && ![-1.8, 1.8].every((u) => [-1.5, 1.5].every((v) => within([c[0] + r[0] * u + n[0] * v, c[1] + r[1] * u + n[1] * v], R)))) return; // no room up there any more
     const f = [-r[1], r[0]]; // front axis that pairs with r
     P.box([c[0], b.top, c[1]], r, f, 1.7, 1.4, 2.5, L.plain, wall);
     const count = Math.min(4, 1 + Math.floor(b.area / 110));
@@ -536,6 +657,7 @@ function facadeProps(P, b, ox, oz) {
       const o = 2.9 + q * 1.9;
       const x = c[0] + r[0] * (q % 2 ? -o : o) * 0.8, z = c[1] + r[1] * (q % 2 ? -o : o) * 0.8;
       const y = b.top + 0.1;
+      if (b.up.length && ![[-0.9, 0.7], [0.9, 0.7], [0.9, -0.9], [-0.9, -0.9]].every(([u, v]) => within([x + u, z + v], R))) continue;
       // panels face south
       P.quad([x - 0.85, y, z + 0.7], [x + 0.85, y, z + 0.7], [x + 0.85, y + 1.15, z - 0.5], [x - 0.85, y + 1.15, z - 0.5], [0, 0.7, 0.7], L.solar, 0xffffff);
       P.box([x, y + 1.1, z - 0.62], [1, 0], [0, 1], 0.72, 0.24, 0.46, L.plain, 0xe9e9e6);
@@ -543,6 +665,53 @@ function facadeProps(P, b, ox, oz) {
     P.box([c[0], b.top + 2.5, c[1]], r, f, 0.025, 0.025, 2.4, L.plain, 0x777777);
     P.box([c[0], b.top + 4.5, c[1]], r, f, 0.55, 0.02, 0.03, L.plain, 0x777777);
   }
+}
+
+/** What people make of the terraces round the top floors: a railing, awnings from wall to rail, pots, now and then a pergola. */
+function retire(P, b, { railLayer, railCol, awnLayer, awnCol }) {
+  const N0 = [0, -1, 0], UP = [0, 1, 0];
+  b.up.forEach((ring, k) => {
+    const y = b.eave + k * b.fh, below = k ? b.up[k - 1] : b.rings[0], low = b.railed ? 0.16 : b.parapet;
+    open(below, ring).forEach(([A, B, front], i) => {
+      const l = Math.hypot(B[0] - A[0], B[1] - A[1]), r = [-(B[0] - A[0]) / l, -(B[1] - A[1]) / l], n = [(B[1] - A[1]) / l, -(B[0] - A[0]) / l], N3 = [n[0], 0, n[1]];
+      const at = (u, o, h) => [B[0] + r[0] * u + n[0] * o, y + h, B[1] + r[1] * u + n[1] * o];
+      if (b.railed) P.quad(at(0, -0.06, low), at(l, -0.06, low), at(l, -0.06, 1.08), at(0, -0.06, 1.08), N3, railLayer, railCol, l / 2, 1);
+      else {
+        // the top of the wall and its inner side
+        P.quad(at(0, 0.02, low), at(l, 0.02, low), at(l, -0.2, low), at(0, -0.2, low), UP, L.plain, 0xd9d5cb);
+        P.quad(at(l, -0.2, 0), at(0, -0.2, 0), at(0, -0.2, low), at(l, -0.2, low), [-N3[0], 0, -N3[2]], L.plain, 0xcfcac0);
+      }
+      // shrubs in long boxes and tubs along it
+      if (front) for (let u = 0.9; u < l - 0.8; u += 1.9) {
+        const q = rnd(b.seed + k * 31, i, 200 + Math.round(u * 10));
+        if (q > 0.4) continue;
+        const s = 0.42 + q * 0.8, c = at(u + q, -0.42, 0);
+        P.box(c, r, n, 0.42, 0.15, 0.34, L.plain, q < 0.2 ? 0xb4653f : 0xcfc9bc);
+        for (const t of [-0.3, 0.3]) P.quad([c[0] - r[0] * s - n[0] * t, c[1] + 0.26, c[2] - r[1] * s - n[1] * t], [c[0] + r[0] * s + n[0] * t, c[1] + 0.26, c[2] + r[1] * s + n[1] * t], [c[0] + r[0] * s + n[0] * t, c[1] + 0.26 + s * 1.9, c[2] + r[1] * s + n[1] * t], [c[0] - r[0] * s - n[0] * t, c[1] + 0.26 + s * 1.9, c[2] - r[1] * s - n[1] * t], N3, L.plant, 0xffffff);
+      }
+    });
+    for (let i = 0; i < ring.length; i++) {
+      const A = ring[i], B = ring[(i + 1) % ring.length], l = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (A[2] !== 1 || l < 1.7) continue;
+      const r = [-(B[0] - A[0]) / l, -(B[1] - A[1]) / l], n = [(B[1] - A[1]) / l, -(B[0] - A[0]) / l], N3 = [n[0], 0, n[1]], D = 1.5, q = rnd(b.seed, i, 210 + k);
+      const at = (u, o, h) => [B[0] + r[0] * u + n[0] * o, y + h, B[1] + r[1] * u + n[1] * o];
+      // the roof reaches out over the doors
+      const e = b.fh - 0.02, out = 0.55 + 0.4 * rnd(b.seed, 87);
+      P.quad(at(0, 0, e - 0.16), at(l, 0, e - 0.16), at(l, out, e - 0.16), at(0, out, e - 0.16), N0, L.plain, 0xb9b5ab);
+      P.quad(at(0, out, e - 0.16), at(l, out, e - 0.16), at(l, out, e), at(0, out, e), N3, L.plain, 0xd9d5cb);
+      P.quad(at(0, out, e), at(l, out, e), at(l, 0, e), at(0, 0, e), UP, L.plain, 0xc9c4b8);
+      if (q < 0.5) {
+        const h = b.fh - 0.22, drop = 0.75, s = Math.hypot(D, drop), an = [(n[0] * drop) / s, D / s, (n[1] * drop) / s], u0 = q < 0.2 ? l * 0.5 : 0.15, u1 = l - 0.15;
+        P.quad(at(u0, D, h - drop), at(u1, D, h - drop), at(u1, 0.02, h), at(u0, 0.02, h), an, awnLayer, awnCol, (u1 - u0) / 2.4, 1);
+        P.quad(at(u0, D, h - drop - 0.2), at(u1, D, h - drop - 0.2), at(u1, D, h - drop), at(u0, D, h - drop), N3, awnLayer, awnCol, (u1 - u0) / 2.4, 0.2);
+      } else if (q < 0.62 && l > 5) {
+        const wood = q < 0.56 ? 0x6e4c36 : 0xe9e6de, w = Math.min(l - 0.6, 5.5), O = 1.32;
+        for (const u of [0.35, 0.35 + w / 2, 0.35 + w]) P.box(at(u, O, 0), r, n, 0.05, 0.05, 2.3, L.plain, wood);
+        P.box(at(0.35 + w / 2, O, 2.3), r, n, w / 2 + 0.15, 0.05, 0.12, L.plain, wood);
+        for (let u = 0.35; u < 0.4 + w; u += 0.55) P.box(at(u, O / 2, 2.42), r, n, 0.03, O / 2 + 0.12, 0.08, L.plain, wood);
+      }
+    }
+  });
 }
 
 const BOARDS = [
@@ -679,8 +848,8 @@ function doorway(P, b, w, i, len, at, axes, ox, oz) {
     // rainwater pipe from the roof to the pavement
     if (r(1) < 0.72) {
       const u = r(2) < 0.5 ? 0.13 : len - 0.13, g = ground(u, 0.1), col = [0xc9c5ba, 0x8f8a80, 0x6e4c36, 0x9aa09c][Math.floor(r(3) * 4)];
-      box(u, 0.07, g + 0.12, 0.045, 0.045, b.top - g - 0.2, col), box(u, 0.12, g + 0.02, 0.045, 0.1, 0.1, col);
-      for (let y = g + 1.6; y < b.top; y += 2.6) box(u, 0.065, y, 0.065, 0.055, 0.05, 0x5d5a54);
+      box(u, 0.07, g + 0.12, 0.045, 0.045, b.eave - g - 0.2, col), box(u, 0.12, g + 0.02, 0.045, 0.1, 0.1, col);
+      for (let y = g + 1.6; y < b.eave; y += 2.6) box(u, 0.065, y, 0.065, 0.055, 0.05, 0x5d5a54);
     }
     // telephone and power lines clipped to the wall, with a drop here and there
     const lines = 1 + Math.floor(r(4) * 3);
@@ -963,10 +1132,7 @@ function detail(c, i, j) {
   const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0))) : null;
   return {
     litter,
-    props: {
-      pos: Float32Array.from(P.p), nrm: Int8Array.from(P.n), uv: Float32Array.from(P.uv), lay: Uint8Array.from(P.l),
-      col: Uint8Array.from(P.c), idx: Uint32Array.from(P.i),
-    },
+    props: P.mesh(),
     glows, spots: Float32Array.from(spots), scooters, wires, signs, cars, lamps, brackets, signals, solid: Float32Array.from(solid),
   };
 }
@@ -991,6 +1157,7 @@ self.onmessage = async ({ data }) => {
   try {
     const c = await load(i, j);
     const r = type === 'base' ? base(c, i, j) : detail(c, i, j);
+    c.list = null;
     self.postMessage({ i, j, type, r }, transfers(r));
   } catch (e) {
     self.postMessage({ i, j, type, error: String(e?.stack || e) });
