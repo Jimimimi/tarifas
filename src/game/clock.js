@@ -1,5 +1,5 @@
 // The city's clock. The hour and the weather are worked out from it alone, so every page has the same ones without being told.
-const HOUR = 150_000; // milliseconds: an hour of the day passes in two and a half minutes, and a day in an hour
+const HOUR = 50_000; // milliseconds: an hour of the day passes in fifty seconds. The sun is up for ten minutes and down for ten
 const FIRST = 17; // the hour in the city when any real hour begins: at seven, when people come, it is a late afternoon
 
 export const hourAt = (ms) => (ms / HOUR + FIRST) % 24;
