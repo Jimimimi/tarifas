@@ -1,5 +1,6 @@
-import { boolean, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
+const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => 'bytea', fromDriver: (b) => Buffer.from(b) });
 const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
 
 /** Somebody who has started at least one shift, known only by a random number in a cookie. */
@@ -149,3 +150,15 @@ export const waits = pgTable('waits', {
   to: integer('told_to').notNull(),
   minutes: real().notNull(),
 });
+
+/** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */
+export const ads = pgTable('ads', {
+  id: text().primaryKey(),
+  name: text().notNull().default(''),
+  on: boolean('shown').notNull().default(true),
+  type: text(), // image/jpeg and so on
+  hash: text(), // of the picture: its address changes with it
+  picture: bytes(),
+  createdAt: now('created_at'),
+  updatedAt: now('updated_at'),
+}, (t) => [index('ads_hash').on(t.hash)]);
