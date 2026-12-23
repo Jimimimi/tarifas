@@ -39,8 +39,8 @@ export function Upload({ ad }: { ad?: { id: string; name: string } }) {
     if (r?.ok && !ad) setName('');
     return r;
   }, null);
-  const [picture, set] = useState<ImageBitmap | null>(null), [bad, setBad] = useState(''), [whole, setWhole] = useState(false), [back, setBack] = useState('#ffffff'), [name, setName] = useState(ad?.name || '');
-  const c = useRef<HTMLCanvasElement>(null), file = useRef<HTMLInputElement>(null);
+  const [picture, set] = useState<ImageBitmap | null>(null), [bad, setBad] = useState(''), [opening, setOpening] = useState(false), [whole, setWhole] = useState(false), [back, setBack] = useState('#ffffff'), [name, setName] = useState(ad?.name || '');
+  const c = useRef<HTMLCanvasElement>(null), file = useRef<HTMLInputElement>(null), latest = useRef(0);
   useEffect(() => {
     if (!picture) return;
     const g = c.current!.getContext('2d')!, k = Math[whole ? 'min' : 'max'](W / picture.width, H / picture.height), w = picture.width * k, h = picture.height * k;
@@ -50,11 +50,16 @@ export function Upload({ ad }: { ad?: { id: string; name: string } }) {
     g.drawImage(picture, (W - w) / 2, (H - h) / 2, w, h);
   }, [picture, whole, back]);
   async function pick(f?: File) {
-    setBad(''), set(null);
+    const n = ++latest.current; // a large file takes a while to open, and by then another one may have been chosen
+    setBad(''), set(null), setOpening(false);
     if (!f) return;
     if (!TYPES.includes(f.type)) return setBad('Μόνο εικόνες PNG, JPEG ή WebP.');
     if (f.size > HEAVY) return setBad(`Το αρχείο είναι πολύ βαρύ: ως ${HEAVY / 1e6} MB.`);
-    await createImageBitmap(f).then(set, () => setBad('Το αρχείο δεν ανοίγει σαν εικόνα.'));
+    setOpening(true);
+    const b = await createImageBitmap(f).catch(() => null);
+    if (n !== latest.current) return b?.close();
+    setOpening(false);
+    b ? set(b) : setBad('Το αρχείο δεν ανοίγει σαν εικόνα.');
   }
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -81,7 +86,7 @@ export function Upload({ ad }: { ad?: { id: string; name: string } }) {
           </fieldset>
         )}
         <label>Όνομα<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required /></label>
-        <button className="go" disabled={busy || !!bad}>{busy ? 'Ανεβαίνει…' : ad ? 'Αποθηκεύστε' : 'Βάλτε την στις στάσεις'}</button>
+        <button className="go" disabled={busy || opening || !!bad}>{busy ? 'Ανεβαίνει…' : opening ? 'Ανοίγει…' : ad ? 'Αποθηκεύστε' : 'Βάλτε την στις στάσεις'}</button>
         <Says told={bad ? { error: bad } : told} />
       </div>
       {picture && <canvas className="panel" ref={c} width={W} height={H} role="img" aria-label="Έτσι θα φαίνεται" />}
