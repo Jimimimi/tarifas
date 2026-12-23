@@ -9,6 +9,7 @@ import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } 
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
+const SHY = 2, SEEN = 2; // questions left without an answer before a passenger leaves the driver in peace, until spoken to, and odd sights they remark on in one ride
 const NEWS = 1 / 3, FRESH = 600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
 const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -418,14 +419,15 @@ export class Talk {
       R.run = 0;
       R.openAt = R.t + (this.tales.length ? 50 + ++R.shy * 40 : ++R.shy * 20); // somebody new may not have known what to do
       this.g.hud.advice(null);
-      if (this.can.speak && !R.tourist) this.muse(R);
-    } else if (R.t > R.openAt && R.still > 6 && R.shy < 3) this.open(R);
+      if (this.can.speak && !R.tourist && R.shy < SHY) this.muse(R);
+    } else if (R.t > R.openAt && R.still > 6 && R.shy < SHY) this.open(R);
   }
   /** Something odd has just shown itself in the street, and the passenger saw it too. */
   saw(R, d) {
     const s = this.g.street?.sights.at(-1), age = s && (performance.now() - s.time) / 1000;
     if (!s || s.said || age > 8 || age > R.t || d < 90 || this.f.turning) return false;
     s.said = true;
+    if ((R.seen = (R.seen || 0) + 1) > SEEN) return false;
     R.still = 0;
     R.waiting = null; // whatever was asked before can wait
     R.openAt = Math.max(R.openAt, R.t + 20);

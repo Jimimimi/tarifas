@@ -4,6 +4,7 @@ import { spawn, SPAWNS } from '../../server/spawns';
 import { Streets, streets } from '../../server/traffic';
 import { dayAt, hourAt, momentOf } from './clock.js';
 import { Detour } from './detour.js';
+import { Flow, USUAL } from './flow.js';
 import { CROWD, MARCHES, MARKETS, plan, Shut } from './shut.js';
 import { Way } from './way.js';
 
@@ -151,6 +152,26 @@ test('the cars leave before the people come, nobody goes in, and they do not pil
     assert.ok(s.flow.cars.length > 25, `${s.flow.cars.length} cars left`);
   }
   Math.random = chance;
+});
+test('no car comes into being in a closed street, also not in the strip that is filled ahead of somebody who drives fast', { timeout: 120_000 }, () => {
+  seeded(5);
+  let ahead = 0, born = 0;
+  for (const o of all) {
+    nav.shut.set((o.set + o.open) / 2);
+    for (let k = 0; k < 16; k++) for (const at of [o.len * 0.2, o.len * 0.5, o.len * 0.8]) {
+      // from every side towards it, so far away that it lies in that strip
+      const { x, z } = o.at(at), a = (k / 16) * Math.PI * 2, me = { x: x + Math.cos(a) * 335, z: z + Math.sin(a) * 335, h: a + Math.PI, v: 25 }, flow = new Flow(nav, USUAL);
+      flow.time = 1000, flow.rush = 1e9, flow.detour();
+      const { list } = flow.rim(me);
+      ahead += list.length;
+      assert.ok(!list.some((l) => o.edges.has(l.e)), `${o.title} ${o.where}: it is among the lanes to be filled`);
+      for (let n = 0; n < 12; n++) (me.rim = null), flow.fill([me], 13);
+      born += flow.cars.length;
+      assert.ok(!flow.cars.some((c) => c.route[c.i].e && o.edges.has(c.route[c.i].e)), `${o.title} ${o.where}: a car among the people`);
+    }
+  }
+  Math.random = chance;
+  assert.ok(ahead > 1000 && born > 5000, `${ahead} lanes, ${born} cars: it does not test anything`);
 });
 test('a street that is closed stays closed when one city hands over to the next, and opens again', { timeout: 120_000 }, () => {
   seeded(11);

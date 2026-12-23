@@ -3,11 +3,11 @@
 // No picture in here: the stalls are in src/street/market.js and the people in src/street/march.js.
 import { dayAt, momentOf } from './clock.js';
 
-// Hours of the day. shut: no car goes in any more, and those inside have until `set` to leave. The market is put up until `full` and packed up from `pack` on, the march walks from `go` to `done`.
+// Hours of the day. shut: no car goes in any more, and those inside have until `set` to leave. thru: until then those may still drive through who have no other way, see `drains`. The market is put up until `full` and packed up from `pack` on, the march walks from `go` to `done`.
 // open: the cars are back. clean: the last leaf has been swept up.
 const HOURS = {
-  market: { shut: 7.3, set: 8.3, full: 8.9, pack: 14.2, open: 15.1, clean: 16.3 },
-  march: { shut: 9.3, set: 11.4, go: 11.7, done: 14.7, open: 15.1, clean: 15.1 },
+  market: { shut: 7.3, thru: 7.6, set: 8.3, full: 8.9, pack: 14.2, open: 15.1, clean: 16.3 },
+  march: { shut: 8.6, thru: 9.9, set: 11.6, go: 11.9, done: 14.9, open: 15.3, clean: 15.3 },
 };
 // Where: [name in the map, how one says that, from x, z, to x, z], in metres. A march goes that way.
 export const MARKETS = [
@@ -35,7 +35,6 @@ export const ROUND = 30; // on the map a closed street is as long as so many ope
 export const PACE = 1.15; // m/s: as fast as a march walks
 export const CROWD = 62; // metres from its first banner to the last of its people
 const ROOM = 14; // metres from the junction at either end that it keeps free
-const LAST = 35_000; // milliseconds before it fills that the last car goes in, see `drains`
 const AWAY = 450, FEWER = 0.7; // metres, and see `share`
 const BEFORE = 10, AFTER = 5; // metres from the first and the last of them at which nobody crosses its way
 
@@ -145,7 +144,7 @@ export class Shut {
   /** May those who have no other way still drive through it? In the first minute, so that nobody is left standing in a side street that leads nowhere else. */
   drains(e) {
     const o = this.why(e);
-    return !!o && this.now < o.set - LAST;
+    return !!o && this.now < o.thru;
   }
   /** Is it full of people already? Whoever still stands in it then has been too slow. */
   full(e) {
