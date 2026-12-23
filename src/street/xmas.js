@@ -9,7 +9,7 @@ import { FIR, ornaments } from './fir.js';
 import { Things } from './kit.js';
 
 const TREE = [46, -6]; // on the axis of the fountain, in the ring of garlands
-const LOW = 7.7; // nothing hangs lower: buses are 3.3 m, the wires of the trolleys 6.6
+const LOW = 7.7, FREE = 5.6; // nothing hangs lower than this where trolleys have their wires, at 6.6 m, and elsewhere: buses are 3.3 m
 // [name, x, z, how far around there it is this street, figure, metres from one to the next]
 const STREETS = [
   ['Σταδίου', -300, -480, 700, 'star', 38], ['Πανεπιστημίου', -230, -560, 800, 'ship', 42], ['Μητροπόλεως', -330, 20, 420, 'bell', 34], ['Βουκουρεστίου', 230, -300, 420, 'star', 30],
@@ -93,7 +93,7 @@ export class Xmas {
   /** Every place where something could hang. Whether there is room is seen when its houses are there. */
   plan() {
     const { nav } = this, S = (this.sites = []), names = new Map(STREETS.map((s) => [s[0], s]));
-    const add = (x, z, dx, dz, fig, gap) => { if (!S.some((o) => Math.hypot(o.x - x, o.z - z) < gap * 0.7)) S.push({ x, z, dx, dz, fig, n: S.length, bag: null }); };
+    const add = (x, z, dx, dz, fig, gap) => { const wire = !!nav.nearest(x, z, 18, (e) => e.wire); if (!S.some((o) => Math.hypot(o.x - x, o.z - z) < gap * 0.7)) S.push({ x, z, dx, dz, fig, wire, n: S.length, bag: null }); };
     for (const e of nav.edges) {
       const s = names.get(nav.names[e.name]?.[0]);
       if (!s || !e.main || e.len < 22 || Math.hypot(e.pts[0][0] - s[1], e.pts[0][1] - s[2]) > s[3]) continue;
@@ -106,7 +106,12 @@ export class Xmas {
   /** Looks at one place: comes into reach, or falls out of it. */
   hang() {
     if (!this.sites) this.plan();
-    const s = this.sites[(this.at = (this.at + 1) % this.sites.length)], d = Math.hypot(this.car.x - s.x, this.car.z - s.z);
+    let s, d;
+    // what is far and has nothing up costs next to nothing, so a slow machine is round as soon as a fast one
+    for (let n = 24; n--; ) {
+      (s = this.sites[(this.at = (this.at + 1) % this.sites.length)]), (d = Math.hypot(this.car.x - s.x, this.car.z - s.z));
+      if (d < this.reach ? !s.bag : s.bag && d > this.reach + 120) break;
+    }
     if (s.bag && d > this.reach + 120) s.bag.forEach((t) => this.things.drop(t)), this.light(s.glow, false), (s.bag = s.glow = null);
     if (s.bag || d > this.reach) return;
     if (!this.built(s.x, s.z, 40)) return;
@@ -115,24 +120,29 @@ export class Xmas {
     if (!room && s.tries < 4) return void this.at--;
     (s.bag = []), (s.tries = -1);
     if (!room) return;
-    const { a, b, y } = room, len = a + b, off = (a - b) / 2, x = o.x - s.dz * off, z = o.z + s.dx * off, h = Math.atan2(s.dz, s.dx), wide = len > 16, far = this.reach + 40;
+    const { a, b, y, k, sides } = room, len = a + b, off = (a - b) / 2, x = o.x - s.dz * off, z = o.z + s.dx * off, h = Math.atan2(s.dz, s.dx), wide = len > 16, far = this.reach + 40;
     if (!this.put(s.bag, wide ? 'wide' : 'short', x, y, z, h, { s: [1, 1, len / (wide ? 23 : 11)], far })) return;
-    this.put(s.bag, s.fig, x, y - len * 0.035 - 1.35, z, h, { s: len < 9 ? 0.75 : 1, far: far + 60 });
+    this.put(s.bag, s.fig, x, y - len * 0.035 - 1.35 * k, z, h, { s: k, far: far + 60 });
+    if (sides) for (const v of [-0.27, 0.27]) this.put(s.bag, 'flake', x - s.dz * len * v, y - len * 0.025 - 0.9, z + s.dx * len * v, h, { s: 0.62, far });
     if (this.k > 0.4) this.light((s.glow = [x, y - 1.5, z, 7, 2.3, 1.6, 0.8]), true);
   }
-  /** From which wall to which, and how high: { a, b (metres right and left), y }, or null. */
-  room({ x, z, dx, dz }) {
+  /** From which wall to which, and how high: { a, b (metres right and left), y, k (how big the figure may be), sides (room for two more) }, or null. */
+  room({ x, z, dx, dz, wire }) {
     let a = 99, b = 99, ta = 0, tb = 0;
     this.st.places.stage.walls(x, z, -dz, dx, 26, (t, top) => { if (t < a) (a = t), (ta = top); });
     this.st.places.stage.walls(x, z, dz, -dx, 26, (t, top) => { if (t < b) (b = t), (tb = top); });
-    const len = a + b, g = Math.max(this.city.H(x, z), this.city.H(x - dz * a, z + dx * a), this.city.H(x + dz * b, z - dx * b)), low = g + LOW + 2.4 + len * 0.035, y = Math.min(ta - 0.7, tb - 0.7, low + 0.8); // as low as it may: from a cab one sees little of the sky
+    const len = a + b, k = len > 16 ? 1.45 : len < 9 ? 0.75 : 1, sag = len * 0.035, g = Math.max(this.city.H(x, z), this.city.H(x - dz * a, z + dx * a), this.city.H(x + dz * b, z - dx * b)), low = g + (wire ? LOW : FREE) + 2.4 * k + sag, y = Math.min(ta - 0.7, tb - 0.7, low + 0.8); // as low as it may: from a cab one sees little of the sky
     if (len > 36 || len < 6 || y < low) return null;
+    let sides = len > 14;
     // the crowns of trees
     for (const c of this.city.around(x, z, 24)) for (const [tx, tz, top, r] of this.crown(c)) {
       const u = (tx - x) * dx + (tz - z) * dz, v = -(tx - x) * dz + (tz - z) * dx;
-      if (Math.abs(u) < r + 0.4 && v < a && v > -b && top > y - len * 0.035 - (Math.abs(v - (a - b) / 2) < r + 1.4 ? 2.4 : 1.1)) return null;
+      if (Math.abs(u) > r + 0.4 || v > a || v < -b) continue;
+      const mid = Math.abs(v - (a - b) / 2);
+      if (top > y - sag - (mid < r + 1.4 * k ? 2.4 * k : 1.1)) return null;
+      if (top > y - sag - 1.7 && Math.abs(mid - len * 0.27) < r + 0.8) sides = false;
     }
-    return { a, b, y };
+    return { a, b, y, k, sides };
   }
   /** Where the trees of a chunk are, how high and how wide. */
   crown(c) {
