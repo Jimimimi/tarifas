@@ -39,3 +39,23 @@ test('what cuts a live voice off is told apart from its end, and so is why nothi
   s.quiet(false), (s.ctx.state = 'interrupted');
   assert.equal(s.deaf, 'interrupted');
 });
+test('while somebody is on the wireless the passenger and the radio are quieter, also when either begins or ends meanwhile', () => {
+  const s = new Sound(), gain = () => { const g = { at: null, gain: { setTargetAtTime: (v) => (g.at = v) } }; return g; };
+  Object.assign(s, { ctx: { currentTime: 0 }, street: gain(), said: gain(), radioIn: gain(), live: {} });
+  const now = () => [s.said.at, s.radioIn.at, s.live.volume, s.live.muted];
+  s.mix();
+  const usual = now();
+  s.wireless(true);
+  const down = now();
+  assert.ok(down[0] < usual[0] / 3 && down[1] < usual[1] && down[2] < usual[2] / 3, `${usual} ${down}`);
+  s.duck(true), s.duck(false); // a whole line of the passenger
+  assert.deepEqual(now(), down);
+  s.duck(true), s.wireless(false);
+  assert.deepEqual([s.said.at, s.live.volume], [usual[0], down[2]]); // the passenger still talks over the radio
+  s.duck(false);
+  assert.deepEqual(now(), usual);
+  s.fixedVolume = true, s.wireless(true); // an iPhone
+  assert.equal(s.live.muted, true);
+  s.wireless(false);
+  assert.equal(s.live.muted, false);
+});

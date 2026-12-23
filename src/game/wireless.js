@@ -245,7 +245,7 @@ export default class Wireless {
     if (!this.on || !this.theirs) return;
     const { sound } = this.g;
     this.speaker ??= new Speaker(sound.ctx, sound.master);
-    this.speaker.play(piece, sound.listening ? 0 : sound.speaking ? 0.5 : 1); // not into the driver's own microphone
+    this.speaker.play(piece, sound.listening ? 0 : 1); // not into the driver's own microphone
   }
   /** The noise a set makes when somebody comes on or goes. */
   click(secs, later = 0) {
@@ -318,8 +318,19 @@ export default class Wireless {
     this.show();
   }
 
+  /** While somebody is on the air the passenger and the radio are turned down, until the last of it has been heard. */
+  hush() {
+    const { sound } = this.g;
+    clearTimeout(this.after);
+    if (this.on && (this.mine || this.theirs)) return sound.wireless(true);
+    const left = this.speaker ? this.speaker.next - sound.ctx.currentTime : 0;
+    if (left > 0) this.after = setTimeout(() => sound.wireless(false), left * 1000);
+    else sound.wireless(false);
+  }
+
   /** What the button says. In the queue the black screen says it. */
   show() {
+    this.hush();
     const now = this.mine ? 'mine' : this.theirs ? 'theirs' : 'free', { e } = this, mute = e.querySelector('.mute');
     e.hidden = !this.on && !this.asked;
     e.dataset.now = now;

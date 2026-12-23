@@ -18,6 +18,7 @@ export const STATIONS = [
 ];
 /** Decibels, as tools/voice-pack.py measures them: what the recordings are at, and what live voices arrive at. */
 const LEVEL = -17, LIVE = { anna: -37 }, USUAL = -20;
+const SAID = 1.6; // how loud the passenger is
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /** Brings a live voice to the level of the recordings while it arrives. From one voice to the next they are up to twenty decibels apart. */
@@ -66,7 +67,7 @@ export class Sound {
     this.voice = A.createGain();
     const even = new DynamicsCompressorNode(A, { threshold: -28, knee: 12, ratio: 4, attack: 0.004, release: 0.2 });
     const cap = new DynamicsCompressorNode(A, { threshold: -4, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
-    this.voice.connect(even).connect(cap).connect(new GainNode(A, { gain: 1.6 })).connect(this.master);
+    this.voice.connect(even).connect(cap).connect((this.said = new GainNode(A, { gain: SAID }))).connect(this.master); // after the evening out, which would take back half of what we turn it down
     const len = A.sampleRate * 3;
     this.noise = A.createBuffer(1, len, A.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -232,7 +233,7 @@ export class Sound {
     a.preload = 'none';
     a.src = st.url;
     a.volume = this.level();
-    a.muted = !!this.listening;
+    a.muted = this.silent;
     const fail = () => a === this.live && this.dial(tell);
     a.onplaying = () => a === this.live && (clearTimeout(this.lateT), tell(st, 'on'));
     a.onerror = fail;
@@ -240,7 +241,11 @@ export class Sound {
     a.play().catch((e) => e.name !== 'AbortError' && fail());
   }
   level() {
-    return this.listening ? 0.02 : this.speaking ? 0.06 : 0.38;
+    return this.listening ? 0.02 : this.speaking || this.aired ? 0.06 : 0.38;
+  }
+  /** Where the page cannot turn a station down it has to go. */
+  get silent() {
+    return !!(this.listening || ((this.speaking || this.aired) && this.fixedVolume));
   }
   /** The driver talks: nobody else does, the radio is off and the street is turned down, or the microphone hears them too. */
   listen(on) {
@@ -250,11 +255,22 @@ export class Sound {
   }
   /** While the passenger speaks the radio and the street go down. */
   duck(on) {
-    const t = this.ctx.currentTime;
     this.speaking = on;
-    this.street.gain.setTargetAtTime(this.listening ? 0.2 : on ? 0.5 : 1, t, 0.06);
-    if (this.live) (this.live.volume = this.level()), (this.live.muted = !!this.listening || (on && this.fixedVolume));
-    this.radioIn?.gain.setTargetAtTime(this.listening ? 0 : on ? 0.12 : 0.3, t, 0.05);
+    this.mix();
+  }
+  /** Somebody is on the wireless, a colleague or the driver: the passenger and the radio go down. */
+  wireless(on) {
+    if (on === !!this.aired) return;
+    this.aired = on;
+    this.mix();
+  }
+  mix() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, { listening, speaking, aired } = this;
+    this.street.gain.setTargetAtTime(listening ? 0.2 : speaking ? 0.5 : 1, t, 0.06);
+    this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
+    if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
+    this.radioIn?.gain.setTargetAtTime(listening ? 0 : speaking || aired ? 0.12 : 0.3, t, 0.05);
   }
 
   // ---- the cassette: plucked strings improvising in Hijaz over a 9/8 zeibekiko
@@ -291,6 +307,7 @@ export class Sound {
         this.radioIn.connect(hp).connect(lp).connect(this.out);
       }
       this.radioIn.gain.value = 0.3;
+      this.mix();
       this.playing = true;
       this.beat = 0;
       this.nextAt = A.currentTime + 0.1;
