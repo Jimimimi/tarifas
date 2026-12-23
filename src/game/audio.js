@@ -11,6 +11,7 @@ export const STATIONS = [
   { name: 'PEPPER', fm: '96.6', url: 'https://stream.radiojar.com/pepper' },
   { name: 'ΤΡΙΤΟ', fm: '90.9', url: ERT + 'trito' },
   { name: 'ZEPPELIN', fm: '106.7', url: ERT + 'zeppelin' },
+  { name: 'ΣΠΟΡ FM', fm: '94.6', url: 'https://sportfm.live24.gr/sportfm7712' },
   { name: 'ΕΡΑ ΣΠΟΡ', fm: '101.8', url: ERT + 'erasport' },
   { name: 'ΣΚΑΪ', fm: '100.3', url: 'https://skai.live24.gr/skai1003' },
   { name: 'ΚΑΣΕΤΑ', fm: 'ρεμπέτικα' }, // played by the game itself, works without internet
