@@ -7,7 +7,7 @@ import { Lod } from '../world/lod.js';
 import { scooterGeometry } from '../world/props.js';
 import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js';
 import { BUS, COACH, LORRY, MOTO, REFUSE, TROLLEY, VAN } from '../game/flow.js';
-import { dress, rail } from './coat.js';
+import { AMBER, dress, rail } from './coat.js';
 import { heavyMaterial, SHAPES as HEAVY } from './heavy.js';
 
 const DARK = [0.012, 0.013, 0.015];
@@ -233,7 +233,7 @@ export class Vehicles {
             base *= 1. - .8 * min(1., seam) * (1. - glass);
             float rear4 = step(p.x, L1 + .3), tl = fill(rr(vec2(az - .88, p.y - 1.42), vec2(.07, .3), .03)) * rear4, ty4 = p.y - 1.42, turn4 = p.z < 0. ? step(1.5, mod(says, 4.)) : step(3.5, mod(says, 8.));
             base = mix(base, ty4 > .12 ? vec3(.42, .12, .01) : vec3(.34, .008, .01), tl);
-            fE += tl * (step(ty4, .12) * vec3(1., .025, .012) * (vState.x * .5 + vState.y * 2.8) + step(.12, ty4) * turn4 * vec3(1., .3, .015) * 6.);` : ''}
+            fE += tl * (step(ty4, .12) * vec3(1., .025, .012) * (vState.x * .5 + vState.y * 2.8) + step(.12, ty4) * turn4 * ${AMBER});` : ''}
           }
           if (kind == 5) {
             float line = 0., side = step(.6, abs(n.z)), top = step(.55, n.y);
@@ -283,8 +283,8 @@ export class Vehicles {
             // indicators, front and rear corners
             float ind = p.z < 0. ? step(1.5, mod(says, 4.)) : step(3.5, mod(says, 8.));
             float amber = fill(rr(lp - vec2(.14, -.025), vec2(.07, .03), .01)) * front + fill(rr(tp - vec2(.115, 0.), vec2(.085, .055), .02)) * rear;
-            base = mix(base, vec3(.5, .12, .01), ind * min(amber, 1.));
-            fE = mix(fE, vec3(1.4, .27, .005), ind * min(amber, 1.)); // large and orange enough to see from down the street that somebody stands there with both of them on
+            base = mix(base, vec3(.4, .06, 0.), ind * min(amber, 1.));
+            fE = mix(fE, ${AMBER}, ind * min(amber, 1.)); // large and orange enough to see from down the street that somebody stands there with both of them on
             ${I.goods || I.tall ? '' : `if (licence > 62.5) {
               // the police: white, a blue band with the word on it
               float band = fill(abs(p.y - .66) - .085) * side; base = mix(base, vec3(.01, .06, .32), band * step(L1 + .3, p.x) * step(p.x, L0 - .35));

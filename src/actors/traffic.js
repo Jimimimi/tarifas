@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TAXI, TROLLEY, VAN } from '../game/flow.js';
 import { LIT } from '../game/wire.js';
+import { Hazards } from './hazard.js';
 import { POLES, says } from './heavy.js';
 import { delay, easing, heard, settle, turn, where } from './track.js';
 import { paintOf, TAXI as YELLOW } from './vehicles.js';
@@ -23,6 +24,7 @@ export class Traffic extends Flow {
     Object.assign(this, { city, clock, most, camera });
     this.pools = vehicles.pool(scene, most + 2 + others);
     this.shade = vehicles.shade(scene, most + 2 + others);
+    this.hazards = new Hazards(scene);
     this.me = {};
     this.shared = false;
     this.byId = new Map(); // the city's, by its number
@@ -204,6 +206,7 @@ export class Traffic extends Flow {
         continue;
       }
       p.mesh.setMatrixAt(i, _m);
+      if (on && c.blink === BOTH) this.hazards.add(c, _m);
       this.shade.setMatrixAt(shades++, c.len > 5 ? _t.copy(_m).multiply(_s.makeScale((c.len + 0.5) / 5.1, 1, (c.hw * 2 + 0.7) / 2.5)) : _m);
       // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
       const own = c.look === POLICE ? 1 + 32 * FORCE : (c.taxi ? 1 : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0);
@@ -221,6 +224,7 @@ export class Traffic extends Flow {
       if (p.state) p.state.needsUpdate = true;
       if (p.more) p.more.needsUpdate = true;
     }
+    this.hazards.show();
     this.shade.count = shades;
     this.shade.visible = shades > 0;
     this.shade.instanceMatrix.needsUpdate = true;

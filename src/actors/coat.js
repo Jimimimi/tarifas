@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { curve } from '../cab/kit.js';
 
+/** The light of the indicators. Weak and nearly without green: what we show pictures with turns every strong orange into cream. */
+export const AMBER = 'vec3(.8, .07, 0.)';
 /** Gives a part its colour and surface: paint 0/1, roughness, kind, wheel centre, roof and shoulder heights. */
 export function dress(g, { color = [1, 1, 1], paint = 0, rough = 0.4, kind = 0, wheel = null, lines = null }) {
   const n = g.attributes.position.count, P = g.attributes.position;

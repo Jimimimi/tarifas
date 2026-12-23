@@ -1,0 +1,42 @@
+// The glow of hazard lights. The lamps themselves are a few centimetres large, and somebody who stands at the kerb has to be understood from down the street.
+import * as THREE from 'three';
+import { VAN } from '../game/flow.js';
+
+const MOST = 8; // cars at once: they are 250 metres apart from each other
+const _p = new THREE.Vector3();
+
+export class Hazards {
+  constructor(scene) {
+    const g = new THREE.BufferGeometry();
+    this.at = new THREE.BufferAttribute(new Float32Array(MOST * 4 * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MOST * 4 * 3), 3));
+    g.setAttribute('at', this.at);
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
+      // adds light and leaves the picture's cover alone, as in cab/fumes.js
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: 'attribute vec4 at; varying float vK; void main(){ vec4 v = viewMatrix * vec4(at.xyz, 1.); vK = at.w; gl_Position = projectionMatrix * v; gl_PointSize = at.w > 0. ? clamp(projectionMatrix[1][1] * 280. / -v.z, 9., 110.) : 0.; }',
+      fragmentShader: 'varying float vK; void main(){ float r = max(1. - length(gl_PointCoord - .5) * 2., 0.); gl_FragColor = vec4(vec3(1., .3, .01) * vK * (.4 * r * r + 4. * pow(r, 9.)), 1.); }',
+    }));
+    this.points.frustumCulled = this.points.visible = false;
+    scene.add(this.points);
+    this.n = 0;
+  }
+  /** One car whose lamps are lit just now, and where it stands. */
+  add(c, matrix) {
+    if (this.n + 4 > MOST * 4) return;
+    for (const end of [-1, 1]) for (const side of [-1, 1]) {
+      _p.set(end * (c.len / 2 + 0.06), c.kind === VAN && end < 0 ? 1.55 : 0.78, side * c.hw * 0.86).applyMatrix4(matrix);
+      this.at.setXYZW(this.n++, _p.x, _p.y, _p.z, 1);
+    }
+  }
+  /** All of them are in. */
+  show() {
+    const { at, points, n } = this;
+    if (n || points.visible) {
+      for (let i = n; i < at.count; i++) at.setW(i, 0);
+      at.needsUpdate = true;
+    }
+    points.visible = n > 0;
+    this.n = 0;
+  }
+}
