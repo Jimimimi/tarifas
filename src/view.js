@@ -330,6 +330,7 @@ class Eyes {
       this.busy = true;
       r.readRenderTargetPixelsAsync(this.out, 0, 0, 1, 1, this.buf).then((b) => ((this.seen = Array.from(b)), (this.busy = false)), () => (this.busy = false));
     }
+    if (this.seen && !Number.isFinite(this.seen[0])) this.onBlind?.();
     if (!this.seen || !Number.isFinite(this.seen[0])) return;
     const dark = Math.pow(0.25 / Math.exp(this.seen[0]), 0.8), want = THREE.MathUtils.clamp(dark, 0.8, THREE.MathUtils.lerp(1.5, 1.6, night)); // the rest is done corner by corner, see squint
     // eyes open slowly to the dark and close quickly against the light

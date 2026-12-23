@@ -359,7 +359,7 @@ export class Hud {
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
-        <button class="other dumb" hidden>Οδηγήστε χωρίς κουβέντα</button>
+        <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
@@ -396,7 +396,9 @@ export class Hud {
       if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Πίσω στην παλιά βάρδια';
     };
     choose();
+    let fit = false; // there is a game to go to. Nobody leaves the menu before: they would sit in the dark, with buttons that work
     const off = () => {
+      if (!fit) return;
       m.classList.add('off');
       setTimeout(() => m.remove(), 700);
       this.root.classList.add('playing');
@@ -422,14 +424,16 @@ export class Hud {
     if (other) other.onclick = () => {
       again = !again;
       choose();
-      b.disabled = true;
+      b.disabled = dumb.disabled = true;
+      fit = false;
       this.progress(0);
       this.onAgain?.(again);
     };
     this.ready = () => {
       this.readyAt ??= Math.round(performance.now());
       if (other) other.disabled = false;
-      b.disabled = false;
+      b.disabled = dumb.disabled = false;
+      fit = true;
       b.textContent = go;
       b.focus({ preventScroll: true });
     };
@@ -455,6 +459,12 @@ export class Hud {
     const b = el('div', 'broken', `<p>${BROKEN[why]}</p><button class="go">Ξανά</button>`);
     b.lastChild.onclick = () => location.reload();
     this.root.append(b);
+  }
+  /** Loading stands still. It may still get on, so this only says what may help. */
+  slow(on) {
+    const b = this.root.querySelector('.menu .start');
+    if (!on || !b) return void this.held?.remove();
+    b.after((this.held ??= el('p', 'held', 'Κάτι κρατάει τη φόρτωση. Αν δεν προχωρήσει, κλείστε VPN και ad blocker για αυτή τη σελίδα ή δοκιμάστε από άλλο δίκτυο, και ξαναφορτώστε την.')));
   }
   /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
   async others(m) {

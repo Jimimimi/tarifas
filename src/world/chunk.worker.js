@@ -13,16 +13,18 @@ const files = new Map();
 async function load(i, j) {
   const k = i + '_' + j;
   if (files.has(k)) return files.get(k);
-  const buf = await fetched(`map/c/${k}.bin`);
+  const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
+  files.set(k, c);
+  if (files.size > 120) files.delete(files.keys().next().value);
+  return c;
+}
+function unpack(buf) {
   const n = new DataView(buf).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
   const s = {};
   const T = { i2: Int16Array, u2: Uint16Array, u4: Uint32Array };
   for (const [name, [t, off, len]] of Object.entries(head.s)) s[name] = new T[t](buf, 4 + n + off, len);
-  const c = { ...head, s };
-  files.set(k, c);
-  if (files.size > 120) files.delete(files.keys().next().value);
-  return c;
+  return { ...head, s };
 }
 
 const NONE = new Int16Array(0);
@@ -1236,21 +1238,24 @@ function transfers(o, out = []) {
   return out;
 }
 
-self.onmessage = async ({ data }) => {
+/** What city.js asks for. post(message, what goes along instead of being copied): the answer. */
+export async function work(data, post) {
   if (data.type === 'init') {
     grid = Float32Array.from(new Int16Array(data.height), (h) => h / 10);
     H = makeHeight(grid);
     NEW = data.look;
     SQUARES = data.squares || 1;
-    return;
+    return post({ up: true });
   }
   const { i, j, type } = data;
   try {
     const c = await load(i, j);
     const r = type === 'base' ? base(c, i, j) : detail(c, i, j);
     c.list = null;
-    self.postMessage({ i, j, type, r }, transfers(r));
+    post({ i, j, type, r }, transfers(r));
   } catch (e) {
-    self.postMessage({ i, j, type, error: String(e?.stack || e) });
+    post({ i, j, type, error: `${e?.message || e}\n${e?.stack || ''}` }); // Safari's stack does not say what went wrong
   }
-};
+}
+// Where no worker starts, the page calls work() by itself.
+if (typeof WorkerGlobalScope !== 'undefined') self.onmessage = ({ data }) => work(data, (m, along) => self.postMessage(m, along));

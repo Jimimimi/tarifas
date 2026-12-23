@@ -85,7 +85,8 @@ a.go { display: inline-block; text-decoration: none; }
 .old span { margin-left: 12px; }
 .need, .nokeys { margin: 10px 0 0; font-size: 14px; line-height: 1.4; font-weight: 500; }
 .need:empty { display: none; }
-.need.no, .own [role=status]:not(:empty) { background: var(--ink); color: #fff; padding: 11px 14px; font-size: 15px; }
+.held { margin: 10px 0 0; line-height: 1.4; font-weight: 500; }
+.need.no, .held, .own [role=status]:not(:empty) { background: var(--ink); color: #fff; padding: 11px 14px; font-size: 15px; }
 .lead + .need { margin: 12px 0 0; font-size: 16px; font-weight: 700; }
 .nokeys { display: none; }
 .mute .nokeys { display: block; }
@@ -97,7 +98,7 @@ a.go { display: inline-block; text-decoration: none; }
 /* closed: the drums of an old taximeter run backwards, until there are conversations again */
 .shutter { display: none; }
 .shut .shutter { display: block; }
-.shut .go, .shut .other, .shut .need, .shut .tales { display: none; }
+.shut .go, .shut .other, .shut .need, .shut .held, .shut .tales { display: none; }
 .shutter h2 { margin: 0; font-size: 35px; line-height: 1; font-weight: 900; letter-spacing: -.03em; text-wrap: balance; }
 .shutter p { margin: 11px 0 0; font-size: 15px; line-height: 1.4; font-weight: 500; text-wrap: pretty; }
 .clock { --h: 84px; display: flex; gap: 14px; margin: 20px 0 0; }
@@ -342,7 +343,7 @@ a.go { display: inline-block; text-decoration: none; }
   .clock { --h: 58px; margin-top: 12px; }
 }
 @media (orientation: portrait) {
-  .touch .menu:not(.shut) .other { display: block; margin: 6px auto 0; }
+  .touch .menu:not(.shut) .other:not([hidden]) { display: block; margin: 6px auto 0; }
   .touch a.go + .go { margin-left: 0; }
   .touch .sub { bottom: 236px !important; width: 90%; }
   .touch .choices { bottom: 320px; width: 92%; }

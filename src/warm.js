@@ -8,23 +8,31 @@ import { SMALL } from './level.js';
 const DRAWN = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
 const breath = (ms) => new Promise((go) => setTimeout(go, ms));
 const LOT = SMALL ? 5e6 : 24e6; // bytes
+const LONG = 60e3; // ms for all the shaders
+export const steps = { n: 0, deaf: 0 }; // n goes up as long as it gets on. deaf: how many times running the card has not answered
 
-/** Until the card has done all it was told, or two seconds. */
+/** Until the card has done all it was told, or two seconds. Some never say so: after three times we do not ask again, or hundreds of lots would take many minutes. */
 export async function done(gl) {
+  if (steps.deaf >= 3) return void (steps.n++, await breath(30));
   const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush();
-  for (const end = performance.now() + 2000; mark && performance.now() < end; ) {
+  let said = !mark;
+  for (const end = performance.now() + 2000; !said && performance.now() < end; ) {
     await breath(4);
-    if (gl.isContextLost() || gl.clientWaitSync(mark, 0, 0) !== gl.TIMEOUT_EXPIRED) break;
+    said = gl.isContextLost() || gl.clientWaitSync(mark, 0, 0) !== gl.TIMEOUT_EXPIRED;
   }
+  steps.deaf = said ? 0 : steps.deaf + 1;
   gl.deleteSync(mark);
+  steps.n++;
 }
 
-/** worlds: [target, scene, camera] each; draw() makes one full picture, mirrors and shadows included. */
-export async function warmUp(renderer, worlds, draw) {
+/** worlds: [target, scene, camera] each; draw() makes one full picture, mirrors and shadows included. late(): the card has not said that the shaders are done. */
+export async function warmUp(renderer, worlds, draw, late) {
+  const end = breath(LONG).then(() => true); // it may never say so. Then we draw all the same: at worst the page stands still until they are
   for (const [target, scene, camera] of worlds) {
     renderer.setRenderTarget(target);
-    await renderer.compileAsync(scene, camera); // side by side, away from the page
+    if (await Promise.race([renderer.compileAsync(scene, camera), end]) === true) late?.(); // side by side, away from the page
+    steps.n++;
   }
   // pictures by themselves: they would come with the first thing that wears them, several at once
   for (const [, scene] of worlds) {

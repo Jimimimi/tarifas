@@ -32,7 +32,7 @@ import { First } from './game/first.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Record } from './game/record.js';
-import { done, warmUp } from './warm.js';
+import { done, steps, warmUp } from './warm.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
@@ -66,6 +66,10 @@ renderer.toneMapping = THREE.AgXToneMapping;
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
   record.note('picture', { level: LEVEL, card: String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90) });
 }
+// A shader that the card refuses leaves a hole where its things should be, or all of the picture black
+renderer.debug.onShaderError = (gl, program, ...shaders) => {
+  if (!gl.isContextLost()) record.fault('picture', 'shader: ' + [gl.getProgramInfoLog(program), ...shaders.map((s) => gl.getShaderInfoLog(s))].map((s) => s?.replace(/\0/g, '').trim()).filter(Boolean).join(' / '));
+};
 // The graphics card can take everything back, and what it held cannot be sent to it twice: the page starts over, and the shift goes on from the menu.
 let front = 0, began = Infinity; // since when the page is in sight, and the game ready
 document.addEventListener('visibilitychange', () => (front = performance.now()));
@@ -85,6 +89,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
 const mats = await got(makeMaterials(scene, camera, Q.shadow));
 const view = new View(renderer, scene, camera, Q, mats.csm);
+if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number'); // one such dot spreads, and the picture stays black
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const cabin = new Cabin(view);
@@ -348,13 +353,28 @@ const back = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.045, Math.PI
 const REAR = new THREE.Vector3(0.3, 1.31, 0);
 let then = performance.now(), dialAt = 0, sunAt = 0, sunlit = 1;
 let warm = false; // nothing is drawn before the shaders are ready
+let stage = 'street'; // what the start is waiting for
 const mirror = {
   beforeRear: () => cabin.hideRear.forEach((o) => (o.visible = false)),
   afterRear: () => cabin.hideRear.forEach((o) => (o.visible = true)),
 };
 
+/** Nothing has got on for a while, with the page in sight. It would say 43% for ever: we write down where it stands, and tell them what they can do. */
+const PATIENCE = 45e3;
+let held = 0, mark = '';
+function watch(ms) {
+  const now = [stage, steps.n, city.built].join();
+  if (now !== mark) return (mark = now), (held = 0), hud.slow(false);
+  if (held < PATIENCE && (held += Math.min(ms, 1000)) >= PATIENCE) {
+    const all = [...city.chunks.values()];
+    record.fault('stuck', `${stage}: ${all.filter((c) => c.detail === 'on').length} of ${all.length} pieces ready, ${city.pending} to come, workers ${city.workers.filter((w) => w.up).length} of ${city.workers.length}, step ${steps.n}`);
+    hud.slow(true);
+  }
+}
+
 function frame(now) {
   const dt = Math.min((now - then) / 1000, 0.06);
+  if (!wasReady) watch(now - then);
   stats.ms += (now - then - stats.ms) * 0.05;
   if (wasReady) view.adapt(now - then);
   then = now;
@@ -379,6 +399,7 @@ function tick(dt, now) {
     if (warm && near >= Math.max(1, Math.floor(Q.detail / 80)) && city.pending < 3) { // in the middle of a block a phone needs no other
       wasReady = true;
       began = now;
+      hud.slow(false);
       if (!door.open) hud.ready(), record.note('ready');
       licence.ready();
       void nav.loadStops();
@@ -466,6 +487,10 @@ if (DEBUG) {
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
-await warmUp(renderer, [[view.current, scene, camera], [view.cab, cabin.scene, cabin.camera]], () => ((view.frame = 2), view.render(0.016, mirror)));
+stage = 'shaders';
+await warmUp(renderer, [[view.current, scene, camera], [view.cab, cabin.scene, cabin.camera]], () => ((view.frame = 2), view.render(0.016, mirror)), () => record.fault('picture', 'shaders take over a minute'));
+stage = 'light';
 if (NEW) await ambient.catchUp(camera.position.x, camera.position.z, () => done(renderer.getContext()));
+if (steps.deaf >= 3) record.fault('picture', 'the card never says that it is done');
 warm = true;
+stage = 'pieces';

@@ -33,6 +33,7 @@ export class City {
     this.tombs = [0, 1, 2, 3].map((k) => tombGeometry(k, true));
     this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), (this.q.near || 42) + 6, 260]], this.m.stone));
     this.lods = [...this.treeLods, this.scooterLod, ...this.tombLods];
+    this.built = 0; // pieces put in their place so far
     this.version = 0; // bumped whenever street lights come or go
     this.wireMat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
     this.signals = new Map(); // chunk key -> list
@@ -49,22 +50,54 @@ export class City {
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
-    const workers = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4));
-    this.workers = Array.from({ length: workers }, () => {
-      const w = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' });
-      w.busy = 0;
-      w.postMessage({ type: 'init', height: hb, look: NEW, squares: this.q.squares });
-      w.onmessage = (e) => {
-        w.busy--;
-        if (e.data.error) this.missed(e.data);
-        else this.ready.push(e.data);
-      };
-      w.onerror = (e) => console.error('worker', e.message);
-      return w;
-    });
+    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares };
+    this.workers = [];
+    for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
     this.addTerrain(new Uint8Array(cover));
     this.addBackdrop(new Int16Array(back));
     this.addSkyline(new Int16Array(far), farIdx);
+  }
+
+  // ---------------------------------------------------------------- who builds the pieces
+  hire() {
+    const w = { asked: new Map(), most: 3 };
+    this.workers.push(w);
+    try {
+      const W = (w.W = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' }));
+      W.onmessage = (e) => this.hear(w, e.data);
+      W.onerror = (e) => (w.up ? this.onMissed?.(`worker: ${e.message}`) : this.fire(w, e.message || 'did not load'));
+      w.say = (m) => W.postMessage(m);
+      w.say(this.first);
+      // the page may have been busy all this time, with the answer waiting: one more moment
+      setTimeout(() => setTimeout(() => w.up || this.fire(w, 'silent'), 1000), 20e3);
+    } catch (e) {
+      this.fire(w, e.message);
+    }
+  }
+  /** It never started: some blockers do not let a page have workers. What it was asked for goes to the others, and if there are none the page builds the city by itself. That is slower, but there is a city. */
+  fire(w, why) {
+    if (!this.workers.includes(w)) return;
+    this.workers.splice(this.workers.indexOf(w), 1);
+    w.W?.terminate();
+    this.onMissed?.(`worker: ${why}`);
+    for (const a of w.asked.values()) this.again(a);
+    if (!this.workers.length) void this.alone();
+  }
+  async alone() {
+    try {
+      const { work } = await import('./chunk.worker.js'), w = { asked: new Map(), most: 1 };
+      w.say = (m) => setTimeout(() => work(m, (a) => this.hear(w, a)));
+      w.say(this.first);
+      this.workers.push(w);
+    } catch (e) {
+      this.onMissed?.(`no workers: ${e.message}`);
+    }
+  }
+  hear(w, m) {
+    if (m.up) return (w.up = true);
+    w.asked.delete(m.type + m.i + '_' + m.j);
+    if (m.error) this.missed(m);
+    else this.ready.push(m);
   }
 
   normal(x, z, out) {
@@ -212,17 +245,19 @@ export class City {
   missed({ i, j, type, error }) {
     console.error('chunk', i, j, error);
     this.onMissed?.(error);
-    const k = i + '_' + j, c = this.chunks.get(k);
-    setTimeout(() => {
-      if (c && this.chunks.get(k) === c && c[type] === 'loading') type === 'base' ? this.chunks.delete(k) : (c.detail = undefined);
-    }, 8000);
+    const c = this.chunks.get(i + '_' + j);
+    setTimeout(() => this.again({ i, j, type, c }), 8000);
+  }
+  again({ i, j, type, c }) {
+    const k = i + '_' + j;
+    if (c && this.chunks.get(k) === c && c[type] === 'loading') type === 'base' ? this.chunks.delete(k) : (c.detail = undefined);
   }
   request(i, j, type, c) {
-    const w = this.workers.reduce((a, b) => (a.busy <= b.busy ? a : b));
-    if (w.busy > 2) return false;
-    w.busy++;
+    const w = this.workers.reduce((a, b) => (a && a.asked.size <= b.asked.size ? a : b), null);
+    if (!w || w.asked.size >= w.most) return false;
+    w.asked.set(type + i + '_' + j, { i, j, type, c });
     c[type] = 'loading';
-    w.postMessage({ type, i, j });
+    w.say({ type, i, j });
     return true;
   }
 
@@ -262,7 +297,7 @@ export class City {
     this.dressing?.bulbs.color.setRGB(0.8, 0.79, 0.74).lerp(this.warm ??= new THREE.Color().setRGB(4.6, 3.5, 2.2), U.night.value);
     for (const l of this.lods) l.update(x, z);
     if (U.night.value > 0.01) lamplight.update(x, z, [...this.around(x, z, 150), { d: this.dressing }], this.version, this.H.bind(this));
-    this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.busy, 0);
+    this.pending = want.length + this.ready.length + this.workers.reduce((s, w) => s + w.asked.size, 0);
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
     for (const [k, c] of this.chunks) {
       const d = dist(c.i, c.j);
@@ -273,6 +308,7 @@ export class City {
   }
 
   mount({ i, j, type, r }) {
+    this.built++;
     const k = i + '_' + j;
     const c = this.chunks.get(k);
     if (!c) return;
