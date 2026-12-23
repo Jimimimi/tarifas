@@ -41,6 +41,7 @@ import { Cross } from './cab/cross.js';
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
 const ALONE = DEBUG && params.has('alone'); // for tests: no city server, no other players
+const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; // for tests, with ?alone: ?date=2026-12-31T23:59:40
 const Q = LEVELS[LEVEL];
 
 const stats = { ms: 16 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
@@ -52,8 +53,8 @@ hud.menu((again) => enter(again), was);
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
 else void status().then((v) => v && hud.talks(v));
 
-const clock = new Clock(undefined, DEBUG && params.has('date') ? Date.parse(params.get('date') + '+02:00') : undefined); // the city's: the hour, the weather, the traffic lights and the date. ?date=2026-12-31T23:59:40 for tests, together with ?alone
-hud.onTime = (now) => clock.heard(now);
+const clock = new Clock(undefined, DATE); // the city's: the hour, the weather, the traffic lights and the date
+hud.onTime = (now) => DATE || clock.heard(now);
 
 const canvas = document.getElementById('view');
 /** The page cannot become a game: it says so, and nothing further down runs. */

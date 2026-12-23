@@ -12,6 +12,8 @@ import { Trails } from './trails.js';
 import { Omens } from './omens.js';
 import { SHOUTS } from './lines.js';
 import { dayAt, decked } from '../game/season.js';
+import { Xmas } from './xmas.js';
+import { fir } from './fir.js';
 export { STREET_LINES } from './lines.js';
 
 const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25 };
@@ -25,7 +27,7 @@ export class Street {
     this.k = SHARE[quality] ?? 1;
     this.today();
     this.t = this.frame = 0;
-    this.things = new Things(g.scene, streetMaterial(g.mats, printSheet()), models(g.city.lamp.head), Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
+    this.things = new Things(g.scene, streetMaterial(g.mats, printSheet()), { ...models(g.city.lamp.head), fir: fir() }, Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     this.puffs = new Puffs(g.scene, g.sky, 150);
     this.folk = new Folk(g.scene, g.people, this.k);
     this.pigeons = new Pigeons(g.scene, g.mats, g.city, this.k);
@@ -44,6 +46,7 @@ export class Street {
     const { now } = this.clock;
     this.month = dayAt(now).m - 1; // from 0
     this.december = decked(now);
+    if (this.december && this.places) this.xmas ??= new Xmas(this); // made before it is wanted: at midnight somebody is driving
   }
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }
@@ -58,6 +61,7 @@ export class Street {
     CAB.beam.value = U.night.value > 0.2 ? U.night.value : 0;
     this.sounds.update(dt, car);
     this.places.update(dt, playing ? 0.7 : 4);
+    this.xmas?.update(this.frame, playing);
     this.wheels.update(playing ? dt : 0);
     this.omens.update(dt, playing);
     this.omens.trails.update(dt);
