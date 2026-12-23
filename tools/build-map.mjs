@@ -13,6 +13,7 @@ import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
+import { churches } from './churches.mjs';
 
 const RAW = path.resolve('data/raw');
 const OUT = path.resolve('public/map');
@@ -572,7 +573,7 @@ if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(building
 modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'), log });
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
 if (quick) process.exit(0);
-fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous }));
+fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P) }));
 
 // Every building as a simple box for the distant skyline, grouped by square kilometre.
 {

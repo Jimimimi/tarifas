@@ -1,15 +1,14 @@
 // Now and then the driver smokes. His left hand does it by itself; it means nothing for the game and there is no key for it.
 import * as THREE from 'three';
 import { U } from '../world/materials.js';
-import { EYE } from './cabin.js';
-import { ELBOW, Fingers, joints, PIVOT } from './fingers.js';
+import { joints } from './fingers.js';
 import { Fumes } from './fumes.js';
-import { lerp, rbox, sm, textured, V } from './kit.js';
+import { lerp, rbox, sm, V } from './kit.js';
+import { frame, Loose } from './loose.js';
 
 const AGAIN = [300, 540]; // seconds
 const LONG = 0.084, FILTER = 0.026, THICK = 0.0039, HOLD = 0.021, LIPS = 0.008; // of a cigarette; where the fingers and the lips have it
 const pick = (a) => a[Math.floor(Math.random() * a.length)], between = ([a, b]) => a + Math.random() * (b - a);
-const ease = (t) => ((t = Math.min(Math.max(t, 0), 1)), t * t * t * (t * (t * 6 - 15) + 10));
 
 /** What passengers say about it. her: the same from a woman. when: only if it fits. */
 export const SMOKE_LINES = [
@@ -61,14 +60,10 @@ function stick(burn) {
   return new THREE.Mesh(g, m);
 }
 
-export class Smoke {
+export class Smoke extends Loose {
   constructor(game) {
-    this.g = game;
+    super(game, 0);
     const { cabin } = game, S = cabin.scene;
-    this.few = !!cabin.view.q.slow; // phones
-    this.hand = cabin.hands[0];
-    this.home = { p: this.hand.position.clone(), q: this.hand.quaternion.clone() };
-    this.fingers = new Fingers(this.hand, this.hand.userData.grain, textured, this.few);
     this.fumes = new Fumes(this.few);
     S.add(this.fumes.group);
     cabin.view.scene.add(this.fumes.outside);
@@ -86,24 +81,16 @@ export class Smoke {
     const out = back.clone().applyQuaternion(a.turns[1]).add(back.clone().applyQuaternion(b.turns[1])).normalize();
     this.has = frame(mid(a).add(mid(b)).multiplyScalar(0.5), out, a.at[2].clone().sub(a.at[1]).add(b.at[2]).sub(b.at[1]));
     this.hasLighter = frame(V(0.006, 0.004, 0.002), V(0.06, 1, 0.12), V(0.35, 0, -1));
-    this.head = new THREE.Matrix4();
-    this.spot = {}; // where the hand is wanted now
-    this.now = { p: V(), q: new THREE.Quaternion(), free: 0 };
-    this.at = V();
     this.first = true; // the first one of the shift goes with the first passenger
     this.wait = this.shift = 0;
-    this.t = this.open = this.glow = this.still = this.lent = 0;
-    this.told = [];
-  }
-  get on() {
-    return !!this.steps;
+    this.open = this.glow = this.still = this.lent = 0;
   }
 
   // ---------------------------------------------------------------- when
   /** Nothing else going on: no talk, no turn, no money, nobody about to get in or out. */
   calm() {
     const { car, fares, hud } = this.g, R = fares.ride;
-    if (Math.abs(car.steer) > 0.12 || Math.abs(car.lateral) > 1.3 || Math.abs(car.accel) > 3.5 || hud.wr || fares.talk.busy || fares.asking) return false;
+    if (this.g.cabin.crosser?.on || Math.abs(car.steer) > 0.12 || Math.abs(car.lateral) > 1.3 || Math.abs(car.accel) > 3.5 || hud.wr || fares.talk.busy || fares.asking) return false;
     if (fares.state === 'free') return true;
     return fares.state === 'ride' && R.t > 20 && !fares.turning && this.left(R) > 350;
   }
@@ -112,23 +99,15 @@ export class Smoke {
     const { fares, hud } = this.g, R = fares.ride;
     return fares.state === 'ride' && R.t > 6 && fares.hush < 0 && !fares.queue.length && !fares.asking && !fares.turning && !hud.wr && this.free() && this.left(R) > 250;
   }
-  left(R) {
-    const { car } = this.g;
-    return Math.min(Math.hypot(R.dest.x - car.x, R.dest.z - car.z), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z));
-  }
   start() {
     if (this.on) return;
     this.first = false;
-    this.fingers.finish();
-    this.plan();
-    this.t = this.step = 0;
+    this.begin();
     this.lit = this.ash = 0;
     this.length = LONG;
     this.where = this.struck = null;
     this.said = false;
     this.sayAt = 14 + Math.random() * 16;
-    this.last = null;
-    this.fingers.let(true);
   }
 
   // ---------------------------------------------------------------- the story, step by step
@@ -174,27 +153,11 @@ export class Smoke {
     add(0.07, 'out', 'flicked', () => this.throwAway());
     add(0.35, 'out', 'open');
     add(1.15, 'rim', 'grip', () => this.slide(false), { back: true });
-    let at = 0;
-    for (const s of S) (s.at = at), (at += s.secs);
-    this.end = at;
   }
 
   // ---------------------------------------------------------------- where the hand goes, in the car's space
-  /** Turns a thing in the hand into the place of the hand: has: how it lies there, at and axis: where it should be, side: where the fingers point. */
-  aim(has, at, axis, side) {
-    const m = has.clone().invert().premultiply(frame(at, axis, side)), s = { p: V(), q: new THREE.Quaternion() };
-    m.decompose(s.p, s.q, V());
-    s.p.copy(PIVOT).applyMatrix4(m); // it turns about the wrist
-    return s;
-  }
   places() {
-    const { cabin } = this.g; // the wheel has just been turned
-    cabin.grip.updateWorldMatrix(true, false);
-    const cam = cabin.camera, H = this.head, P = {};
-    // the mouth goes where the head goes; eyes alone can look further up and down
-    const yaw = THREE.MathUtils.clamp(cam.rotation.y + Math.PI / 2, -1.25, 1.25), pitch = (cam.rotation.x + 0.06) * 0.6;
-    H.makeRotationFromEuler(new THREE.Euler(pitch, yaw - Math.PI / 2, 0, 'YXZ')).setPosition(cam.position);
-    const at = (x, y, z) => V(x, y, z).applyMatrix4(H), way = (x, y, z) => V(x, y, z).transformDirection(H);
+    const { at, way } = this.face(), P = {};
     // a short one points up, or the nose would hide it
     const up = lerp(0.3, 0.6, sm(LONG, 0.055, this.length));
     this.stuck = { p: at(-0.008, -0.066, -0.012), d: way(-0.12, up, -1) };
@@ -208,50 +171,12 @@ export class Smoke {
     const v = 1 - 0.5 * Math.max(this.open, 0.1), gap = this.fumes.gap.set(0.2, lerp(0.925, 1.405, v), -lerp(0.79, 0.61, v));
     P.tap = this.aim(this.has, V(0.25, 1.13, -0.6), V(0.25, 0.5, -0.8), V(0.75, 0.5, 0.5));
     P.out = this.aim(this.has, V(0.2, Math.min(gap.y - 0.075, 1.25), gap.z + 0.085), V(0.15, 0.35, -0.9), V(0.6, 0.8, 0.25));
-    const G = cabin.grip.matrixWorld, w = V().copy(PIVOT).applyQuaternion(this.home.q).add(this.home.p).applyMatrix4(G);
-    P.rim = { p: w, q: new THREE.Quaternion().setFromRotationMatrix(G).multiply(this.home.q) };
+    P.rim = this.rim();
     return P;
   }
   /** How far the window opens: a crack when it rains. */
   wide() {
     return this.g.weather.rain < 0.1 ? 0.5 : 0.1;
-  }
-
-  /** Between the last step's place and this one's. */
-  pose(dt) {
-    const S = this.steps, s = S[this.step], b = S[Math.max(0, this.step - 1)], u = s.secs ? Math.min((this.t - s.at) / s.secs, 1) : 1, P = this.places(), A = P[b.to], B = P[s.to], n = this.now;
-    // off the rim sideways first, or the fingers would go through it; and the same on the way back
-    const e = ease(s.leave ? (u - 0.1) / 0.9 : s.back ? u / 0.86 : u), out = s.leave ? sm(0, 0.22, u) * sm(0.7, 0.25, u) : s.back ? sm(0.3, 0.75, u) * sm(1, 0.8, u) : 0;
-    n.p.copy(A.p).lerp(B.p, e);
-    n.q.copy(A.q).slerp(B.q, e);
-    if (out) n.p.add(V(-0.055 * out, 0.012 * out, 0).applyQuaternion(P.rim.q));
-    n.free = s.leave ? sm(0, 0.4, u) : s.back ? sm(1, 0.6, u) : this.step ? 1 : 0;
-    // a hand in the air is never quite still, and leans with the car
-    const k = n.free * (s.to === 'lips' || b.to === 'lips' ? 0.35 : 1), { car } = this.g, t = this.t;
-    this.sway ??= V();
-    this.sway.lerp(V(-car.accel * 0.0016, car.lean.vy * 0.05, -car.lateral * 0.0018), Math.min(1, dt * 7));
-    n.p.addScaledVector(this.sway, k);
-    n.q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.sin(t * 1.3) * 0.016 + Math.sin(t * 2.9) * 0.007) * k, Math.sin(t * 0.9 + 1) * 0.013 * k, Math.sin(t * 1.1 + 2) * 0.016 * k)));
-    // fingers close when they are there and open before they leave
-    const f = s.leave ? sm(0.04, 0.4, u) : s.back ? sm(0.72, 0.98, u) : sm(0, 0.85, u), via = s.leave && u < 0.5 ? 'open' : null;
-    if (s.leave) this.fingers.bend(via ? 'grip' : 'open', via ? 'open' : s.bend, via ? f : sm(0.5, 0.9, u));
-    else this.fingers.bend(b.bend, s.bend, f);
-    if (s.flick) this.fingers.press(sm(0.35, 0.75, u) * sm(1, 0.9, u) * 34);
-    if (s.knock) this.fingers.press(Math.max(0, Math.sin(u * Math.PI * 4)) * 26), n.q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), Math.max(0, Math.sin(u * Math.PI * 4 - 0.5)) * 0.06));
-    this.put();
-  }
-  /** Hangs the hand on its forearm: that one points at the elbow, the wrist bends. */
-  put() {
-    const n = this.now, { cabin } = this.g, elbow = V(-0.06, 0.78, EYE.z - 0.265), arm = ELBOW.clone().applyQuaternion(n.q), to = elbow.sub(n.p).normalize();
-    const g = new THREE.Quaternion().setFromUnitVectors(arm, to), whole = g.clone().multiply(n.q), fore = n.q.clone().slerp(whole, n.free);
-    this.fingers.palm.quaternion.copy(fore).invert().multiply(n.q);
-    const world = new THREE.Matrix4().compose(n.p.clone().sub(PIVOT.clone().applyQuaternion(fore)), fore, V(1, 1, 1)), local = cabin.grip.matrixWorld.clone().invert().multiply(world);
-    local.decompose(this.hand.position, this.hand.quaternion, V());
-    this.hand.updateMatrixWorld(true);
-    this.fingers.send(cabin.view.renderer);
-    this.palm = new THREE.Matrix4().makeRotationFromQuaternion(n.q).setPosition(n.p.clone().sub(PIVOT.clone().applyQuaternion(n.q)));
-    // the sleeve costs more than all the rest: only when it moves
-    if (!this.last || this.last.distanceToSquared(n.p) > 2.5e-7) cabin.poseArms(0, 1), (this.last ??= V()).copy(n.p);
   }
 
   // ---------------------------------------------------------------- what happens
@@ -285,19 +210,6 @@ export class Smoke {
     const at = p.clone().applyQuaternion(car.quat).add(car.pos), out = v.clone().multiplyScalar(0.62).applyQuaternion(car.quat);
     this.fumes.spill(at, V(out.x + c * car.v * 0.45, 0.3, out.z + s * car.v * 0.45), car.y - (car.lift || 0));
   }
-  /** One word from the back seat, if it is quiet there. */
-  react() {
-    const { fares, sound } = this.g, R = fares.ride, T = fares.talk;
-    if (!R || fares.state !== 'ride' || T.busy || sound.listening || fares.hush > -0.7 || fares.queue.length || fares.asking || fares.turning || R.waiting || R.t < 12 || this.left(R) < 170 || !this.free()) return;
-    const fits = SMOKE_LINES.filter((l) => !this.told.includes(l) && (!l.when || l.when(this.g))), now = fits.filter((l) => l.when), l = pick(now.length && Math.random() < 0.5 ? now : fits.length ? fits : SMOKE_LINES.filter((q) => !q.when));
-    this.told = [...this.told, l].slice(-9);
-    this.said = true;
-    R.still = 0;
-    if (R.openAt) R.openAt = Math.max(R.openAt, R.t + 20);
-    const line = [(R.p.woman && l.her) || l.el, l.en];
-    if (!T.speak([line])) fares.tell([line]);
-  }
-
   // ---------------------------------------------------------------- noises
   sound(what) {
     const s = this.g.sound;
@@ -369,28 +281,15 @@ export class Smoke {
     // no hands off the wheel for a drag while the driver is busy: the cigarette can wait
     if (next?.calm && this.t + dt >= next.at && !this.free()) for (const s of S.slice(this.step + 1)) s.at += dt, this.held = true;
     if (this.held) (S[this.step].secs += dt), (this.end += dt), (this.held = false);
-    this.t += dt;
-    while (S[this.step + 1] && this.t >= S[this.step + 1].at) S[++this.step].does?.();
-    this.pose(dt);
+    this.go(dt);
     this.fire(dt, S[this.step]);
     this.smoulder(dt);
-    if (!this.said && this.t > this.sayAt && this.lit) this.react();
+    if (!this.said && this.t > this.sayAt && this.lit) this.said = this.remark(SMOKE_LINES);
     if (this.t >= this.end) this.stop();
   }
-  /** Hands free enough for the next move. */
-  free() {
-    const { car, fares, sound } = this.g;
-    return !sound.listening && Math.abs(car.steer) < 0.2 && Math.abs(car.lateral) < 2.6 && fares.talk.state !== 'listening' && (fares.state === 'free' || fares.state === 'ride');
-  }
   stop() {
-    const { cabin } = this.g;
-    this.steps = null;
+    this.back();
     this.where = null;
-    this.hand.position.copy(this.home.p);
-    this.hand.quaternion.copy(this.home.q);
-    this.hand.updateMatrixWorld(true);
-    this.fingers.let(false);
-    cabin.poseArms(0, 1);
     this.wait = between(AGAIN);
     for (const m of [this.cig, this.lighter, this.cap, this.wheel]) m.visible = false;
   }
@@ -482,8 +381,3 @@ export class Smoke {
   }
 }
 const MOVE = new THREE.Matrix4(), TINT = new THREE.Color();
-/** A place with its y along axis and its z towards side. */
-function frame(at, axis, side) {
-  const y = axis.clone().normalize(), z = side.clone().addScaledVector(y, -side.dot(y)).normalize();
-  return new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z).setPosition(at);
-}

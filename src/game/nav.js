@@ -1,6 +1,6 @@
 // The street network: lookups, lane positions and routes.
 import { Hash, rnd } from '../../tools/geo.mjs';
-import { file } from '../files.js';
+import { load } from '../files.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
@@ -8,16 +8,14 @@ const BACK = { zebra: 6.4, plain: 2.9, cross: 5.2 };
 
 export class Nav {
   async load() {
-    const [g, p] = await Promise.all(['graph', 'places'].map((f) => fetch(file(`map/${f}.json`)).then((r) => {
-      if (!r.ok) throw new Error(`${f}.json: HTTP ${r.status}`);
-      return r.json();
-    })));
+    const [g, p] = await Promise.all(['graph', 'places'].map((f) => load(`map/${f}.json`, 'json')));
     return this.read(g, p);
   }
 
   /** graph.json and places.json, already read: tools/robots.mts has no page to fetch them from. */
   read(g, p) {
     this.names = g.names;
+    this.churches = p?.churches || []; // [x, z, how far the walls reach, name]
     this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
     this.hash = new Hash(40);
     this.edges = g.edges.map(([a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides], i) => {

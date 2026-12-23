@@ -34,6 +34,7 @@ export const POSES = {
   smoke: [[1, 20, 22, 10], [-3, 24, 24, 12], [-8, 44, 50, 24], [-14, 52, 54, 26], [6, 0, 4, 14, 0, 16, 0]],
   cocked: [[1, 34, 46, 22], [-3, 30, 34, 16], [-8, 44, 50, 24], [-14, 52, 54, 26], [10, 0, 0, 20, 0, 26, 0]],
   flicked: [[1, 2, 4, 2], [-3, 14, 14, 8], [-8, 40, 46, 24], [-14, 48, 52, 26], [2, 0, 0, 4, 0, 6, 0]],
+  cross: [[-6, 46, 42, 20], [2, 46, 41, 13], [-10, 72, 74, 40], [-16, 74, 74, 40], [-9, 0, -11, 7, -10, 3, -4]], // the tips of the thumb and the first two meet
   lighter: [[-34, 12, 66, 48], [-36, 12, 68, 48], [-35, 14, 68, 46], [-38, 16, 66, 44], [8, 0, 0, 10, 0, 22, 0]],
 };
 /** Where each bone of a pose is turned to, from its parent: four fingers of three, then the thumb. */
@@ -114,11 +115,14 @@ function claws() {
 }
 
 export class Fingers {
-  /** group: the hand in the cab, whose origin is the forearm's from now on. few: coarser and without a shadow, for phones. */
-  constructor(group, grain, textured, few) {
-    this.group = group;
+  /** group: the hand in the cab, whose origin is the forearm's from now on. few: coarser and without a shadow, for phones.
+      twin: the fingers of the left hand. This is the right one then, the same flesh in a mirror. */
+  constructor(group, grain, textured, few, twin) {
+    this.twin = twin;
     this.grid = few ? 0.0034 : 0.0027;
     this.still = group.children.filter((o) => group.userData.skin.includes(o.material)); // the hand around the wheel, without its watch
+    this.group = group;
+    if (twin) (this.group = new THREE.Group()), this.group.scale.setX(-1), group.add(this.group);
     const bones = (this.bones = Array.from({ length: 17 }, () => new THREE.Bone())), set = (i, parent, at) => (parent.add(bones[i]), bones[i].position.copy(at));
     set(1, bones[0], PIVOT);
     for (let i = 0; i < 4; i++) set(2 + i * 3, bones[1], BASE[i].clone().sub(PIVOT)), set(3 + i * 3, bones[2 + i * 3], ALONG.clone().multiplyScalar(LONG[i][0])), set(4 + i * 3, bones[3 + i * 3], ALONG.clone().multiplyScalar(LONG[i][1]));
@@ -129,16 +133,16 @@ export class Fingers {
     const skeleton = (this.skeleton = new THREE.Skeleton(bones).computeBoneTexture()), dot = tie(new THREE.BufferGeometry(), new Array(12).fill(0), new Array(12).fill(0.25));
     for (const k of ['position', 'normal', 'color']) dot.setAttribute(k, new THREE.Float32BufferAttribute(new Array(9).fill(0), 3)); // stands in until the real one is ready
     dot.setIndex([0, 1, 2]);
-    this.free = [[dot, flesh(grain, textured)], [claws(), nails()]].map(([g, m]) => {
+    this.free = (twin ? [[dot, twin.free[0].material], [twin.free[1].geometry, twin.free[1].material]] : [[dot, flesh(grain, textured)], [claws(), nails()]]).map(([g, m]) => {
       const mesh = new THREE.SkinnedMesh(g, m);
       mesh.bind(skeleton, new THREE.Matrix4());
       mesh.receiveShadow = true;
       mesh.castShadow = !few && g === dot; // nails are too small for a shadow anyone sees
       mesh.frustumCulled = mesh.visible = false;
-      group.add(mesh);
+      this.group.add(mesh);
       return mesh;
     });
-    group.add(bones[0]); // only here while the hand is about: see let()
+    this.group.add(bones[0]); // only here while the hand is about: see let()
     // three.js sends the bones off in the middle of drawing, in every view, which costs a graphics chip over a millisecond; send() does it once, before
     this.count = skeleton.update.bind(skeleton);
     skeleton.update = () => {};
@@ -151,6 +155,7 @@ export class Fingers {
   }
   /** Makes the open hand bit by bit, whenever the browser has time to spare. */
   make() {
+    if (this.twin) return this.twin.make();
     if (this.work || this.ready) return;
     this.work = sculpt(this.grid);
     const idle = window.requestIdleCallback || ((f) => setTimeout(() => f({ timeRemaining: () => 2 }), 40));
@@ -164,13 +169,18 @@ export class Fingers {
   }
   step() {
     if (this.ready) return true;
+    if (this.twin) {
+      this.twin.finish();
+      this.free[0].geometry = this.twin.free[0].geometry;
+      return (this.ready = true);
+    }
     const { done, value } = this.work.next();
     if (done) (this.free[0].geometry = value), (this.ready = true), (this.work = null);
     return this.ready;
   }
   /** Right now, if there is no time left. */
   finish() {
-    this.work ??= this.ready ? null : sculpt(this.grid);
+    this.work ??= this.ready || this.twin ? null : sculpt(this.grid);
     while (!this.step());
   }
   /** Shows the hand with bones, or the one that belongs to the wheel. */
