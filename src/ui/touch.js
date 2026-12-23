@@ -57,8 +57,8 @@ export class Touch {
     press(box.querySelector('.brake'), () => (this.brake = 1), null, () => (this.brake = 0));
     const act = (n) => box.querySelector(`[data-do=${n}]`);
     press(act('horn'), () => on.horn(true), null, () => on.horn(false));
-    act('map').onclick = on.map;
-    act('radio').onclick = on.radio;
+    press(act('map'), on.map, null, () => {}); // not on a click: with the other thumb on the wheel or the gas there is none
+    act('radio').onclick = on.radio; // this one has to be a click, or iPhones play nothing
   }
   /** The whole screen, sideways, where the browser allows it, and no dimming halfway through a story. */
   static async settle() {

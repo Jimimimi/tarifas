@@ -248,7 +248,9 @@ const setLook = (on) => {
   canvas.requestPointerLock?.()?.catch?.(() => {}); // without the lock the plain cursor still works
 };
 document.addEventListener('pointerlockchange', () => !document.pointerLockElement && gaze.free && setLook(false));
+map.onOpen = () => gaze.free && setLook(false); // the mouse is for the map now
 canvas.addEventListener('pointerdown', (e) => {
+  if (map.open) return map.toggle(false);
   drag = { x: e.clientX, y: e.clientY, far: 0 };
   if (!gaze.free) hold(canvas, e);
 });
@@ -276,7 +278,7 @@ function readInput(dt) {
     if (gas || brake || steer) record.input = performance.now();
   }
   if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
-  if (map.here && (gas > 0.5 || touch?.gas)) map.toggle(false);
+  if (map.open) map.free(gas > 0.5 || Math.abs(steer) > 0.5);
   if (map.open) gas = steer = 0;
   input.gas += (gas - input.gas) * Math.min(1, dt * 7);
   input.brake += (brake - input.brake) * Math.min(1, dt * 11);

@@ -178,8 +178,13 @@ a.go { display: inline-block; text-decoration: none; }
 .deaf > button { position: absolute; right: 4px; top: 3px; width: 44px; height: 44px; border: 0; background: none; color: inherit; font: 400 26px/1 var(--text); cursor: pointer; pointer-events: auto; }
 .broken { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; background: #0b0d12; text-align: center; }
 .broken p { margin: 0; max-width: 36ch; font-size: 18px; line-height: 1.5; text-wrap: balance; }
-.map { position: absolute; left: 7vw; top: 6vh; width: 86vw; height: 84vh; translate: 0 106vh; transition: translate .4s cubic-bezier(.2,.8,.2,1); box-shadow: 0 20px 70px rgba(0,0,0,.6); cursor: grab; }
-.map.on { translate: 0 0; }
+.map { position: absolute; left: 7vw; top: 6vh; width: 86vw; height: 84vh; translate: 0 106vh; visibility: hidden; transition: translate .4s cubic-bezier(.2,.8,.2,1), visibility 0s .4s; box-shadow: 0 20px 70px rgba(0,0,0,.6); cursor: grab; }
+.map.on { translate: 0 0; visibility: visible; transition-delay: 0s; } /* hidden as well: browsers from before 2022 know no translate, and the map would never go */
+.shut { position: absolute; left: calc(7vw + 22px); top: calc(6vh + 22px); display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 18px; border: 0; background: #16150f; color: #fff; font: 800 17px var(--text); cursor: pointer; box-shadow: 0 8px 28px rgba(0,0,0,.35); visibility: hidden; opacity: 0; transition: opacity .2s; }
+.map.on ~ .shut { visibility: visible; opacity: 1; transition: opacity .3s .2s; }
+.map.on ~ .spot.on ~ .shut { visibility: hidden; opacity: 0; transition: none; } /* there is another button then */
+.shut:hover { background: #ffc400; color: #16150f; }
+.shut:focus-visible { outline: 3px solid #ffc400; outline-offset: 3px; }
 /* the first page of a shift: where the cab stands */
 .spot { position: absolute; left: calc(7vw + 22px); top: calc(6vh + 22px); max-width: min(330px, 78vw); padding: 17px 20px 20px; background: #16150f; color: #f3eee0; box-shadow: 0 8px 28px rgba(0,0,0,.35); visibility: hidden; opacity: 0; transition: opacity .2s; }
 .spot.on { visibility: visible; opacity: 1; transition: opacity .3s .25s; }
@@ -189,7 +194,7 @@ a.go { display: inline-block; text-decoration: none; }
 .spot button:hover { background: #fff; }
 .spot button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .error { position: absolute; inset: 0; display: grid; place-content: center; background: #0d1016; padding: 40px; max-width: none; text-align: center; }
-@media (prefers-reduced-motion: reduce) { .receipt, .map, .spot, .prompt, .hint { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .receipt, .map, .spot, .shut, .prompt, .hint { transition: none; } }
 
 /* talking */
 .sub[data-who="me"] { color: var(--cab); }
@@ -316,7 +321,8 @@ a.go { display: inline-block; text-decoration: none; }
 .touch .receipt.on { translate: -50% -50%; }
 .touch .map { left: 3%; top: 4%; width: 94%; height: 92%; touch-action: none; }
 .touch .map.on ~ .pads .extras { z-index: 1; }
-.touch .spot { left: calc(3% + 12px); top: calc(4% + 12px); }
+.touch .map.on ~ .pads .wheel { visibility: hidden; } /* it would keep a third of the map from the fingers */
+.touch .spot, .touch .shut { left: calc(3% + 12px); top: calc(4% + 12px); }
 @media (max-height: 520px) { .spot { max-width: 230px; padding: 12px 15px 14px; } .spot b { font-size: 23px; } .spot p { font-size: 13.5px; } .spot button { margin-top: 10px; font-size: 17px; } }
 @media (max-height: 520px) {
   .arrow { top: 68px; width: 84px; height: 84px; }

@@ -477,11 +477,13 @@ export class PaperMap {
     this.c = el('canvas', 'map');
     this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
     this.spot.setAttribute('role', 'dialog');
-    this.spot.lastChild.onclick = () => this.toggle(false);
-    root.append(this.c, this.spot);
+    this.shut = el('button', 'shut', '✕ Κλείσιμο<kbd class="for-keys">M</kbd>');
+    // at the touch: with another finger on the pedals phones never make a click of it
+    for (const b of [this.spot.lastChild, this.shut]) b.onclick = b.onpointerdown = () => this.toggle(false);
+    root.append(this.c, this.spot, this.shut);
     this.view = null;
     this.cabsAt = 0;
-    const down = new Map(); // fingers, or the mouse
+    const down = (this.fingers = new Map()); // or the mouse
     const grip = () => {
       const [a, b = a] = [...down.values()];
       return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])];
@@ -497,22 +499,43 @@ export class PaperMap {
       if (far > 20 && now > 20) view.k = Math.min(1.6, Math.max(0.07, (view.k * now) / far));
       view.x = wx - (u - cx) / view.k;
       view.z = wz - (v - cy) / view.k;
-      this.draw();
+      this.moved();
     });
-    for (const n of ['pointerup', 'pointercancel']) this.c.addEventListener(n, (e) => down.delete(e.pointerId));
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.c.addEventListener(n, (e) => down.delete(e.pointerId));
     this.c.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.view.k = Math.min(1.6, Math.max(0.07, this.view.k * Math.exp(-e.deltaY * 0.0014)));
-      this.draw();
+      this.moved();
     }, { passive: false });
   }
   toggle(on = !this.open) {
     this.open = on;
+    this.rested = false; // see free
+    this.fingers.clear();
+    clearTimeout(this.later);
     this.c.classList.toggle('on', on);
     if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
     this.view ??= this.mark ? this.both() : { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
     this.draw();
+    this.onOpen?.();
+  }
+  /** Whoever steps on the gas, or steers, has seen enough of the map. What was already held down when it opened does not count. */
+  free(driving) {
+    if (!driving) this.rested = true;
+    else if (this.rested) this.toggle(false);
+  }
+  /** Dragged or resized. Drawing all the streets takes a phone a tenth of a second: until the fingers rest, the paper moves as it is. */
+  moved() {
+    if (this.asked) return;
+    this.asked = requestAnimationFrame(() => {
+      this.asked = 0;
+      if (!this.open) return;
+      clearTimeout(this.later);
+      if (this.cost < 10) return this.draw();
+      this.over();
+      this.later = setTimeout(() => this.draw(), 140);
+    });
   }
   /** The first thing of a shift: the map lies open and says where the cab stands. */
   begin(here, [head, place, more]) {
@@ -555,8 +578,9 @@ export class PaperMap {
     this.over();
   }
   over() {
-    const g = this.c.getContext('2d'), { x, z, k } = this.view, W = this.c.width / this.pr, H = this.c.height / this.pr;
-    g.drawImage(this.paper, 0, 0, W, H);
+    const g = this.c.getContext('2d'), { x, z, k } = this.view, W = this.c.width / this.pr, H = this.c.height / this.pr, { drawn } = this, by = k / drawn.k;
+    if (x !== drawn.x || z !== drawn.z || k !== drawn.k) (g.fillStyle = '#efe6cf'), g.fillRect(0, 0, W, H);
+    g.drawImage(this.paper, (drawn.x - x) * k + (W / 2) * (1 - by), (drawn.z - z) * k + (H / 2) * (1 - by), W * by, H * by);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.font = '800 13px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
@@ -574,7 +598,7 @@ export class PaperMap {
     }
   }
   draw() {
-    const pr = (this.pr = Math.min(devicePixelRatio, 2)), W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
+    const began = performance.now(), pr = (this.pr = Math.min(devicePixelRatio, 2)), W = this.c.clientWidth || innerWidth * 0.86, H = this.c.clientHeight || innerHeight * 0.86;
     this.c.width = W * pr;
     this.c.height = H * pr;
     const g = this.c.getContext('2d'), { x, z, k } = this.view;
@@ -708,6 +732,8 @@ export class PaperMap {
     paper.width = this.c.width;
     paper.height = this.c.height;
     paper.getContext('2d').drawImage(this.c, 0, 0);
+    this.drawn = { x, z, k };
+    this.cost = performance.now() - began;
     this.over();
   }
 }
