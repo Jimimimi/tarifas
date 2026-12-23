@@ -1,5 +1,7 @@
 // Pedestrians, people hailing a cab, and the passenger in the back seat.
 import * as THREE from 'three';
+import { WEAVE } from '../world/grain.js';
+import { follow } from '../picture/motion.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { ZEBRA } from '../game/nav.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -194,10 +196,13 @@ const shader = (s) => {
         col = mix(col, col * vec3(1.1, .78, .74), smoothstep(.05, .02, length(b.yz - vec2(1.6, .045 * sign(b.z)))) * .5);
         if (vPat > 2.5 && vPat < 3.5) col = mix(col, vec3(.05, .035, .03), .6 * step(b.y, 1.585) * step(.02, b.x)); // beard
       }
-      diffuseColor.rgb = col;`);
+      diffuseColor.rgb = col;`)
+    // skin, cloth, hair and shoe leather each shine in their own way
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSlot < .5 ? .52 : vSlot < 2.5 ? .88 : vSlot < 3.5 || vSlot > 5.5 && vSlot < 7.5 ? .5 : vSlot > 3.5 && vSlot < 4.5 ? .38 : .7;');
+  s.grainLess = 'vSlot < .5 ? .18 : vSlot < 2.5 ? 1. : .5';
 };
 
-export function pool(geo, mat, max, rings = CLOSE | MIDDLE) {
+export function pool(geo, mat, max, rings = CLOSE | MIDDLE, outside = true) {
   const g = geo.clone();
   const a = {};
   for (const [k, n] of [['iTop', 3], ['iLegs', 3], ['iHair', 3], ['iSkin', 3], ['iPose', 4], ['iKind', 4]]) {
@@ -209,6 +214,7 @@ export function pool(geo, mat, max, rings = CLOSE | MIDDLE) {
   mesh.frustumCulled = false;
   casts(mesh, rings).receiveShadow = true;
   mesh.count = 0;
+  if (outside) follow(mesh);
   return { mesh, a };
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -216,6 +222,7 @@ export function write(pl, i, p, y) {
   _q.setFromAxisAngle(UP, -p.h);
   _m.compose(_p.set(p.x, y, p.z), _q, _s.setScalar(p.look.size));
   pl.mesh.setMatrixAt(i, _m);
+  pl.mesh.before?.(i, p);
   p.look.top.toArray(pl.a.iTop.array, i * 3);
   p.look.legs.toArray(pl.a.iLegs.array, i * 3);
   p.look.hair.toArray(pl.a.iHair.array, i * 3);
@@ -233,7 +240,7 @@ export function flush(pl, n) {
 export class People {
   constructor(scene, mats, city, nav, count) {
     Object.assign(this, { city, nav, count });
-    const mat = mats.lit('people', new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), shader);
+    const mat = mats.lit('people', new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), shader, { relief: [WEAVE, 0.16, 0.42, 0.25], moves: true });
     this.pool = pool(standing(), mat, count + 24);
     this.lite = pool(distant(), mat, count + 24, MIDDLE);
     scene.add(this.pool.mesh, this.lite.mesh);
@@ -248,7 +255,7 @@ export class People {
       s.uniforms.uTime = { value: 0 };
       shader(s);
     };
-    this.rider = pool(seated(), mat, 1);
+    this.rider = pool(seated(), mat, 1, 0, false);
     casts(this.rider.mesh, 0);
     cabin.add(this.rider.mesh);
   }

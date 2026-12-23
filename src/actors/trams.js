@@ -5,6 +5,7 @@ import { LONG, PARTS, trams } from '../game/tram.js';
 import { SMALL } from '../level.js';
 import { Build, buildMaterial, Frame, IRON, PLAIN, SHEET, STEEL } from '../world/build.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
+import { followParts } from '../picture/motion.js';
 import { Tracks } from '../world/tram.js';
 
 const F = new Frame(0, 0, 0), HW = 1.2, SEEN = SMALL ? 260 : 620, SLIDE = 0.64;
@@ -112,7 +113,7 @@ export class Trams {
     if (!this.T) return; // a map without one
     Object.assign(this, { scene, pool: new Map(), kinds: new Map(), touch: 0, ghost: false, lag: 0, tracks: new Tracks(scene, city, mats, nav), rang: 0 });
     city.lods.push(this.tracks);
-    this.mat = this.tracks.mat;
+    this.mat = this.tracks.moving;
     const first = this.take('first', 'sirio', 0); // for src/warm.js: it knows the shader before one comes along
     first.mesh.position.y = -900, first.mesh.visible = false;
   }
@@ -129,6 +130,8 @@ export class Trams {
       casts(mesh, SMALL ? CLOSE : CLOSE | MIDDLE).receiveShadow = true;
       this.scene.add(mesh);
       this.pool.set(id, (o = { mesh, bones, parts: PARTS.map((len) => ({ x: 0, z: 0, h: 0, len, hw: 1.24 })) }));
+      const at = new THREE.Matrix4();
+      o.stop = followParts(PARTS.length, (A) => (at.makeTranslation(mesh.position), A.forEach((m, i) => m.multiplyMatrices(at, bones[i].matrixWorld)), mesh.visible && mesh.geometry));
     }
     (o.key = key), (o.mesh.geometry = this.kinds.get(key));
     return o;
@@ -167,7 +170,7 @@ export class Trams {
     this.solid = near;
     for (const [id, o] of this.pool) if (id !== 'first') {
       o.mesh.visible = o.seen;
-      if (!o.seen && this.pool.size > 5) this.scene.remove(o.mesh), o.mesh.skeleton.dispose(), this.pool.delete(id);
+      if (!o.seen && this.pool.size > 5) this.scene.remove(o.mesh), o.mesh.skeleton.dispose(), o.stop(), this.pool.delete(id);
     }
   }
   pose(o, a, mx, mz) {

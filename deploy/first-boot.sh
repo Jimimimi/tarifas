@@ -36,7 +36,7 @@ for try in 1 2 3 4 5; do apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o
 systemctl enable --now docker
 say "$(docker --version), compose $(docker compose version --short)"
 
-echo claude/quirky-allen-eq7pmp > /srv/branch
+echo main > /srv/branch
 cat > /usr/local/bin/follow <<'F'
 #!/bin/bash
 # Puts the newest commit of the branch in $AT/branch online. One that failed is not tried again: delete $AT/tried for that.

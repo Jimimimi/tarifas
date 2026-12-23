@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toX, toZ, rnd, noise, Hash } from '../../tools/geo.mjs';
 import { ROCKS } from '../../tools/rocks.mjs';
+import { mirrored } from './round.js';
+import { STONE } from './grain.js';
 
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
 /** A fluted column: narrow facets, slight taper, square capital. */
@@ -113,7 +115,7 @@ function addRocks(scene, city, mats, modelled) {
         float masonry = step(.7, vGlow), joint = smoothstep(.40, .47, abs(fract(vM.y / .9) - .5));
         diffuseColor.rgb *= mix(mix(.62, 1.2, smoothstep(.25, .75, r1.r * .5 + r2.g * .5)), mix(.8, 1.1, r2.r) * (1. - .16 * joint), masonry);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .42) * uNight * vGlow;');
-  });
+  }, { relief: [STONE, 2.6, 0.9, 0.2] });
   // the car cannot drive into them, nor into those buildings that the map's own outlines leave open
   city.rocks = new Hash(12);
   const wall = (w) => city.rocks.insert(Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3]), w);
@@ -121,7 +123,7 @@ function addRocks(scene, city, mats, modelled) {
   for (const r of Object.values(ROCKS)) {
     const segs = [], m = new THREE.Mesh(crag(r, city.H, segs), rock);
     m.castShadow = m.receiveShadow = true;
-    scene.add(m);
+    scene.add(mirrored(m));
     segs.forEach(wall);
   }
 }
@@ -134,7 +136,7 @@ export function addMonuments(scene, city, mats, modelled) {
       .replace('#include <color_fragment>', 'vec3 n1 = texture2D(tNoise, vec2(vM.x + vM.z, vM.y) * .06).rgb; diffuseColor.rgb *= mix(vec3(.72, .62, .5), vec3(1.08), smoothstep(.25, .75, n1.r * .6 + n1.b * .4));')
       // floodlit after dark
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .42) * uNight * (1.1 - .035 * vM.y);');
-  });
+  }, { relief: [STONE, 1.1, 0.3, 0.3] });
   const put = (parts, lon, lat, yaw) => {
     parts = parts.map((g) => (g.deleteAttribute('uv'), g.index ? g.toNonIndexed() : g));
     const m = new THREE.Mesh(mergeGeometries(parts), mat);
@@ -144,7 +146,7 @@ export function addMonuments(scene, city, mats, modelled) {
     m.position.set(x, y, z);
     m.rotation.y = yaw;
     m.castShadow = m.receiveShadow = true;
-    scene.add(m);
+    scene.add(mirrored(m));
     return m;
   };
   if (!modelled.some((m) => m.name === 'Παρθενών')) put(parthenon(), 23.72664, 37.97153, 0.215);

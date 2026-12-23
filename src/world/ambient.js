@@ -37,7 +37,9 @@ export class Ambient {
     this.lit = new THREE.Vector4();
     this.slice = -1;
     this.sweeps = 0;
-    this.uniforms = { tA0: { value: null }, tA1: { value: null }, tA2: { value: null }, tA3: { value: null }, uAmb: { value: new THREE.Vector4(1e6, 1e6, 0, 0) } };
+    // all four parts under each other in one texture: some materials have no room for four
+    this.flat = new THREE.WebGLRenderTarget(N * 4, N * 8, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.uniforms = { tA: { value: this.flat.texture }, uAmb: { value: new THREE.Vector4(1e6, 1e6, 0, 0) } };
   }
 
   init(renderer, grid, sky) {
@@ -129,6 +131,17 @@ export class Ambient {
     }));
   }
 
+  /** Lays the four finished parts out for the materials. */
+  lay() {
+    this.laid ??= new FullScreenQuad(new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, vertexShader: quad, uniforms: { a: { value: null }, b: { value: null }, c: { value: null }, d: { value: null } },
+      fragmentShader: `precision highp float; uniform sampler2D a, b, c, d; out vec4 o;
+        void main(){ ivec2 p = ivec2(gl_FragCoord.xy); int k = p.y / ${N * 2}; p.y -= k * ${N * 2}; o = k == 0 ? texelFetch(a, p, 0) : k == 1 ? texelFetch(b, p, 0) : k == 2 ? texelFetch(c, p, 0) : texelFetch(d, p, 0); }`,
+    }));
+    this.now.textures.forEach((t, q) => (this.laid.material.uniforms['abcd'[q]].value = t));
+    this.run(this.flat, this.laid);
+  }
+
   /** Building heights and colours of a freshly loaded chunk. */
   put(i, j, data) {
     this.tiles.set(i + '_' + j, { i, j, data });
@@ -195,7 +208,7 @@ export class Ambient {
     if (this.slice < HEIGHTS.length) return;
     this.slice = -1;
     [this.now, this.next] = [this.next, this.now];
-    this.now.textures.forEach((t, q) => (this.uniforms['tA' + q].value = t));
+    this.lay();
     this.uniforms.uAmb.value.set(U.uOrg.value.x, U.uOrg.value.y, 0, 1);
   }
 
@@ -212,7 +225,8 @@ export class Ambient {
 export const ambient = new Ambient();
 
 export const AMBIENT_GLSL = /* glsl */ `
-uniform sampler2D tA0, tA1, tA2, tA3; uniform vec4 uAmb;
+uniform sampler2D tA; uniform vec4 uAmb;
+vec4 aRead(vec2 p, float part){ return texture2D(tA, vec2(p.x, (p.y + part) * .25)); }
 vec3 aL0 = vec3(0.), aX = vec3(0.), aY = vec3(0.), aZ = vec3(0.); float aOpen = 1., ambK = 0.;
 void ambientAt(vec3 p, vec3 n){
   vec2 g = (p.xz + n.xz * 1.35 - uAmb.xy) / ${STEP}. + .5, e = abs(g / ${N}. - .5);
@@ -221,16 +235,17 @@ void ambientAt(vec3 p, vec3 n){
   g = clamp(g, .5, ${N}. - .5);
   const vec2 S = 1. / vec2(${N * 4}., ${N * 2}.);
   const float H[8] = float[8](${HEIGHTS.map((h) => h.toFixed(1)).join(',')});
-  float h = p.y - texture2D(tA1, g * S).a + n.y * .5; int k = 0;
+  float h = p.y - aRead(g * S, 1.).a + n.y * .5; int k = 0;
   for (int i = 1; i < 7; i++) if (h > H[i]) k = i;
   float f = clamp((h - H[k]) / (H[k + 1] - H[k]), 0., 1.);
   vec2 u = (g + vec2(k % 4, k / 4) * ${N}.) * S, v = (g + vec2((k + 1) % 4, (k + 1) / 4) * ${N}.) * S;
-  vec4 c = mix(texture2D(tA0, u), texture2D(tA0, v), f);
+  vec4 c = mix(aRead(u, 0.), aRead(v, 0.), f);
   if (c.a < .02) { ambK = 0.; return; }
-  vec4 y = mix(texture2D(tA2, u), texture2D(tA2, v), f);
+  ambK *= smoothstep(.02, .15, c.a); // where nothing was measured the plain light of the sky takes over, and not from one pixel to the next
+  vec4 y = mix(aRead(u, 2.), aRead(v, 2.), f);
   aL0 = c.rgb / c.a; aY = y.rgb / c.a; aOpen = y.a / c.a;
-  aX = mix(texture2D(tA1, u).rgb, texture2D(tA1, v).rgb, f) / c.a;
-  aZ = mix(texture2D(tA3, u).rgb, texture2D(tA3, v).rgb, f) / c.a;
+  aX = mix(aRead(u, 1.).rgb, aRead(v, 1.).rgb, f) / c.a;
+  aZ = mix(aRead(u, 3.).rgb, aRead(v, 3.).rgb, f) / c.a;
 }
 /** Light falling on a surface facing n, and light arriving from direction d. */
 vec3 ambientE(vec3 n){ return max(3.14159 * aL0 + 2.0944 * (aX * n.x + aY * n.y + aZ * n.z), aL0 * .85); }

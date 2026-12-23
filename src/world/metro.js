@@ -295,6 +295,6 @@ export async function addMetro(scene, city, mats, nav) {
     works.add(s.x, s.z, (B, G) => drawOpen(B, G, S.cell, o, H, s.x, s.z), reach.open, SMALL ? CLOSE : CLOSE | MIDDLE, mid.filter((_, i) => i % 4 === 0));
   }
   layRailway(works, nav, H, tracks);
-  works.trains = new Trains(scene, mat, S.cell, open, H);
+  works.trains = new Trains(scene, buildMaterial(mats, 'train', S.map, true), S.cell, open, H);
   return works;
 }

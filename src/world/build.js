@@ -1,7 +1,9 @@
 // What the metro and the tram are put together from: flat pieces with a colour, a surface and a light of their own, all in one
 // mesh. One material draws all of it, so that a whole station is one draw call.
 import * as THREE from 'three';
+import { STONE as MASONRY } from './grain.js';
 import { casts } from './rings.js';
+import { mirrored } from './round.js';
 
 // Surfaces. PIT is added for what lies in the stairwell: it is dark by day, and lit from the station at night.
 export const PLAIN = 0, MARBLE = 1, TILES = 2, GRANITE = 3, STEEL = 4, SHEET = 5, IRON = 6, TREADS = 7, STONE = 8, CLAY = 9, GRASS = 10, PIT = 20;
@@ -93,7 +95,7 @@ export class Frame {
 }
 
 /** The material for all of it. sheet: the picture with the signs. */
-export function buildMaterial(mats, name, sheet) {
+export function buildMaterial(mats, name, sheet, moves) {
   return mats.lit(name, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), (s) => {
     s.uniforms.tSheet = { value: sheet };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 info; varying vec4 vI;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvI = info;');
@@ -137,7 +139,8 @@ export function buildMaterial(mats, name, sheet) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(rough, .2, uWet * .6 * (1. - pit));')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal * (1. - pit * smoothstep(.5, 2.5, deep));')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += ownLight;');
-  });
+    s.grainLess = '(kind < .5 ? .5 : kind > 7.5 ? 1.6 : kind > 2.5 && kind < 3.5 ? 1. : .2)'; // stone and tiles are rough, metal, glass and marble are not
+  }, { relief: [MASONRY, 0.7, 0.16, 0.25], moves });
 }
 
 /** Things that are made when somebody comes near, and thrown away again far behind him. */
@@ -158,7 +161,7 @@ export class Works {
     mesh.position.set(o.x, 0, o.z);
     if (cast) casts(mesh, o.rings);
     mesh.receiveShadow = true;
-    this.scene.add(mesh);
+    this.scene.add(cast ? mirrored(mesh) : mesh);
     o.meshes.push(mesh);
   }
   update(x, z) {

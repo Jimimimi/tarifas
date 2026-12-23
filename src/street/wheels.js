@@ -64,7 +64,7 @@ export class Wheels {
     const { traffic, trucks } = this, { things, sounds } = this.st;
     for (const c of traffic.cars) if (c.kind === TRUCK && !trucks.has(c)) {
       const t = things.put('pickup', c.x, 0, c.z, 0, { far: 260, tint: PICKUP[c.look % 3], blob: null });
-      if (t) trucks.set(c, t), (c.call = 2);
+      if (t) trucks.set(c, t), things.follow(t), (c.call = 2);
     }
     for (const [c, t] of trucks) {
       if (!traffic.cars.includes(c)) {

@@ -2,6 +2,7 @@
 // windows, doors, lamps and lettering drawn per pixel. One material for all of them, so that there is only one more program to build.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PEEL } from '../world/grain.js';
 import { curve, puff, rbox, skin, sm, soften } from '../cab/kit.js';
 import { AMBER, dress, rail } from './coat.js';
 
@@ -302,5 +303,6 @@ export function heavyMaterial(mats) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fR;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= fCoat;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fE;');
-  });
+    s.grainLess = '1. - .9 * vSurf.x';
+  }, { relief: [PEEL, 0.3, 0.05, 0.25], moves: true });
 }

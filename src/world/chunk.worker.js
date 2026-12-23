@@ -482,6 +482,7 @@ function base(c, i, j) {
 
 // ------------------------------------------------------------------ detail (only near the player)
 const L = { plain: 0, bars: 1, ornate: 2, stripes: 3, canvas: 4, solar: 5, ac: 6, plant: 7, glass: 8, press: 9, fridge: 10, cabinet: 11, poster: 12, slats: 13, globe: 14 };
+let SQUARES = 1; // along each side of a block, see level.js
 let room = null;
 /** Collects boxes and quads. Written out, into arrays that are kept from block to block: much of the time a block takes goes by in here. */
 class Props {
@@ -520,10 +521,26 @@ class Props {
     this.face(x4, y, z4, x1, y, z1, x1, t, z1, x4, t, z4, -r[0], 0, -r[1], layer, col, 1, 1);
     this.face(x1, t, z1, x2, t, z2, x3, t, z3, x4, t, z4, 0, 1, 0, layer, col, 1, 1);
   }
+  /** Sorted into squares, so that a shadow or a mirror which reaches a few of them does not draw the whole block.
+      cells: for each, where it starts in idx, how much of that is its own, and the ball round it. */
   mesh() {
-    const { k } = this, { p, nr, uv, l, c } = room, idx = new Uint32Array(k * 6);
-    for (let q = 0, e = 0; q < k * 4; q += 4) (idx[e++] = q), (idx[e++] = q + 1), (idx[e++] = q + 2), (idx[e++] = q), (idx[e++] = q + 2), (idx[e++] = q + 3);
-    return { pos: p.slice(0, k * 12), nrm: nr.slice(0, k * 16), uv: uv.slice(0, k * 8), lay: l.slice(0, k * 4), col: c.slice(0, k * 16), idx };
+    const { k } = this, { p, nr, uv, l, c } = room, idx = new Uint32Array(k * 6), at = new Uint8Array(k), first = new Uint32Array(SQUARES * SQUARES + 1), cells = [];
+    const square = (v) => Math.min(SQUARES - 1, Math.max(0, Math.floor((v / CHUNK) * SQUARES)));
+    for (let q = 0; q < k; q++) first[(at[q] = square(p[q * 12]) * SQUARES + square(p[q * 12 + 2])) + 1]++;
+    const box = Array.from({ length: SQUARES * SQUARES }, () => [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]);
+    for (let s = 0; s < box.length; s++) first[s + 1] += first[s];
+    const next = first.slice();
+    for (let q = 0; q < k; q++) {
+      const b = box[at[q]], v = q * 4;
+      let e = next[at[q]]++ * 6;
+      (idx[e++] = v), (idx[e++] = v + 1), (idx[e++] = v + 2), (idx[e++] = v), (idx[e++] = v + 2), (idx[e] = v + 3);
+      for (let i = v * 3; i < v * 3 + 12; i++) (b[i % 3] = Math.min(b[i % 3], p[i])), (b[3 + (i % 3)] = Math.max(b[3 + (i % 3)], p[i]));
+    }
+    box.forEach(([x, y, z, X, Y, Z], s) => {
+      const n = first[s + 1] - first[s];
+      if (n) cells.push([first[s] * 6, n * 6, (x + X) / 2, (y + Y) / 2, (z + Z) / 2, Math.hypot(X - x, Y - y, Z - z) / 2]);
+    });
+    return { pos: p.slice(0, k * 12), nrm: nr.slice(0, k * 16), uv: uv.slice(0, k * 8), lay: l.slice(0, k * 4), col: c.slice(0, k * 16), idx, cells };
   }
 }
 
@@ -1224,6 +1241,7 @@ self.onmessage = async ({ data }) => {
     grid = Float32Array.from(new Int16Array(data.height), (h) => h / 10);
     H = makeHeight(grid);
     NEW = data.look;
+    SQUARES = data.squares || 1;
     return;
   }
   const { i, j, type } = data;
