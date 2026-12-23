@@ -100,7 +100,8 @@ const landmarks = (city.landmarks = await addLandmarks(scene, mats));
 addMonuments(scene, city, mats, landmarks);
 city.dressing = dressSyntagma(scene, city, mats);
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));
-city.lods.push(await addMetro(scene, city, mats));
+const metro = await addMetro(scene, city, mats, nav);
+city.lods.push(metro);
 const signals = new Signals(scene, city, mats);
 const weather = new Weather(scene, city, nav, clock);
 const car = new Car(city, nav);
@@ -348,6 +349,7 @@ function tick(dt, now) {
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
+  metro.trains.update(car.x, car.z, traffic.time);
   if (playing) fares.update(dt), first.update(dt), tips.update(dt), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();
@@ -419,7 +421,7 @@ renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { others, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { others, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

@@ -7,6 +7,8 @@ import { file } from '../files.js';
 import { fit } from './photo.js';
 import { SMALL } from '../level.js';
 import { drawOpen } from './open.js';
+import { layRailway } from './rails.js';
+import { Trains } from './trains.js';
 import { outline } from '../../tools/rail.mjs';
 
 const KERB = 0.14, WALL = 0.3, RISE = 0.16, RUN = 0.31, DEPTH = 4.4; // of the passage under the street
@@ -51,7 +53,7 @@ function sheet(stations) {
   write('Αποβάθρες', 740, 31, 27, 300), write('Platforms', 740, 55, 20, 300, 500), write('↓', 940, 48, 44, 60);
   cells.set('down', [576, 0, 448, 64]);
   stations.forEach((s, k) => {
-    const x = (k % 4) * 256, y = 256 + Math.floor(k / 4) * 96, stripe = s.lines.map((l) => LINE[l]);
+    const x = k < 32 ? (k % 4) * 256 : 576, y = k < 32 ? 256 + Math.floor(k / 4) * 96 : 64 + (k - 32) * 96, stripe = s.lines.map((l) => LINE[l]);
     g.fillStyle = s.old ? '#f7f7f2' : '#e6ece4', g.fillRect(x, y, 256, 96);
     if (s.old) g.strokeStyle = '#17191a', g.lineWidth = 6, g.strokeRect(x + 5, y + 5, 246, 86);
     else stripe.forEach((col, i) => ((g.fillStyle = col), g.fillRect(x + (256 * i) / stripe.length, y, 256 / stripe.length + 1, 11)));
@@ -59,6 +61,8 @@ function sheet(stations) {
     write(s.old ? s.name.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/g, '') : s.name, x + 128, y + 53, 40, 232), write(s.latin, x + 128, y + 80, 25, 232, 500);
     cells.set(s.name, [x, y, 256, 96]);
   });
+  // where the trains of line 1 go
+  ['ΠΕΙΡΑΙΑΣ', 'ΚΗΦΙΣΙΑ'].forEach((to, k) => { g.fillStyle = '#0b0a08', g.fillRect(832, 64 + k * 48, 192, 48), (g.fillStyle = '#ffb02e'), write(to, 928, 64 + k * 48 + 35, 31, 176), cells.set(to, [832, 64 + k * 48, 192, 48]); });
   const t = new THREE.CanvasTexture(fit(c));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -256,10 +260,10 @@ function lift(B, G, cell, F, H) {
 }
 
 /** Puts every entrance of the city in place. What comes back is brought up to date by the city, as it does with its trees. */
-export async function addMetro(scene, city, mats) {
+export async function addMetro(scene, city, mats, nav) {
   const res = await fetch(file('map/rail.json'));
   if (!res.ok) throw new Error(`rail.json: HTTP ${res.status}`);
-  const { stations, open } = await res.json(), S = sheet(stations), H = city.H;
+  const { stations, open, tracks = [] } = await res.json(), S = sheet(stations), H = city.H;
   const mat = buildMaterial(mats, 'metro', S.map), glass = mats.lit('pane', new THREE.MeshStandardMaterial({ color: 0xa9c9c2, transparent: true, opacity: 0.26, roughness: 0.06, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }));
   const works = new Works(scene, mat, glass), reach = SMALL ? { works: 110, signs: 260, open: 170 } : { works: 230, signs: 520, open: 380 };
   const block = (F, u0, u1, v0, v1) => {
@@ -292,5 +296,7 @@ export async function addMetro(scene, city, mats) {
     for (const t of o.towers) block(new Frame(...t), -1.6, 1.6, -1.6, 1.6);
     works.add(s.x, s.z, (B, G) => drawOpen(B, G, S.cell, o, H, s.x, s.z), reach.open, SMALL ? CLOSE : CLOSE | MIDDLE, mid.filter((_, i) => i % 4 === 0));
   }
+  layRailway(works, nav, H, tracks);
+  works.trains = new Trains(scene, mat, S.cell, open, H);
   return works;
 }

@@ -1,5 +1,5 @@
 // The metro on the street: where the stairs go down, how wide they can be there, where the sign and the lift stand.
-//   public/map/rail.json   stations with their entrances, for src/world/metro.js
+//   public/map/rail.json   stations with their entrances, for src/world/metro.js, and the tracks of the railway
 // The map says where an entrance is and mostly which way its stairs go, but its pavements are not as wide as the real ones.
 // So every entrance is tried in many places round its point, and in smaller and smaller sizes, until it is clear of the road and the houses.
 import * as G from './geo.mjs';
@@ -217,7 +217,7 @@ const OPEN = {
   'Περισσός': { t: [[41958161], [82213956]], p: [82215211, 82215219] },
 };
 export const GONE = new Set(Object.values(OPEN).flatMap((o) => o.gone || []));
-const DEEP = -3.3, EDGE = 3.55, STEP = 4; // where the platform begins, from the middle between the tracks
+const DEEP = -3.9, EDGE = 3.55, STEP = 4; // where the platform begins, from the middle between the tracks
 /** The middle line between the tracks of every open station, as far as its platforms go. */
 export function open(els, ways) {
   const way = new Map([...ways, ...els].filter((e) => e.type === 'way' && e.geometry).map((e) => [e.id, e.geometry.map(P)])), out = [];
@@ -309,9 +309,38 @@ export function outline(mid, run, more = 0) {
   return [...side(-1, run.l), ...side(1, run.r).reverse()];
 }
 
+/** The tracks of the railway where they lie on the ground, in pieces: not through houses, and through a street only straight across.
+    near(x, z, R): the pieces { e, k } of streets round a place. */
+export function railway(els, { near, inB }) {
+  const out = [];
+  for (const w of els) {
+    const t = w.tags || {};
+    if (w.type !== 'way' || t.railway !== 'rail' || t.tunnel || t.covered || +t.layer || t.bridge || !w.geometry) continue;
+    const pts = w.geometry.map(P), long = pts.reduce((l, p, i) => (i ? l + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0), n = Math.max(1, Math.round(long / 8));
+    let run = [];
+    const stop = () => { if (run.length > 2) out.push(run); run = []; };
+    for (let k = 0, i = 1, gone = 0; k <= n; k++) {
+      const s = (long * k) / n;
+      let l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      while (i < pts.length - 1 && gone + l < s) (gone += l), i++, (l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const u = Math.min(1, (s - gone) / (l || 1)), x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, z = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u, tx = (pts[i][0] - pts[i - 1][0]) / (l || 1), tz = (pts[i][1] - pts[i - 1][1]) / (l || 1);
+      const free = x > G.X0 + 10 && z > G.Z0 + 10 && x < G.X0 + G.NCX * G.CHUNK - 10 && z < G.Z0 + G.NCZ * G.CHUNK - 10 && ![-2.2, 0, 2.2].some((v) => inB(x - tz * v, z + tx * v)) && ![...near(x, z, 14)].some(({ e, k: q }) => {
+        const a = e.pts[q - 1], b = e.pts[q], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, m = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
+        return e.cls < 6 && Math.hypot(a[0] + dx * m - x, a[1] + dz * m - z) < e.hw + 1.6 && Math.abs(dx * tx + dz * tz) / Math.sqrt(l2) > 0.8;
+      });
+      if (free) run.push([x, z]);
+      else stop();
+    }
+    stop();
+  }
+  return out;
+}
+/** What has to stay free along such a piece. */
+export const along = (run) => run.slice(1).map((b, i) => { const a = run[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (-(b[1] - a[1]) / l) * 1.9, z = ((b[0] - a[0]) / l) * 1.9; return [[a[0] + x, a[1] + z], [b[0] + x, b[1] + z], [b[0] - x, b[1] - z], [a[0] - x, a[1] - z]]; });
+
 const near2 = (v) => Math.round(v * 100) / 100, near3 = (v) => Math.round(v * 1000) / 1000;
 /** What the page gets to know, public/map/rail.json; and for the chunks: `holes` in the ground, and what has to stay `clear`. */
-export function finish(list, bin) {
+export function finish(list, bin, tracks = []) {
   const bb = (r) => [Math.min(...r.map((p) => p[0])), Math.min(...r.map((p) => p[1])), Math.max(...r.map((p) => p[0])), Math.max(...r.map((p) => p[1]))];
   const put = (field, ring) => bin(...bb(ring), field, field === 'clear' ? { rings: [ring], bb: bb(ring) } : ring);
   const spot = (o) => [near2(o.x), near2(o.z), near3(o.a)];
@@ -332,5 +361,8 @@ export function finish(list, bin) {
       ents: at.ents.map((e) => [...spot(e), near2(e.w), near2(e.l)]), signs: at.signs.map(spot), lifts: at.lifts.map(spot),
     });
   }
-  return { stations: out, open };
+  for (const run of tracks) for (const r of along(run)) put('clear', r);
+  // in dm, and every point from the one before it
+  const pack = (run) => run.flatMap((p, i) => p.map((v, k) => Math.round(v * 10) - (i ? Math.round(run[i - 1][k] * 10) : 0)));
+  return { stations: out, open, tracks: tracks.map(pack) };
 }
