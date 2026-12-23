@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/lib/admin';
 import { adverts, KEPT, type Ad } from '@/lib/ads';
-import { MOST } from '@/src/world/posters.js';
+import { MOST, SHELTERS } from '@/src/world/posters.js';
 import { unhang } from '../../actions';
 import { Sure } from '../stories/sure';
-import { Drawn, Switch, Upload } from './forms';
+import { Drawn, Shares, Switch, Upload } from './forms';
 
 export const metadata: Metadata = { title: 'Διαφημίσεις' };
 
@@ -29,11 +29,12 @@ export default async function Page() {
     <>
       <div className="head">
         <h1>Διαφημίσεις</h1>
-        <p className="soft" style={{ maxWidth: '62ch' }}>Στις φωτεινές πινακίδες των στάσεων. {on ? `Παίζουν ${on}, ως ${MOST} μαζί, και μοιράζονται ίσα.` : 'Τώρα γράφουν όλες «Διαθέσιμος χώρος».'} Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.</p>
+        <p className="soft" style={{ maxWidth: '62ch' }}>Στις φωτεινές πινακίδες των στάσεων. {on ? `Παίζουν ${on}, ως ${MOST} μαζί, σε ${SHELTERS} στάσεις με στέγαστρο.` : 'Τώρα γράφουν όλες «Διαθέσιμος χώρος».'} Οι αλλαγές φτάνουν στους παίκτες σε ένα λεπτό, όταν ανοίξουν το παιχνίδι.</p>
       </div>
+      {on > 0 && <Shares key={all.filter((a) => a.on).map((a) => a.id).join()} ads={all.filter((a) => a.on).map(({ id, name, share }) => ({ id, name, share }))} />}
       <section>
         <h2>Του παιχνιδιού</h2>
-        <p className="soft">Το Τζόγο-Pass κρέμεται μόνο γύρω από το Σύνταγμα και η Εξαρχειάδα έχει δικά της τα Εξάρχεια.</p>
+        <p className="soft">Χωρίς ποσοστό, το Τζόγο-Pass κρέμεται μόνο γύρω από το Σύνταγμα και η Εξαρχειάδα έχει δικά της τα Εξάρχεια.</p>
         <ul className="ads">{all.filter((a) => !a.hash).map((a) => <Item key={a.id} a={a} />)}</ul>
       </section>
       <section>

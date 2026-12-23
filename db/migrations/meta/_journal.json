@@ -71,6 +71,13 @@
       "when": 1798028885608,
       "tag": "0009_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798034693057,
+      "tag": "0010_shares",
+      "breakpoints": true
     }
   ]
 }

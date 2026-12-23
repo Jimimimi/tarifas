@@ -7,7 +7,7 @@ import { db } from './db';
 
 export const KEPT = 60; // uploaded pictures at most, on or off
 export const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-export type Ad = { id: string; name: string; on: boolean; hash: string | null }; // no hash: drawn by the game
+export type Ad = { id: string; name: string; on: boolean; share: number | null; hash: string | null }; // no hash: drawn by the game
 
 /** What a file is and how large the picture in it, by its own bytes and not by what it says it is. */
 export function look(b: Buffer): { type: string; w: number; h: number } | null {
@@ -33,22 +33,36 @@ export function wrong(b: Buffer): string | null {
 
 /** All of them, the game's first, then the others as they came. */
 export async function adverts(): Promise<Ad[]> {
-  const l = await (await db()).select({ id: ads.id, name: ads.name, on: ads.on, hash: ads.hash }).from(ads).orderBy(asc(ads.createdAt), asc(ads.id)), kept = new Map(l.map((a) => [a.id, a.on]));
-  return [...POSTERS.map(({ id, name }) => ({ id, name, on: kept.get(id) ?? true, hash: null })), ...l.filter((a) => a.hash)];
+  const l = await (await db()).select({ id: ads.id, name: ads.name, on: ads.on, share: ads.share, hash: ads.hash }).from(ads).orderBy(asc(ads.createdAt), asc(ads.id)), kept = new Map(l.map((a) => [a.id, a]));
+  return [...POSTERS.map(({ id, name }) => ({ id, name, on: kept.get(id)?.on ?? true, share: kept.get(id)?.share ?? null, hash: null })), ...l.filter((a) => a.hash)];
 }
-/** For the game: its own by name, the others by the address of the picture. */
-export const showing = async () => (await adverts()).filter((a) => a.on).slice(0, MOST).map((a) => a.hash || a.id);
+/** For the game: its own by name, the others by the address of the picture. parts: who has a percentage of the shelters. */
+export async function showing() {
+  const l = (await adverts()).filter((a) => a.on).slice(0, MOST), name = (a: Ad) => a.hash || a.id;
+  return { on: l.map(name), parts: Object.fromEntries(l.flatMap((a) => (a.share ? [[name(a), a.share]] : []))) as Record<string, number> };
+}
 export async function picture(hash: string) {
   const [p] = await (await db()).select({ type: ads.type, picture: ads.picture }).from(ads).where(eq(ads.hash, hash)).limit(1);
   return p?.picture && p.type && TYPES.includes(p.type) ? { type: p.type, picture: p.picture } : null;
 }
 
 const FULL = `Ως ${MOST} διαφημίσεις μαζί. Βγάλτε πρώτα μία.`;
+const sum = (l: { share: number | null }[]) => l.reduce((n, a) => n + (a.share || 0), 0);
+/** Who gets which percentage of the shelters, all at once: null takes turns with the others. Whoever is not named keeps what they have. */
+export async function divide(shares: Map<string, number | null>): Promise<string | null> {
+  if ([...shares.values()].some((n) => n !== null && !(Number.isInteger(n) && n >= 1 && n <= 100))) return 'Τα ποσοστά είναι ακέραιοι, από 1 ως 100.';
+  const all = (await adverts()).map((a) => ({ ...a, share: shares.has(a.id) ? shares.get(a.id)! : a.share })), total = sum(all.filter((a) => a.on)), changed = all.filter((a) => shares.has(a.id));
+  if (total > 100) return `Μαζί κάνουν ${total}%. Το πολύ 100%.`;
+  if (changed.length) await (await db()).insert(ads).values(changed.map(({ id, on, share }) => ({ id, on, share }))).onConflictDoUpdate({ target: ads.id, set: { share: sql`excluded.share`, updatedAt: sql`now()` } });
+  return null;
+}
 /** Each of these returns what is wrong, or null. */
 export async function light(id: string, on: boolean): Promise<string | null> {
   const all = await adverts(), a = all.find((x) => x.id === id);
   if (!a) return 'Δεν υπάρχει πια.';
   if (on && !a.on && all.filter((x) => x.on).length >= MOST) return FULL;
+  const others = sum(all.filter((x) => x.on && x.id !== id));
+  if (on && others + (a.share || 0) > 100) return `Έχει ${a.share}% και οι άλλες μαζί ${others}%. Λιγοστέψτε πρώτα κάποιο ποσοστό.`;
   const set = { on, updatedAt: sql`now()` };
   await (await db()).insert(ads).values({ id, on }).onConflictDoUpdate({ target: ads.id, set });
   return null;

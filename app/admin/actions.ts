@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { friends, prompts, rides } from '@/db/schema';
 import { KINDS, SPANS, allow as allowPass, drop as dropPass, give, shown } from '@/lib/codes';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
-import { hangUp, light, takeDown } from '@/lib/ads';
+import { divide, hangUp, light, takeDown } from '@/lib/ads';
 import { putOut } from '@/lib/city';
 import { db } from '@/lib/db';
 import { count, shut } from '@/lib/guard';
@@ -177,6 +177,13 @@ export async function hang(_: Told, f: FormData): Promise<Told> {
   const error = await light(text(f, 'id', 20), text(f, 'to') === 'on');
   revalidatePath('/admin/ads');
   return error ? { error } : null;
+}
+/** The percentages of the shelters. An empty field: takes turns with the others. */
+export async function share(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const error = await divide(new Map([...f.keys()].filter((k) => k.startsWith('share ')).map((k) => [k.slice(6), text(f, k, 9) ? +text(f, k, 9) : null])));
+  revalidatePath('/admin/ads');
+  return error ? { error } : { ok: 'Αποθηκεύτηκε. Οι παίκτες το βλέπουν όταν ξανανοίξουν το παιχνίδι.' };
 }
 export async function unhang(f: FormData) {
   await requireAdmin();

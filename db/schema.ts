@@ -164,6 +164,7 @@ export const ads = pgTable('ads', {
   id: text().primaryKey(),
   name: text().notNull().default(''),
   on: boolean('shown').notNull().default(true),
+  share: integer(), // percentage of the shelters. Without one it takes turns with the others
   type: text(), // image/jpeg and so on
   hash: text(), // of the picture: its address changes with it
   picture: bytes(),

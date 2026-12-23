@@ -1,7 +1,7 @@
 'use client';
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
-import { H, LIMIT, POSTERS, W } from '@/src/world/posters.js';
-import { advertise, hang, type Told } from '../../actions';
+import { H, LIMIT, POSTERS, SHELTERS, W, spread } from '@/src/world/posters.js';
+import { advertise, hang, share, type Told } from '../../actions';
 
 const TYPES = ['image/png', 'image/jpeg', 'image/webp'], HEAVY = 20e6;
 const Says = ({ told }: { told: Told }) => <p className={'note' + (told?.error ? ' bad' : '')} role="status">{told?.error || told?.ok}</p>;
@@ -19,6 +19,33 @@ export function Switch({ id, name, on }: { id: string; name: string; on: boolean
       <input type="hidden" name="id" value={id} /><input type="hidden" name="to" value={on ? 'off' : 'on'} />
       <div className="top"><h3>{name}</h3><button className="switch" role="switch" aria-checked={on} aria-label={`Παίζει: ${name}`} disabled={busy} /></div>
       {told?.error && <Says told={told} />}
+    </form>
+  );
+}
+
+/** Who hangs at how many of the shelters. The numbers are counted here by the rule the street goes by, while one types. */
+export function Shares({ ads }: { ads: { id: string; name: string; share: number | null }[] }) {
+  const [told, act, busy] = useActionState(share, null), [now, set] = useState<Record<string, string>>(Object.fromEntries(ads.map((a) => [a.id, a.share ? String(a.share) : ''])));
+  const parts = Object.fromEntries(ads.flatMap((a) => (+now[a.id] > 0 ? [[a.id, +now[a.id]]] : []))), sum = Object.values(parts).reduce((a, b) => a + b, 0), free = ads.length - Object.keys(parts).length;
+  const at: Record<string, number> = spread(ads.map((a) => a.id), parts), given = free ? Object.keys(parts).reduce((n, id) => n + at[id], 0) : SHELTERS, left = SHELTERS - given;
+  return (
+    <form className="form shares" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
+      <h2>Μοιρασιά στάσεων</h2>
+      <p className="soft">Όποια έχει ποσοστό παίζει σε τόσες στάσεις, και στις δύο όψεις τους. Όσες δεν έχουν μοιράζονται τις υπόλοιπες, με άλλη διαφήμιση σε κάθε όψη.</p>
+      <ul>
+        {ads.map((a) => (
+          <li key={a.id}>
+            <label htmlFor={`share-${a.id}`}>{a.name}</label>
+            <span className="pct"><input id={`share-${a.id}`} name={`share ${a.id}`} type="number" min={1} max={100} step={1} inputMode="numeric" placeholder="–" value={now[a.id]} onChange={(e) => set({ ...now, [a.id]: e.target.value })} /> %</span>
+            <span className={parts[a.id] ? '' : 'soft'}>{sum > 100 ? '' : `${at[a.id]} στάσεις`}</span>
+          </li>
+        ))}
+      </ul>
+      <p className={'total' + (sum > 100 ? ' bad' : '')}>{sum > 100 ? `Μαζί κάνουν ${sum}%. Το πολύ 100%.` : !sum ? `Σύνολο: ${SHELTERS} στάσεις, όλες χωρίς ποσοστό.`
+        : free ? `Σύνολο: ${sum}%, ${given} από τις ${SHELTERS} στάσεις. ${left ? `Οι άλλες ${left} μοιράζονται ίσα σε ${free === 1 ? 'μία διαφήμιση' : `${free} διαφημίσεις`} χωρίς ποσοστό.` : 'Για όσες δεν έχουν ποσοστό δεν μένει καμία.'}`
+        : `Σύνολο: ${sum}%. ${sum < 100 ? `Καμία δεν είναι χωρίς ποσοστό, οπότε μοιράζονται και οι ${SHELTERS} στάσεις με αυτή την αναλογία.` : `Και οι ${SHELTERS} στάσεις.`}`}</p>
+      <button className="go" disabled={busy || sum > 100}>{busy ? 'Αποθηκεύεται…' : 'Αποθήκευση'}</button>
+      <Says told={told} />
     </form>
   );
 }

@@ -8,6 +8,7 @@ import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SI
 import { SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
+import { SHELTERS, STEP } from './posters.js';
 import { adverts, hangAdverts } from './ads.js';
 
 /** Uniforms shared by every material; the sky updates them. */
@@ -768,12 +769,14 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     Object.assign(s.uniforms, { tProp: { value: props } }, adverts);
     if (photo) Object.assign(s.uniforms, wallUniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform vec3 uAds; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform vec3 uAds; uniform float uCut[24]; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = uv; vWP = (modelMatrix * vec4(position, 1.)).xyz; vAd = 0;
         if (vLayer == 12) { // which advert: see \`shown\` in posters.js
           ivec3 c = ivec3(tint.rgb * 255. + .5); int turns = int(uAds.x); float own = (c.r & 3) == 1 ? uAds.y : (c.r & 3) == 2 ? uAds.z : -1.;
-          vAd = own < 0. ? (c.g * 256 + c.b + (c.r >> 4) * ((turns + 1) / 2)) % turns : int(own); vTint = vec3(1.);
+          int n = c.g * 256 + c.b, some = -1; float place = float((n * ${STEP}) % ${SHELTERS});
+          for (int l = 0; l < 24; l++) if (some < 0 && place < uCut[l]) some = l;
+          vAd = some >= 0 ? some : own < 0. ? (n + (c.r >> 4) * ((turns + 1) / 2)) % turns : int(own); vTint = vec3(1.);
         }`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[15];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
