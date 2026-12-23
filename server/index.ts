@@ -11,7 +11,8 @@ import { Streets, streets } from './traffic';
 import { SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
-const CROWD = 1000; // connections
+const CROWD = 3000, EACH = 6; // connections, and those of one player
+const SHY = 10_000; // milliseconds: who has not said what they want by then may go
 const RATE = 30, BURST = 60; // messages a second from one page: ten places, ten pieces of sound, and whatever is pressed
 const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
 const PIECE = 500; // bytes: a tenth of a second of the radio is 404
@@ -94,13 +95,14 @@ server.on('upgrade', (req, socket, head) => {
   } catch {} // a cookie that cannot be read is none
   if (req.url !== '/city') return refuse('404 Not Found');
   if (!ours(req) || !id) return refuse('403 Forbidden');
-  if (closing || lines.size >= CROWD) return refuse('503 Service Unavailable');
+  if (closing || lines.size >= CROWD || [...lines.values()].filter((l) => l.player === id).length >= EACH) return refuse('503 Service Unavailable');
   sockets.handleUpgrade(req, socket, head, (ws) => connected(ws, id));
 });
 
 function connected(ws: WebSocket, id: string) {
   const l: Line = { ws, player: id, joined: false, tokens: BURST, heard: true };
   lines.set(ws, l);
+  setTimeout(() => l.joined || ws.terminate(), SHY);
   ws.on('pong', () => (l.heard = true));
   ws.on('error', () => {});
   ws.on('close', () => {

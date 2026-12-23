@@ -21,7 +21,7 @@ function open(licences = 2, from = 0, ready = true) {
 test('whoever comes to a full city waits, and gets the first licence that comes free', () => {
   const c = open();
   c.drive('a', 'b');
-  c.city.join('c'), c.city.join('d');
+  c.city.join('c'), c.city.join('d'), c.wait(1);
   assert.deepEqual([c.last('c', 'wait'), c.last('d', 'wait')], [{ t: 'wait', place: 1, of: 2 }, { t: 'wait', place: 2, of: 2 }]);
   c.city.leave('a');
   assert.deepEqual(c.last('c', 'offer'), { t: 'offer', licence: 1, secs: 45, spawn: SPAWNS[0] }); // d wants it too
@@ -83,6 +83,47 @@ test('a lost connection keeps its place for a minute', () => {
   assert.equal(c.last('b', 'wait')?.place, 1);
   c.city.lost('c'), c.wait(62);
   assert.equal(c.state('b'), 'offer');
+});
+test('a phone that sleeps keeps its place in the queue for ten minutes, and nobody waits for it', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b'), c.city.join('c'), c.city.join('d'), c.wait(1);
+  c.city.lost('b'), c.wait(30);
+  assert.equal(c.last('c', 'wait')?.place, 2); // may be back in a moment
+  c.wait(31);
+  assert.deepEqual([c.last('c', 'wait'), c.last('d', 'wait')], [{ t: 'wait', place: 1, of: 2 }, { t: 'wait', place: 2, of: 2 }]);
+  assert.equal(c.city.counts.waiting, 2);
+  c.city.leave('a');
+  assert.equal(c.state('c'), 'offer');
+  c.city.take('c');
+  for (let i = 0; i < 4; i++) c.wait(100), c.city.alive('c');
+  c.city.join('b');
+  assert.deepEqual([c.last('b', 'wait')?.place, c.last('d', 'wait')?.place], [1, 2]);
+  c.city.lost('b'), c.wait(601);
+  assert.equal(c.state('b'), undefined);
+});
+test('an offer to somebody who is gone passes on after ten seconds, and they are first when they come back', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b'), c.city.join('c');
+  c.city.leave('a');
+  assert.equal(c.state('b'), 'offer');
+  c.city.lost('b'), c.wait(5);
+  assert.equal(c.state('b'), 'offer'); // has only loaded the page again
+  c.wait(6);
+  assert.deepEqual([c.state('b'), c.state('c')], ['wait', 'offer']);
+  c.city.join('d'), c.city.join('b');
+  assert.deepEqual([c.last('b', 'wait')?.place, c.last('d', 'wait')?.place], [1, 2]);
+});
+test('hundreds who come at once are not news for each other every time', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.shifts = Array.from({ length: 300 }, (_, i) => 5 + (i % 40));
+  for (let i = 0; i < 400; i++) c.city.join('p' + i);
+  c.wait(1);
+  const words = Object.values(c.got).flat().filter((m) => m.t === 'wait').length;
+  assert.ok(words <= 3 * 400, `${words} for 400 people`);
+  assert.deepEqual([c.last('p0', 'wait')?.of, c.last('p399', 'wait')?.place], [400, 400]);
 });
 test('a restart loses nobody and lets nobody past the queue', () => {
   const c = open();
@@ -291,7 +332,7 @@ test('the queue is told how long it will take, and afterwards we know whether it
   assert.equal(c.last('b', 'wait')?.eta, undefined); // no past shifts to go by
   c.city.leave('b');
   c.city.shifts = Array.from({ length: 300 }, () => 8);
-  c.city.join('b');
+  c.wait(3), c.city.join('b');
   assert.deepEqual(c.last('b', 'wait')?.eta, [5, 10]);
   for (let i = 0; i < 7; i++) c.wait(60), c.city.alive('a');
   assert.deepEqual(c.last('b', 'wait')?.eta, [0, 5]);

@@ -10,11 +10,13 @@ const S = 1000;
 export const T = {
   offer: 45 * S, // to take a licence, once somebody else is waiting
   patience: 300 * S, // the same while nobody is
-  lost: 60 * S, // a place is kept this long after the connection drops
+  lost: 60 * S, // a licence is kept this long after the connection drops
+  nap: 600 * S, // and a place in the queue this long: a phone that sleeps hangs up. After a minute the others do not count it any more
+  blink: 10 * S, // an offer to somebody who is gone, when somebody else wants it
   tunnel: 600 * S, // the same for somebody who has paid ...
   till: 600 * S, // ... and for somebody who is about to
   idle: 180 * S, warning: 30 * S,
-  guess: 15 * S,
+  guess: 15 * S, soon: 3 * S, // how often the ETA is worked out for everybody, and how soon again for those who are new
   grace: 20 * S, // after a restart only those come in who were in before
   speech: 15 * S, // on the radio, at a time
   hush: 1.5 * S, // no sound for this long: they have let go
@@ -67,7 +69,7 @@ type Person = {
   lost: number; // when the connection dropped, or 0
   paying: boolean; // has gone to Stripe's page
   at: Spot | null; atTime: number; jumps: number; bumped: number; gaze?: number; // gaze: where they have turned to look
-  told: string; ticketAt: number;
+  told: string; of: number; ticketAt: number; // of: how long the queue was when we last said so
 };
 type Io = {
   now(): number;
@@ -106,6 +108,8 @@ export class City {
   private queue() {
     return this.all('wait').sort((a, b) => +this.vip(b) - +this.vip(a) || a.since - b.since);
   }
+  /** Has not been gone for long. */
+  private near = (p: Person) => !p.lost || this.io.now() - p.lost <= T.lost;
   /** Could take a licence this very moment, if there were one. */
   private ready = (p: Person) => !p.lost && (!this.shut || p.free || this.vip(p));
   /** Somebody waits who would get this one's licence. The numbers for those who have paid go to nobody else. */
@@ -117,7 +121,7 @@ export class City {
     return this.all('drive', 'offer').filter((p) => p.licence > MOST).length < EXTRA;
   }
   get counts() {
-    return { licences: this.settings.licences, driving: this.all('drive').length, offered: this.all('offer').length, waiting: this.all('wait').length };
+    return { licences: this.settings.licences, driving: this.all('drive').length, offered: this.all('offer').length, waiting: this.all('wait').filter(this.near).length };
   }
 
   join(id: string, ticket?: string, free = false, paid: Bought | null = null) {
@@ -127,7 +131,7 @@ export class City {
       Object.assign(old, { free, paid, paying: false, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p: Person = { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, free, paid, paying: false, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', ticketAt: 0 };
+      const p: Person = { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, free, paid, paying: false, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', of: 0, ticketAt: 0 };
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
@@ -211,8 +215,8 @@ export class City {
     return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio }) };
   }
 
-  /** Hands out what is free, and tells those who wait where they stand. */
-  private settle() {
+  /** Hands out what is free, and tells those who wait where they stand. That the queue has grown behind them they hear once a second: when hundreds come at a time, each of them would be news for all the others. */
+  private settle(beat = false) {
     const now = this.io.now(), queue = this.queue(), open = now - this.born >= T.grace;
     if (open) {
       const held = new Set(this.all('drive', 'offer').map((p) => p.licence)), usual = [...held].filter((l) => l <= MOST).length;
@@ -229,7 +233,8 @@ export class City {
       while (hand((p) => this.ready(p) && this.vip(p), MOST + 1, MOST + EXTRA)); // they take nothing from those who wait
       for (let free = this.settings.licences - usual; free > 0 && hand(this.ready, 1, MOST); free--);
     }
-    if (open) this.guess(now, queue);
+    const line = queue.filter(this.near);
+    if (open) this.guess(now, line);
     // an offer runs out only while somebody else wants the licence
     for (const p of this.all('offer')) {
       p.hurry = this.wanted(p, queue) ? p.hurry || now : 0;
@@ -238,19 +243,20 @@ export class City {
       p.spawn ||= spawn([...this.people.values()].flatMap((o): [number, number][] => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]]] : o.spawn && o.state !== 'wait' ? [[o.spawn[1], o.spawn[2]]] : [])), this.io.chance);
       this.io.send(p.id, { t: 'offer', licence: p.licence, spawn: p.spawn, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null, ...(this.vip(p) && { until: p.paid!.until }) });
     }
-    queue.forEach((p, i) => {
-      const shut = this.shut && !p.free && !this.vip(p), told = `${i + 1} ${queue.length} ${shut} ${open} ${p.eta}`;
-      if (p.lost || told === p.told) return;
+    line.forEach((p, i) => {
+      const shut = this.shut && !p.free && !this.vip(p), told = `${i + 1} ${shut} ${open} ${p.eta}`;
+      if (p.lost || (told === p.told && (!beat || p.of === line.length))) return;
       p.told = told;
-      this.io.send(p.id, { t: 'wait', place: i + 1, of: queue.length, ...(shut && { shut: true as const }), ...(!open && { soon: true as const }), ...(p.eta && { eta: p.eta }) });
+      p.of = line.length;
+      this.io.send(p.id, { t: 'wait', place: i + 1, of: line.length, ...(shut && { shut: true as const }), ...(!open && { soon: true as const }), ...(p.eta && { eta: p.eta }) });
     });
     for (const p of this.people.values()) if (!p.lost && (!p.ticketAt || now - p.ticketAt > T.ticket / 3)) (p.ticketAt = now), this.ticket(p);
   }
-  /** Every fifteen seconds: how long everybody in the queue will wait. */
+  /** Every fifteen seconds: how long everybody in the queue will wait. Whoever is new hears it a little sooner, but not each on their own: it is the most expensive thing the city does. */
   private guess(now: number, queue: Person[]) {
-    const due = now - this.guessed >= T.guess;
-    if (!queue.some((p) => due || p.eta === undefined)) return; // whoever is new does not wait for it
-    if (due) this.guessed = now;
+    const ago = now - this.guessed, due = ago >= T.guess;
+    if (!queue.length || (!due && (ago < T.soon || queue.every((p) => p.eta !== undefined)))) return;
+    this.guessed = now;
     const told = this.shut ? [] : etas(this.all('drive', 'offer').filter((p) => p.licence <= MOST).map((p) => (p.state === 'drive' ? (now - p.started) / 60_000 : 0)), queue.length, this.settings.licences, this.shifts, this.io.chance);
     queue.forEach((p, i) => {
       if (!due && p.eta !== undefined) return;
@@ -267,7 +273,9 @@ export class City {
   /** Once a second. */
   tick() {
     const now = this.io.now();
-    for (const p of [...this.people.values()]) if (p.lost && now - p.lost > (this.vip(p) ? T.tunnel : p.paying ? T.till : T.lost)) this.people.delete(p.id);
+    for (const p of [...this.people.values()]) if (p.lost && now - p.lost > (this.vip(p) ? T.tunnel : p.paying ? T.till : p.state === 'wait' ? T.nap : T.lost)) this.people.delete(p.id);
+    // they are first in line again when they come back
+    for (const p of this.all('offer')) if (p.lost && p.hurry && now - p.lost > T.blink) Object.assign(p, { state: 'wait', licence: 0, spawn: null, told: '', ticketAt: 0 });
     for (const p of this.all('offer')) if (p.hurry ? now - p.hurry > T.offer : now - p.offered > T.patience) this.out(p.id, 'late');
     const waiting = this.all('wait');
     for (const p of this.all('drive')) {
@@ -277,7 +285,7 @@ export class City {
       else if (now - p.touched > T.idle) (p.warned = now), this.io.send(p.id, { t: 'warn', secs: T.warning / S });
     }
     if (this.air && (now - this.air.since > T.speech || now - this.air.last > T.hush)) this.over(this.air.id);
-    this.settle();
+    this.settle(true);
   }
 
   // ---- the radio. While it is off nothing in here ever answers

@@ -3,7 +3,7 @@
 export type Eta = [from: number, to: number]; // minutes, in steps of 5. from is 0: in less than `to`
 
 export const ENOUGH = 200; // past shifts, or we say nothing
-const TRIES = 400, STEP = 5;
+const TRIES = 400, WORK = 80_000, STEP = 5; // with more than 200 in the queue there are fewer tries, so that it never takes longer
 const SURE = 0.2; // this many of the tries end before the first number, and as many after the second
 const WIDE = 2.5; // the second number is at most this many times the first, or it says nothing
 const FEW = 20; // shifts longer than this one, to go by them
@@ -18,8 +18,8 @@ export function etas(driving: number[], places: number, licences: number, shifts
     return a;
   };
   const from = driving.map(after), over = Math.max(0, driving.length - licences); // these stop without leaving a licence behind
-  const times = Array.from({ length: places }, () => new Float64Array(TRIES));
-  for (let k = 0; k < TRIES; k++) {
+  const tries = Math.min(TRIES, Math.ceil(WORK / places)), times = Array.from({ length: places }, () => new Float64Array(tries));
+  for (let k = 0; k < tries; k++) {
     const ends = driving.map((m, i) => (n - from[i] >= FEW ? l[from[i] + Math.floor(chance() * (n - from[i]))] - m : -Math.log(1 - chance()) * tail));
     ends.sort((a, b) => a - b).splice(0, over);
     for (let p = 0; p < places; p++) {
@@ -29,7 +29,7 @@ export function etas(driving: number[], places: number, licences: number, shifts
       ends[first] += l[Math.floor(chance() * n)];
     }
   }
-  return times.map((t) => (t.sort(), range(t[Math.floor(TRIES * SURE)], t[Math.floor(TRIES * (1 - SURE))])));
+  return times.map((t) => (t.sort(), range(t[Math.floor(tries * SURE)], t[Math.floor(tries * (1 - SURE))])));
 }
 function range(a: number, b: number): Eta | null {
   const to = Math.max(STEP, Math.ceil(b / STEP) * STEP), from = Math.floor(a / STEP) * STEP;
