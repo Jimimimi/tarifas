@@ -36,6 +36,7 @@ function wrongKey({ error, why }) {
 export class Hud {
   constructor(root) {
     this.root = root;
+    this.heard = new Promise((ok) => (this.hears = ok)); // the menu is up long before the game listens to it (main.js)
     root.innerHTML = '';
     this.sub = el('div', 'sub');
     this.pr = el('div', 'prompt');
@@ -171,7 +172,8 @@ export class Hud {
       setTimeout(() => (c.textContent = says), 3000);
     };
     m.querySelector('.fast').after(codeForm(async (text) => {
-      const wrong = await this.onCode?.(text);
+      await this.heard;
+      const wrong = await this.onCode(text);
       return wrong || void m.querySelector('.stub').scrollIntoView({ block: 'nearest' });
     }));
   }
@@ -182,7 +184,8 @@ export class Hud {
       const was = button.textContent;
       button.disabled = true;
       button.textContent = keys ? 'Δοκιμάζονται…' : 'Βγαίνουν…';
-      const wrong = await this.onKeys?.(keys);
+      await this.heard;
+      const wrong = await this.onKeys(keys);
       button.disabled = false;
       button.textContent = was;
       says.textContent = wrong ? wrongKey(wrong) : '';

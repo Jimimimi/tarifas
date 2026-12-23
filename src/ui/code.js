@@ -12,11 +12,11 @@ export function codeForm(onCode) {
   f.onsubmit = async (s) => {
     s.preventDefault();
     b.disabled = true;
-    says.textContent = '';
+    says.textContent = 'Το ψάχνουμε…'; // in the menu this can take as long as the map
     const wrong = await onCode(field.value);
     b.disabled = false;
+    says.textContent = wrong || '';
     if (!wrong) return (field.value = ''), (e.open = false);
-    says.textContent = wrong;
     field.select();
   };
   return e;

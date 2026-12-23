@@ -145,6 +145,7 @@ hud.onCode = async (text) => {
   if (!wrong) hud.talks(fares.talk.can);
   return wrong;
 };
+hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
 hud.onQuiet = () => fares.talk.without();
 hud.onArrow = () => fares.arrow();
