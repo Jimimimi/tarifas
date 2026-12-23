@@ -240,17 +240,25 @@ test('whoever has paid is never put out for being away, also when the conversati
   c.city.join('p', undefined, false, paid);
   assert.equal(c.last('p', 'back')?.licence, 21);
 });
-test('after the 24 hours they drive on, like everybody else', () => {
+test('after the 24 hours they drive on, in one of the free places', () => {
   const c = open(1);
   c.city.join('p', undefined, false, { until: c.t + 60_000, which: 'x' }), c.city.take('p');
-  c.wait(600);
+  c.wait(100);
   assert.equal(c.state('p'), 'drive');
-  c.drive('b'), c.city.join('d'), c.wait(100);
-  assert.deepEqual([c.state('p'), c.state('b'), c.state('d')], ['drive', 'drive', 'wait']); // still nobody's loss
-  c.city.leave('p'), c.city.join('p');
-  assert.deepEqual([c.state('p'), c.last('p', 'wait')?.place], ['wait', 2]); // b has the only licence, d is first
+  c.city.join('b'), c.city.join('d'), c.wait(1);
+  assert.deepEqual([c.state('b'), c.last('b', 'wait')?.place], ['wait', 1]);
+  c.wait(112); // away for three and a half minutes in all while others wait, like anybody
+  assert.deepEqual([c.last('p', 'out')?.why, c.state('b'), c.state('d')], ['idle', 'offer', 'wait']);
 });
-test('when all the numbers for them are taken, whoever has paid is first in the queue', () => {
+test('whoever types in a code while driving leaves the free place to the next one', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b'), c.city.join('a', undefined, false, { until: c.t + DAY, which: 'x' });
+  assert.deepEqual([c.last('a', 'back')?.licence, c.last('b', 'offer')?.licence], [1, 2]); // the number stays on the roof
+  c.city.take('b'), c.city.join('d');
+  assert.equal(c.state('d'), 'wait');
+});
+test('there is an end to them too, because of the machine: then whoever has paid is first in the queue', () => {
   const c = open(1);
   c.drive('a');
   for (let i = 0; i < EXTRA; i++) assert.ok(c.city.room), c.city.join(`p${i}`, undefined, false, { until: c.t + DAY, which: `x${i}` }), c.city.take(`p${i}`);
@@ -258,8 +266,10 @@ test('when all the numbers for them are taken, whoever has paid is first in the 
   c.city.join('b'), c.city.join('late', undefined, false, { until: c.t + DAY, which: 'z' });
   assert.deepEqual([c.last('late', 'wait')?.place, c.last('b', 'wait')?.place], [1, 2]);
   c.city.leave('a');
-  assert.equal(c.last('late', 'offer')?.licence, 1);
-  assert.equal(new Set([...c.city.people.values()].filter((p) => p.state !== 'wait').map((p) => p.licence)).size, EXTRA + 1);
+  assert.deepEqual([c.state('late'), c.last('b', 'offer')?.licence], ['wait', 1]); // the free places stay free
+  c.city.leave('p7');
+  assert.equal(c.last('late', 'offer')?.licence, 28);
+  assert.equal(new Set([...c.city.people.values()].map((p) => p.licence)).size, EXTRA + 1);
 });
 test('nobody pays for a number that somebody else is about to pay for, or already waits for', () => {
   const c = open(1), pass = (which: string) => ({ until: c.t + DAY, which });

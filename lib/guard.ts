@@ -64,20 +64,23 @@ export type Kind = keyof typeof LIMITS;
 /** What a friend's key is good for in a day, in shares of one player: it may be used on two devices, but a link that got around must not cost much. */
 const FRIEND = 2;
 export const FRIENDLY = LIMITS.turn[0] * FRIEND;
-/** Somebody with a pass (lib/pay.ts): which one, until when, and the day it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are by the day, like those of a friend's key. */
+/** Somebody with a pass (lib/pay.ts): which one, until when, and the day it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are counted by the day. */
 export type Paid = { id: string; code: string | null; until: number; day: string; free: boolean };
-/** What a pass is good for altogether, in shares of one player for a day. Nobody is meant to get there: it is for a pass that is passed around. */
-const PAYER = 3;
+/** What a pass is good for, in shares of one player for a day: one that was paid for altogether, a free one every day. Whoever has one can always play, so nobody is meant to get there:
+    1500 answers are twelve hours of talking without a break. It is for a program that talks, or a pass that is passed around. */
+const PAYER = 10;
 export const PAYING = LIMITS.turn[0] * PAYER;
+
+/** Where the answers of a pass are counted, and under which day. */
+const purse = (p: Paid, kind: Kind) => `${p.free ? 'friend' : 'paid'}:${p.id}:${kind}`, since = (p: Paid) => (p.free ? round : sql`${p.day}::date`);
 
 /** Counts one more, and says who has had enough: this player, or everybody. What is refused is not counted, or one player could use up everybody's day.
     own: with keys of their own they may go on for ten times as long, and take nothing from the others.
     friend: the id of a friend's key. It has a share of its own, and what everybody else has used up does not matter. paid: the same goes for a pass. */
 export async function limited(kind: Kind, player: string, headers: Headers, { own = false, friend = null, paid = null }: { own?: boolean; friend?: string | null; paid?: Paid | null }): Promise<'you' | 'all' | null> {
-  if (paid?.free) (friend = paid.id), (paid = null);
   const [one, address, share] = LIMITS[kind].map((n) => (own ? n * 10 : paid ? n * PAYER : n)), what = own ? `own-${kind}` : paid ? `paid-${kind}` : kind;
   let pot = `all:${what}`, all = own ? 2e9 : Math.ceil(share * EVERYBODY()), when = round;
-  if (paid && !own) (pot = `paid:${paid.id}:${kind}`), (all = one), (when = sql`${paid.day}::date`); // for as long as it is good, also past the hour when the others get new ones
+  if (paid && !own) (pot = purse(paid, kind)), (all = one), (when = since(paid)); // for as long as it is good, also past the hour when the others get new ones
   else if (friend) (pot = `friend:${friend}:${kind}`), (all = one * FRIEND);
   const add = (k: string, max: number, after = sql`true`, day = round) => sql`insert into usage (day, key, n) select ${day}, ${k}, 1 where ${max}::int > 0 and ${after} on conflict (day, key) do update set n = usage.n + 1 where usage.n < ${max}::int returning 1`;
   const [r] = await rows<{ you: number; all: number }>(sql`
@@ -97,10 +100,9 @@ export async function ranDry(account: 'claude' | 'voice') {
 }
 /** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, or an account of ours is empty. friend, paid: as in limited(). */
 export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'all' | 'you' | 'dry' | null> {
-  if (paid?.free) (friend = paid.id), (paid = null);
   const [r] = await rows<{ shut: boolean; used: number | null; one: number | null; key: number | null; pass: number | null; dry: number | null }>(sql`
     select ${isShut} as shut, (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one,
-           (select n from usage where day = ${paid?.day ?? null}::date and key = ${`paid:${paid?.id}:turn`}) as pass,
+           (select n from usage where day = ${paid ? since(paid) : sql`null`} and key = ${paid && purse(paid, 'turn')}) as pass,
            (select n from usage where day = ${round} and key = ${`friend:${friend}:turn`}) as key, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
   if (paid) return (r.pass || 0) >= PAYING ? 'you' : empty(r.dry);
   if (!friend && (r.shut || (r.used || 0) >= EVERYBODY())) return 'all';

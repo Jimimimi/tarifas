@@ -149,18 +149,18 @@ export class Vehicles {
     this.goods = [3, 2, 1].map((level) => body(GOODS, level));
     this.big = Object.fromEntries(Object.entries(HEAVY).map(([k, make]) => [k, [2, 1, 0].map(make)]));
     this.steel = heavyMaterial(mats);
-    // roof signs, seven by seven: the word, the numbers of the licences, and what a police car says
+    // roof signs, eleven by eleven: the word, the numbers of the licences (up to LAST in lib/settings.ts), and what a police car says
     const c = document.createElement('canvas'), x = c.getContext('2d');
-    c.width = 7 * 256;
-    c.height = 7 * 96;
+    c.width = 11 * 192;
+    c.height = 11 * 72;
     x.fillStyle = '#fff';
     x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = '#111';
     x.textAlign = 'center';
-    for (let i = 0; i < 49; i++) {
-      const word = i === 48 ? 'ΑΣΤΥΝΟΜΙΑ' : !i && 'ΤΑΞΙ';
-      x.font = word ? `800 ${i ? 60 : 76}px "Avenir Next Condensed", "Arial Narrow", Arial` : '900 112px Arial';
-      x.fillText(word || i, (i % 7) * 256 + 128, Math.floor(i / 7) * 96 + (i === 48 ? 69 : i ? 88 : 75), 236);
+    for (let i = 0; i < 121; i++) {
+      const word = i === 120 ? 'ΑΣΤΥΝΟΜΙΑ' : !i && 'ΤΑΞΙ';
+      x.font = word ? `800 ${i ? 45 : 57}px "Avenir Next Condensed", "Arial Narrow", Arial` : '900 84px Arial';
+      x.fillText(word || i, (i % 11) * 192 + 96, Math.floor(i / 11) * 72 + (i === 120 ? 52 : i ? 66 : 56), 177);
     }
     const sign = new THREE.CanvasTexture(c);
     sign.anisotropy = 8;
@@ -285,12 +285,12 @@ export class Vehicles {
             float amber = fill(rr(lp - vec2(.14, -.025), vec2(.07, .03), .01)) * front + fill(rr(tp - vec2(.115, 0.), vec2(.085, .055), .02)) * rear;
             base = mix(base, vec3(.4, .06, 0.), ind * min(amber, 1.));
             fE = mix(fE, ${AMBER}, ind * min(amber, 1.)); // large and orange enough to see from down the street that somebody stands there with both of them on
-            ${I.goods || I.tall ? '' : `if (licence > 62.5) {
+            ${I.goods || I.tall ? '' : `if (licence > 126.5) {
               // the police: white, a blue band with the word on it
               float band = fill(abs(p.y - .66) - .085) * side; base = mix(base, vec3(.01, .06, .32), band * step(L1 + .3, p.x) * step(p.x, L0 - .35));
               vec2 u = vec2(((p.z > 0. ? p.x : -p.x) + (p.z > 0. ? .1 : -.1)) / 1.7 + .5, (p.y - .66) / .3 + .5);
               vec2 dx = dFdx(u), dy = dFdy(u);
-              float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(6., 0.) + u) / 7., dx / 7., dy / 7.).r : 0.;
+              float t = abs(u.x - .5) < .49 && abs(u.y - .5) < .45 ? 1. - textureGrad(tSign, (vec2(10., 0.) + u) / 11., dx / 11., dy / 11.).r : 0.;
               base = mix(base, vec3(.85), t * side);
             }`}
             // plates
@@ -310,14 +310,14 @@ export class Vehicles {
           fR = mix(fR, .04, glass); fR = mix(fR, .3, trim); fCoat = mix(fCoat, .6, max(glass, trim));
           if (kind == 3) {
             vec2 u = vec2((n.x > 0. ? -p.z : p.z) / .36 + .5, (p.y - ${f(I.signY)}) / .125 + .5);
-            vec2 cell = vec2(mod(licence, 7.), 6. - floor(licence / 7.));
-            float t = abs(n.x) > .5 && licence < 62.5 ? texture2D(tSign, (cell + clamp(u, .02, .98)) / 7.).r : 1.;
+            vec2 cell = vec2(mod(licence, 11.), 10. - floor(licence / 11.));
+            float t = abs(n.x) > .5 && licence < 126.5 ? texture2D(tSign, (cell + clamp(u, .02, .98)) / 11.).r : 1.;
             if (licence > .5) t = smoothstep(.3, .7, t); // to be read from afar
             // the number of a player: white and lit while the cab is free, dark while somebody is in it
             float taken = mod(floor(says / 16.), 2.);
             base = (licence > .5 ? mix(vec3(.9, .9, .86), vec3(.34, .34, .32), taken) : vec3(.95, .68, .04)) * t;
             fE += base * (licence > .5 ? (1. - taken) * (.3 + .3 * uNight) + .05 * uNight : .12 + 1.5 * uNight);
-            if (licence > 62.5) base = vec3(.02, .08, .55), fE = vec3(.01, .06, .6) * (.4 + uNight);
+            if (licence > 126.5) base = vec3(.02, .08, .55), fE = vec3(.01, .06, .6) * (.4 + uNight);
           }
           diffuseColor.rgb = base;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fR;')

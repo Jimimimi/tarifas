@@ -1,7 +1,7 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
 import type { Driver } from '../lib/city';
-import { DEFAULTS, EXTRA, MOST, type Settings } from '../lib/settings';
+import { DEFAULTS, EXTRA, LAST, MOST, type Settings } from '../lib/settings';
 import { type Eta, etas } from './eta';
 import { type Spawn, spawn } from './spawns';
 import type { Driver as AtWheel } from './traffic';
@@ -106,7 +106,12 @@ export class City {
   private all(...states: Person['state'][]) {
     return [...this.people.values()].filter((p) => states.includes(p.state));
   }
+  /** Has a pass that is still good, bought or given. It is this that counts, not the number on the roof: whoever types in a code in the middle of a shift leaves their free place to the next one, and whoever's time is up takes one. */
   private vip = (p: Person) => !!p.paid && p.paid.until > this.io.now();
+  /** Who holds one of the free places. */
+  private get usual() {
+    return this.all('drive', 'offer').filter((p) => !this.vip(p));
+  }
   /** Those still on the line, first in line first. Whoever has just lost the connection keeps the place but cannot be offered anything. */
   private queue() {
     return this.all('wait').sort((a, b) => +this.vip(b) - +this.vip(a) || a.since - b.since);
@@ -115,28 +120,28 @@ export class City {
   private near = (p: Person) => !p.lost || this.io.now() - p.lost <= T.lost;
   /** Could take a licence this very moment, if there were one. */
   private ready = (p: Person) => !p.lost && (!this.shut || p.free || this.vip(p));
-  /** Somebody waits who would get this one's licence. The numbers for those who have paid go to nobody else. */
+  /** Somebody waits who would get this one's place. Nobody gets that of somebody with a pass. */
   private wanted(p: Person, waiting: Person[]) {
-    return waiting.some((w) => this.ready(w) && (p.licence <= MOST || this.vip(w)));
+    return !this.vip(p) && waiting.some(this.ready);
   }
-  /** Whether somebody who pays now would get in at once: not if the last numbers are taken, waited for, or kept for others who are at the till. */
+  /** Whether somebody who pays now would get in at once: not if there are EXTRA of them, with those who are at the till. */
   get room() {
     for (const [id, since] of this.tills) if (this.io.now() - since > T.till) this.tills.delete(id);
-    return new Set([...this.all('drive', 'offer').filter((p) => p.licence > MOST), ...this.all('wait').filter(this.vip)].map((p) => p.id).concat(...this.tills.keys())).size < EXTRA;
+    return new Set([...this.people.values()].filter(this.vip).map((p) => p.id).concat(...this.tills.keys())).size < EXTRA;
   }
-  /** Somebody wants to pay: keeps a number for them meanwhile. False if there is none. */
+  /** Somebody wants to pay: keeps a place for them meanwhile. False if there is none. */
   reserve(id: string) {
     if (!this.room && !this.tills.has(id)) return false;
     this.tills.set(id, this.io.now());
     return true;
   }
-  /** All the payments whose money went back and that would still be good. Who came in with one is like everybody else from now on. */
+  /** All the payments whose money went back and that would still be good. Who came in with one has to queue like everybody else. */
   refund(which: string[]) {
     this.returned = new Set(which);
     for (const p of [...this.people.values()]) {
       if (!p.paid || !this.returned.has(p.paid.which)) continue;
       p.paid = null;
-      if (p.licence > MOST) this.out(p.id, 'refund');
+      if (p.state !== 'wait') this.out(p.id, 'refund');
     }
   }
   get counts() {
@@ -169,7 +174,7 @@ export class City {
     if (+issued > this.born || now - +issued > (wait ? T.nap : T.ticket) || (!wait && now - this.born > T.lost)) return;
     this.back.add(p.id);
     p.since = +since;
-    if (wait || held.includes(+licence) || (now - this.born >= T.grace && +licence <= MOST && held.filter((l) => l <= MOST).length >= this.settings.licences)) return;
+    if (wait || held.includes(+licence) || (now - this.born >= T.grace && !this.vip(p) && this.usual.length >= this.settings.licences)) return;
     Object.assign(p, { state, licence: +licence, ...(state === 'drive' ? { started: +since } : { offered: now }) });
   }
   take(id: string) {
@@ -242,19 +247,21 @@ export class City {
   private settle(beat = false) {
     const now = this.io.now(), queue = this.queue(), open = now - this.born >= T.grace;
     if (open) {
-      const held = new Set(this.all('drive', 'offer').map((p) => p.licence)), usual = [...held].filter((l) => l <= MOST).length;
-      const hand = (who: (p: Person) => boolean, licence: number, last: number) => {
+      const held = new Set(this.all('drive', 'offer').map((p) => p.licence)), usual = this.usual.length;
+      /** from: where to look for a number first. Those with a pass begin after the others, so that the low ones are there for them. */
+      const hand = (who: (p: Person) => boolean, from: number) => {
         const i = queue.findIndex(who);
-        while (held.has(licence)) licence++;
-        if (i < 0 || licence > last) return false;
+        let licence = from;
+        for (let n = 0; n < LAST && held.has(licence); n++) licence = (licence % LAST) + 1;
+        if (i < 0 || held.has(licence)) return false;
         const [p] = queue.splice(i, 1);
         held.add(licence);
         Object.assign(p, { state: 'offer', licence, offered: now, hurry: 0, told: '', ticketAt: 0, spawn: null });
         if (p.hope) this.io.waited?.(p.hope.place, p.hope.eta, (now - p.hope.at) / 60_000), (p.hope = null);
         return true;
       };
-      while (hand((p) => this.ready(p) && this.vip(p), MOST + 1, MOST + EXTRA)); // they take nothing from those who wait
-      for (let free = this.settings.licences - usual; free > 0 && hand(this.ready, 1, MOST); free--);
+      for (let room = EXTRA - (held.size - usual); room > 0 && hand((p) => this.ready(p) && this.vip(p), MOST + 1); room--); // they take nothing from those who wait
+      for (let free = this.settings.licences - usual; free > 0 && hand((p) => this.ready(p) && !this.vip(p), 1); free--);
     }
     const line = queue.filter(this.near);
     if (open) this.guess(now, line);
@@ -280,7 +287,7 @@ export class City {
     const ago = now - this.guessed, due = ago >= T.guess;
     if (!queue.length || (!due && (ago < T.soon || queue.every((p) => p.eta !== undefined)))) return;
     this.guessed = now;
-    const told = this.shut ? [] : etas(this.all('drive', 'offer').filter((p) => p.licence <= MOST).map((p) => (p.state === 'drive' ? (now - p.started) / 60_000 : 0)), queue.length, this.settings.licences, this.shifts, this.io.chance);
+    const told = this.shut ? [] : etas(this.usual.map((p) => (p.state === 'drive' ? (now - p.started) / 60_000 : 0)), queue.length, this.settings.licences, this.shifts, this.io.chance);
     queue.forEach((p, i) => {
       if (!due && p.eta !== undefined) return;
       p.eta = told[i] || null;

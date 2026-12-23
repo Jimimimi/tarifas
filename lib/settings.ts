@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { settings } from '../db/schema';
 import { db, rows } from './db';
 
-export const MOST = 20; // licences there can ever be
-export const EXTRA = 20; // more of them, with the numbers after those, for people who have paid to get in at once (lib/pay.ts)
+export const MOST = 20; // who can play for nothing at the same time, at most
+export const EXTRA = 99; // with a code (lib/codes.ts), who do not count towards those. Only so many because of the machine, and of the numbers on the roofs: nobody should ever meet this limit
+export const LAST = MOST + EXTRA; // the highest number there is
 const Settings = z.object({
   licences: z.number().int().min(1).max(MOST).catch(MOST),
   radio: z.number().catch(0), // when it was switched on, or 0: everybody is asked again after each time

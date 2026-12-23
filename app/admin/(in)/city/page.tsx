@@ -37,12 +37,12 @@ function Item({ d, radio }: { d: Driver; radio: boolean }) {
 
 export default async function Page() {
   await requireAdmin();
-  const [{ licences, radio }, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]), usual = city?.drivers.filter((d) => d.licence <= MOST).length || 0, extra = (city?.drivers.length || 0) - usual;
+  const [{ licences, radio }, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
   return (
     <>
       <div className="head">
         <h1>Η πόλη</h1>
-        <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν ${usual} από ${city.licences}${extra ? `, και ${extra} με κωδικό` : ''}, περιμένουν ${city.waiting}`}</p>
+        <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν δωρεάν ${usual} από ${city.licences}${extra ? `, και ${extra} με κωδικό` : ''}, περιμένουν ${city.waiting}`}</p>
       </div>
       <div className="forms">
         <Licences now={licences} most={MOST} />

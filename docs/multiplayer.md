@@ -88,13 +88,20 @@ It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9
 
 ## Paying to be in at once
 
-Two euros: in at once, and 24 hours without a queue and without being put out. Nothing on the page mentions it unless both keys of Stripe are there.
+The rules:
+
+- Whoever has a code that is still good can always play: before 19:00, when the free conversations are used up, and however many wait.
+- A code can be bought at any time, for €2.50 (`CENTS` in `lib/pay.ts`). It is good for 24 hours.
+- Every day at 19:00 there are new conversations for everybody else, until `DAILY_ANSWERS` are used up.
+- At most 20 play for nothing at the same time (`/admin/city`). Whoever has a code does not count, bought or given.
+
+Nothing on the page mentions it unless both keys of Stripe are there.
 
 **Whoever pays gets a code**, like `AEHK-3479`, and so does whoever an admin gives one to in `/admin/codes`, for nothing: friends, journalists, presents, tests. All codes are alike for the city. They are in the table `passes`, with their kind, and `lib/codes.ts` makes and reads them. A free one can be good for up to a year, from when it is first typed in, and works without Stripe. «Έχω κωδικό» is in the menu and in the queue.
 
 - **Closing the game:** `/admin/city` closes it until 19:00, when it opens by itself. For everybody without a code it is the same as when the day's conversations are used up: the closed page with the countdown.
-- **Nobody in the queue loses by it.** Whoever has paid gets one of 20 extra licences, 21 to 40. If those are all taken they are first in the queue, and `/pay/start` sells nothing while there is no room.
-- **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. When the conversations of the day are used up theirs go on, up to 450 answers for a pass.
+- **Nobody in the queue loses by it.** What counts is who has a code, not the number on the roof: the 20 are those without one. So whoever types in a code while driving leaves a free place to the queue, and whoever's 24 hours end while driving takes one. There is room for 99 with a code (`EXTRA`), because of the machine and of the numbers on the roofs. Beyond that `/pay/start` sells nothing, and they are first in the queue.
+- **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. Their conversations are their own, up to 1500 answers for 24 hours (`PAYING`), or a day for a code that was given: more than ten hours of talking without a break, so only a program or a code that is passed around gets there.
 - **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.
 - **Stripe is also the seller** («Sold through Link», its Managed Payments): it charges and pays the VAT, sends the receipt, and may give money back by itself. That costs 3.5% on top of the usual fee. The price has the VAT in it. Stripe accepts no words of ours next to the button there, so what one agrees to is in the description of the product and in `/oroi`.
 - **There are no accounts**, so a pass belongs to a browser. Its code, or the link with it (`/?code=…`), takes it to another one, and it is in one cab at a time.

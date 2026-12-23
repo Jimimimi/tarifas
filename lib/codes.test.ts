@@ -3,7 +3,7 @@ import { before, test } from 'node:test';
 
 Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '', DAILY_ANSWERS: '3' });
 const { db } = await import('./db'), { allow, drop, everyCode, give, make, read, shown } = await import('./codes');
-const { claim, grant, held, sales } = await import('./pay'), { FRIENDLY, closed, limited } = await import('./guard');
+const { claim, grant, held, sales } = await import('./pay'), { PAYING, closed, limited } = await import('./guard');
 
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');
@@ -66,6 +66,6 @@ test("with a free code one talks on when everybody's conversations are used up, 
   for (let i = 0; i < 5; i++) assert.equal(await limited('turn', B, from(2), { paid: pass }), null);
   assert.equal((await everyCode()).find((c) => c.id === pass.id)!.said, 5);
   let n = 5; // one after the other, two players use up what the code is good for in a day
-  for (const who of [B, C, D]) while (n < 400 && (await limited('turn', who, from(3), { paid: pass })) === null) n++;
-  assert.equal(n, FRIENDLY);
+  for (const who of [B, C, D]) while (n < PAYING + 9 && (await limited('turn', who, from(3), { paid: pass })) === null) n++;
+  assert.equal(n, PAYING);
 });

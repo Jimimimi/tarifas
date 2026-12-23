@@ -100,7 +100,7 @@ if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
 city.parked = (...a) => vehicles.parked(...a);
 city.lods.push(...vehicles.parkedLods(scene, Q.near));
-const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 40, camera);
+const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 120, camera);
 const others = new Others(clock, { len: vehicles.len[0], paint: TAXI });
 const people = new People(scene, mats, city, nav, Q.people);
 people.traffic = traffic; // they look before they cross ...

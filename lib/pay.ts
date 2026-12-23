@@ -1,4 +1,4 @@
-// Two euros, and somebody is in the city at once and for 24 hours. The money is Stripe's business: here is only who has paid and until when.
+// Two and a half euros, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not. The money is Stripe's business: here is only who has paid and until when.
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { passes } from '../db/schema';
@@ -8,7 +8,7 @@ import { seal, type Paid } from './guard';
 import { key } from './keys';
 import { SITE } from './site';
 
-export const CENTS = 200, HOURS = 24;
+export const CENTS = 250, HOURS = 24;
 const WHAT = 'tarifas-24h'; // the same account at Stripe may sell other things
 
 const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });
@@ -24,7 +24,7 @@ export async function checkout(player: string) {
     mode: 'payment',
     managed_payments: { enabled: true },
     line_items: [{ quantity: 1, price_data: {
-      currency: 'eur', unit_amount: CENTS, tax_behavior: 'inclusive', // two euros are two euros: left out, the VAT comes on top
+      currency: 'eur', unit_amount: CENTS, tax_behavior: 'inclusive', // the price is the price: left out, the VAT comes on top
       product_data: {
         name: `Ταρίφας: ${HOURS} ώρες χωρίς ουρά`, tax_code: 'txcd_10201003', // a video game, streamed, for a limited time
         description: `Μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν. Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${HOURS} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
