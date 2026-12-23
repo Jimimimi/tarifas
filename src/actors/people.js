@@ -1,6 +1,7 @@
 // Pedestrians, people hailing a cab, and the passenger in the back seat.
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
+import { ZEBRA } from '../game/nav.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // slot: 0 skin, 1 top, 2 trousers, 3 hair, 4 shoes, 5 umbrella, 6 bag
@@ -304,7 +305,8 @@ export class People {
   /** Where the zebra crosses a street at one of its ends, if it has one there. */
   zebra(e, end) {
     const n = end ? e.b : e.a, N = this.nav.nodes[n];
-    if (!N.cl || e.len <= 26 || (N.deg || 0) < 3) return null;
+    if (N.cl && N.deg === 2) return end ? e.len - 0.5 : 0.5; // in the middle of a block it lies across the node itself
+    if (!N.cl || e.len <= ZEBRA || (N.deg || 0) < 3) return null;
     let m = 0;
     for (const o of N.all) if (o !== e) m = Math.max(m, o.hw);
     return end ? e.len - m - 3.2 : m + 3.2;
@@ -363,7 +365,7 @@ export class People {
         const fine = roads.every((r) => {
           const q = r.s < r.e.len / 2 ? 0 : 1, N = nav.nodes[(r.node = q ? r.e.b : r.e.a)], z = this.zebra(r.e, q), off = q ? r.e.len - r.s : r.s;
           r.sig = N.cl;
-          if ((N.deg || 0) < 3) return false; // not in the middle of a block
+          if ((N.deg || 0) < 3 && !N.cl) return false; // not in the middle of a block, unless there are lights for it
           if (z !== null) return Math.abs(r.s - z) < 3.5; // where there is a zebra, use it
           return off < N.hw + 9 && (N.cl || (r.e.cls > 2 && r.to - r.from < 11)); // big avenues only at the lights
         });
@@ -385,7 +387,7 @@ export class People {
     for (const r of p.link.roads) {
       const from = r.from / 1.3, till = (r.to + 0.6) / 1.3;
       if (r.sig) {
-        if (nav.signal(r.node, r.dx, r.dz, t + from) !== 2 || nav.signal(r.node, r.dx, r.dz, t + till) !== 2 || nav.signal(r.node, r.dx, r.dz, t) !== 2) return false;
+        if ([0, from, till].some((s) => nav.signal(r.e, r.node === r.e.b ? 1 : -1, t + s) !== 2)) return false;
         continue;
       }
       const [mx, mz] = nav.at(r.e, r.s, 1), hurry = p.wait > 9;

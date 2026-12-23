@@ -915,7 +915,7 @@ function detail(c, i, j) {
   const signals = [];
   for (let k = 0; k < G.length; k += 5) {
     const x = G[k] * Q, z = G[k + 1] * Q;
-    signals.push([x, H(ox + x, oz + z) + KERB, z, G[k + 2] / 1000, G[k + 3], G[k + 4]]);
+    signals.push([x, H(ox + x, oz + z) + KERB, z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
   }
   const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0))) : null;
   return {

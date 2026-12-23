@@ -78,6 +78,8 @@ for (let gy = 0; gy < GRID; gy++) {
   node["addr:housenumber"];
   node["natural"="tree"];
   node["highway"="traffic_signals"];
+  node["highway"="crossing"]["crossing"="traffic_signals"];
+  node["highway"="crossing"]["crossing:signals"="yes"];
   way["leisure"~"^(park|garden|pitch|playground|stadium|sports_centre)$"];
   way["landuse"~"^(grass|forest|cemetery|recreation_ground|meadow|village_green)$"];
   way["natural"~"^(wood|scrub|water|bare_rock|grassland)$"];

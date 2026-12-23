@@ -5,6 +5,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
+import { posts } from './posts.mjs';
+import { ZEBRA } from '../src/game/nav.js';
 
 const SC = 100; // clipper works in whole centimetres
 const Q = 50; // stored units per metre
@@ -147,6 +149,45 @@ const segDist = (x, z, a, b) => {
   return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
 };
 
+/** Is a point inside a house? */
+function houses(buildings) {
+  const bh = new G.Hash(20);
+  for (const b of buildings) bh.insert(...b.bb, b);
+  return (x, z, except) => {
+    for (const b of bh.query(x, z, x, z))
+      if (b !== except && x >= b.bb[0] && x <= b.bb[2] && z >= b.bb[1] && z <= b.bb[3] && G.pointInRing(x, z, b.rings[0])) return true;
+    return false;
+  };
+}
+/** The asphalt of some streets, the islands in it, and how far a point is from it as it is really drawn; negative = on it. */
+function paved(edges, ox, oz) {
+  const lines = edges.map((e) => [toC(e.pts, ox, oz), e]);
+  let asphalt = ribbons(lines.map(([p, e]) => [p, e.hw]));
+  let islands = [];
+  if (asphalt.length) {
+    const closed = offset(offset(asphalt, 2, CLOSED), -2, CLOSED); // rounds the kerb at corners
+    // ... but the strip between the two sides of an avenue stays a kerbed island
+    const gaps = offset(op(ctDifference, closed, asphalt), -0.32, CLOSED);
+    islands = gaps.length ? offset(gaps, 0.32, CLOSED).filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 7 * SC * SC) : [];
+    asphalt = islands.length ? op(ctDifference, closed, islands) : op(ctUnion, closed);
+  }
+  const kerbLines = new G.Hash(8), rows = new Map();
+  for (const ring of asphalt)
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length], s = [a.X / SC + ox, a.Y / SC + oz, b.X / SC + ox, b.Y / SC + oz];
+      kerbLines.insert(Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3]), s);
+      for (let k = Math.floor(Math.min(s[1], s[3]) / 4); k <= Math.floor(Math.max(s[1], s[3]) / 4); k++) rows.has(k) ? rows.get(k).push(s) : rows.set(k, [s]);
+    });
+  const roadDist = (x, z, R = 3) => {
+    let d = R, inside = false;
+    for (const s of kerbLines.query(x - R, z - R, x + R, z + R)) d = Math.min(d, segDist(x, z, [s[0], s[1]], [s[2], s[3]]));
+    for (const s of rows.get(Math.floor(z / 4)) || []) if (s[1] > z !== s[3] > z && x < ((s[2] - s[0]) * (z - s[1])) / (s[3] - s[1]) + s[0]) inside = !inside;
+    return inside ? -d : d;
+  };
+  return { lines, asphalt, islands, roadDist };
+}
+const H = G.makeHeight(workerData.heights);
+
 function build(c) {
   const ox = G.X0 + c.i * G.CHUNK, oz = G.Z0 + c.j * G.CHUNK;
   const S = G.CHUNK;
@@ -155,13 +196,7 @@ function build(c) {
   const q3 = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
   const rect = [[{ X: 0, Y: 0 }, { X: S * SC, Y: 0 }, { X: S * SC, Y: S * SC }, { X: 0, Y: S * SC }]];
 
-  const bh = new G.Hash(20);
-  for (const b of c.buildings) bh.insert(...b.bb, b);
-  const inB = (x, z, except) => {
-    for (const b of bh.query(x, z, x, z))
-      if (b !== except && x >= b.bb[0] && x <= b.bb[2] && z >= b.bb[1] && z <= b.bb[3] && G.pointInRing(x, z, b.rings[0])) return true;
-    return false;
-  };
+  const inB = houses(c.buildings);
   const rh = new G.Hash(20);
   for (const e of c.edges)
     for (let k = 1; k < e.pts.length; k++) {
@@ -176,32 +211,9 @@ function build(c) {
   };
 
   // ---- surfaces: an exact partition of the chunk, so nothing overlaps or flickers
-  const lines = c.edges.map((e) => [toC(e.pts, ox, oz), e]);
-  let asphalt = ribbons(lines.map(([p, e]) => [p, e.hw]));
-  let islands = [];
-  if (asphalt.length) {
-    const closed = offset(offset(asphalt, 2, CLOSED), -2, CLOSED); // rounds the kerb at corners
-    // ... but the strip between the two sides of an avenue stays a kerbed island
-    const gaps = offset(op(ctDifference, closed, asphalt), -0.32, CLOSED);
-    islands = gaps.length ? offset(gaps, 0.32, CLOSED).filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 7 * SC * SC) : [];
-    asphalt = islands.length ? op(ctDifference, closed, islands) : op(ctUnion, closed);
-  }
+  const { lines, asphalt, islands, roadDist } = paved(c.edges, ox, oz);
   let walks = ribbons(lines.map(([p, e]) => [p, e.hw + e.walk]));
   if (islands.length) walks = op(ctUnion, walks.concat(islands));
-  // How far a point is from the asphalt as it is really drawn; negative = on it.
-  const kerbLines = new G.Hash(8), rows = new Map();
-  for (const ring of asphalt)
-    ring.forEach((a, i) => {
-      const b = ring[(i + 1) % ring.length], s = [a.X / SC + ox, a.Y / SC + oz, b.X / SC + ox, b.Y / SC + oz];
-      kerbLines.insert(Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3]), s);
-      for (let k = Math.floor(Math.min(s[1], s[3]) / 4); k <= Math.floor(Math.max(s[1], s[3]) / 4); k++) rows.has(k) ? rows.get(k).push(s) : rows.set(k, [s]);
-    });
-  const roadDist = (x, z, R = 3) => {
-    let d = R, inside = false;
-    for (const s of kerbLines.query(x - R, z - R, x + R, z + R)) d = Math.min(d, segDist(x, z, [s[0], s[1]], [s[2], s[3]]));
-    for (const s of rows.get(Math.floor(z / 4)) || []) if (s[1] > z !== s[3] > z && x < ((s[2] - s[0]) * (z - s[1])) / (s[3] - s[1]) + s[0]) inside = !inside;
-    return inside ? -d : d;
-  };
   const pedW = { pedestrian: 3.6, footway: 1.1, path: 0.8, steps: 1.3, cycleway: 1.2, track: 1.4 };
   const ped = ribbons(c.peds.filter((p) => !p.area).map((p) => [toC(p.pts, ox, oz), pedW[p.kind]]))
     .concat(c.peds.filter((p) => p.area).map((p) => orient(toC(p.pts, ox, oz))));
@@ -301,7 +313,14 @@ function build(c) {
     }
   };
   const planted = new G.Hash(8);
+  // the head of a small tree hangs just where a light is looked for: none by a post, nor on the last bit of the way to it
+  const views = new G.Hash(8);
+  for (const { sight: [x, z, u, w] } of c.lights) {
+    const v = [x + (u - x) * 0.45, z + (w - z) * 0.45, u, w];
+    views.insert(Math.min(v[0], u) - 1.5, Math.min(v[1], w) - 1.5, Math.max(v[0], u) + 1.5, Math.max(v[1], w) + 1.5, v);
+  }
   const plant = (x, z, gap) => {
+    for (const v of views.query(x, z, x, z)) if (segDist(x, z, [v[0], v[1]], [v[2], v[3]]) < 1.4) return false;
     for (const t of planted.query(x - gap, z - gap, x + gap, z + gap)) if (Math.hypot(t[0] - x, t[1] - z) < gap) return false;
     planted.insert(x, z, x, z, [x, z]);
     return true;
@@ -312,7 +331,7 @@ function build(c) {
     let parkR = 0, parkL = 0;
     if (e.cls === 4) (parkR = wide >= 6.2 ? 1 : 0), (parkL = wide >= 8.2 ? 1 : 0);
     else if (e.cls === 3 && !e.lanes) (parkR = wide >= 7.6 ? 1 : 0), (parkL = 0);
-    const zebraA = e.sa && e.len > 26, zebraB = e.sb && e.len > 26;
+    const zebraA = e.sa && e.len > ZEBRA, zebraB = e.sb && e.len > ZEBRA;
     const from = e.ta + (zebraA ? 4.6 : 0), to = e.len - e.tb - (zebraB ? 4.6 : 0);
     if (e.cls <= 3 && to - from > 6) {
       const free = wide - (parkR + parkL) * 2;
@@ -326,19 +345,12 @@ function build(c) {
       } else runLine(e, shift, from, to, 3, 3, 0.12, 0);
       if (e.cls <= 1) for (const s of [-1, 1]) runLine(e, s * (e.hw - 0.3), from, to, 6, 0, 0.12, s > 0 && e.lanes >= 3 ? 1 : 0);
     }
-    for (const [on, node, incoming] of [[zebraA, e.ta, !e.one], [zebraB, e.len - e.tb, true]]) {
+    for (const [on, node] of [[zebraA, e.ta], [zebraB, e.len - e.tb]]) {
       if (!on) continue;
       const dir = node === e.ta ? 1 : -1;
       const [x, z, dx, dz] = along(e.pts, node + dir * 1.6);
       for (let l = -e.hw + 0.5; l <= e.hw - 0.4; l += 1)
         line(x - dz * l - dx * 1.4, z + dx * l - dz * 1.4, x - dz * l + dx * 1.4, z + dx * l + dz * 1.4, 0.5, 0);
-      if (incoming) {
-        const [sx, sz, sdx, sdz] = along(e.pts, node + dir * 4.1);
-        // Only across the half of the road that approaches the junction.
-        const l0 = e.one ? -e.hw + 0.3 : dir < 0 ? 0.1 : -e.hw + 0.3;
-        const l1 = e.one ? e.hw - 0.3 : dir < 0 ? e.hw - 0.3 : -0.1;
-        line(sx - sdz * l0, sz + sdx * l0, sx - sdz * l1, sz + sdx * l1, 0.4, 0);
-      }
     }
     // parked cars
     for (const [on, s] of [[parkR, 1], [parkL, -1]]) {
@@ -385,11 +397,14 @@ function build(c) {
         const [x, z, dx, dz] = along(e.pts, d);
         const off = s * (e.hw + 0.35);
         const px = x - dz * off, pz = z + dx * off;
-        if (!mine(px, pz) || inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18) continue;
+        if (!mine(px, pz) || inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18 || c.lights.some((l) => Math.hypot(l.x - px, l.z - pz) < 0.9)) continue;
         lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
       }
     }
   }
+  for (const { x, z, dx, dz, hw } of c.crossings)
+    for (let l = -hw + 0.5; l <= hw - 0.4; l += 1) line(x - dz * l - dx * 1.5, z + dx * l - dz * 1.5, x - dz * l + dx * 1.5, z + dx * l + dz * 1.5, 0.5, 0);
+  for (const l of c.stopLines) line(...l, 0.4, 0);
   for (const [x, z] of c.trees)
     if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), 0, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
   // park and hillside trees on a jittered lattice
@@ -419,22 +434,12 @@ function build(c) {
 
   // ---- junctions: signals and street name signs
   const signals = [], signs = [];
+  // what it shows, whether it hangs on a post that is there already, and how long its arm is in quarters of a metre
+  let astray = 0;
+  for (const l of c.lights) if (mine(l.x, l.z)) (astray += roadDist(l.x, l.z) < 0.1 || inB(l.x, l.z) ? 1 : 0), signals.push(rel(l.x, ox), rel(l.z, oz), q3(l.a), l.cl, l.ph + (l.bare ? 4 : 0) + l.arm * 4 * 8);
   for (const n of c.nodes) {
     if (!mine(n.x, n.z)) continue;
     const arms = n.arms.slice().sort((a, b) => a.ang - b.ang);
-    if (n.sig)
-      for (const a of arms) {
-        if (!a.in || a.len < 26) continue;
-        let trim = 0;
-        for (const b of arms) if (b !== a) trim = Math.max(trim, b.hw);
-        trim += 1.6 + 4.1;
-        const cx = Math.cos(a.ang), cz = Math.sin(a.ang);
-        // the pole stands on the nearest bit of pavement to the right of the stop line
-        let x = 0, z = 0, ok = false;
-        for (let o = 0.45; o < 4 && !ok; o += 0.35) (x = n.x + cx * trim + cz * (a.hw + o)), (z = n.z + cz * trim - cx * (a.hw + o)), (ok = roadDist(x, z) > 0.2 && !inB(x, z));
-        if (!ok) continue;
-        signals.push(rel(x, ox), rel(z, oz), q3(a.ang), n.cl, Math.abs(Math.cos(a.ang - n.axis)) > 0.7 ? 0 : 1);
-      }
     let placed = 0;
     for (let i = 0; i < arms.length && placed < 2; i++) {
       const a = arms[i], b = arms[(i + 1) % arms.length];
@@ -651,11 +656,16 @@ function build(c) {
   fs.writeFileSync(path.join(workerData.out, `${c.i}_${c.j}.bin`), file);
   return [{
     MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: kerb.length / 4, marks: mark.length / 6, cars: cars.length / 4,
-    trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, signs: signs.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, wires: wires.length / 6,
+    trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, astray, signs: signs.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, wires: wires.length / 6,
   }, paths];
 }
 
 parentPort.on('message', (c) => {
+  if (c.stops) {
+    // the lights of one junction. Measured from the corner of a chunk, or the kerbs would come out a hair different from the ones that are drawn
+    const [x, z] = [G.X0, G.Z0].map((o, i) => o + Math.floor((c.stops[0].pts[0][i] - o) / G.CHUNK) * G.CHUNK);
+    return parentPort.postMessage({ lights: posts(c.stops, { ...paved(c.edges, x, z), inB: houses(c.buildings), H }) });
+  }
   const [stats, paths] = build(c);
   parentPort.postMessage({ i: c.i, j: c.j, stats, paths });
 });

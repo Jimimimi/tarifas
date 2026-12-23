@@ -109,11 +109,38 @@ export function lampGeometry() {
   return { metal: mergeGeometries([pole, arm, box(0.62, 0.1, 0.24, 1.8, 7.22, 0)]), head: box(0.5, 0.03, 0.18, 1.8, 7.155, 0) };
 }
 
-/** Traffic light facing +x (towards arriving drivers). */
+/** Traffic lights facing +x (towards arriving drivers), in the grey and dark green of Athens. The arm reaches one metre along +z and is
+    stretched to its length; the head on it is the same as the one on the post, `lift` metres higher. */
 export function signalGeometry() {
-  const metal = mergeGeometries([new THREE.CylinderGeometry(0.055, 0.07, 3.6, 8).translate(0, 1.8, 0), box(0.2, 0.98, 0.34, 0.02, 3.05, 0)]);
-  const lens = (y) => new THREE.CircleGeometry(0.115, 14).rotateY(Math.PI / 2).translate(0.13, y, 0);
-  return { metal, lens: [lens(3.36), lens(3.05), lens(2.74)] };
+  const coloured = (g, colour) => {
+    const c = new THREE.Color(colour);
+    g = g.toNonIndexed();
+    g.deleteAttribute('uv');
+    return g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
+  };
+  const GREEN = 0x1d3a30, BLACK = 0x0d1110, Y = [3.25, 2.95, 2.65], X = 0.2;
+  // a hood over every light: open at the bottom, and seen from inside as well
+  const hood = (y) => {
+    const g = new THREE.CylinderGeometry(0.142, 0.142, 0.2, 10, 1, true, -Math.PI * 0.72, Math.PI * 1.44).rotateZ(-Math.PI / 2).toNonIndexed(), inner = g.clone();
+    for (const a of Object.values(inner.attributes)) for (let i = 0; i < a.count; i += 3) for (let k = 0; k < a.itemSize; k++) {
+      const p = i * a.itemSize + k, q = (i + 2) * a.itemSize + k, v = a.array[p];
+      (a.array[p] = a.array[q]), (a.array[q] = v);
+    }
+    for (let i = 0; i < inner.attributes.normal.array.length; i++) inner.attributes.normal.array[i] *= -1;
+    return [coloured(g.translate(X + 0.2, y, 0), GREEN), coloured(inner.translate(X + 0.2, y, 0), BLACK)];
+  };
+  const lens = (y) => new THREE.CircleGeometry(0.125, 16).rotateY(Math.PI / 2).translate(X + 0.108, y, 0);
+  return {
+    post: mergeGeometries([new THREE.CylinderGeometry(0.052, 0.06, 3.48, 8).translate(0, 1.74, 0), new THREE.CylinderGeometry(0.085, 0.1, 0.3, 8).translate(0, 0.15, 0)]),
+    mast: mergeGeometries([new THREE.CylinderGeometry(0.075, 0.105, 5.9, 8).translate(0, 2.95, 0), new THREE.CylinderGeometry(0.13, 0.15, 0.35, 8).translate(0, 0.17, 0)]),
+    arm: new THREE.CylinderGeometry(0.045, 0.065, 1, 7).rotateX(Math.PI / 2).translate(0, 5.72, 0.5),
+    head: mergeGeometries([
+      coloured(box(0.18, 0.94, 0.33, X, 2.95, 0), GREEN), coloured(box(0.01, 0.9, 0.29, X + 0.093, 2.95, 0), BLACK),
+      ...[2.52, 3.38].map((y) => coloured(box(X, 0.05, 0.06, X / 2, y, 0), 0x5f6568)), ...Y.flatMap(hood),
+    ]),
+    lens: Y.map(lens),
+    lift: 5.72 - 3.38,
+  };
 }
 
 /** A scooter some way down the street: the same outline and colours in a hundred triangles. */
