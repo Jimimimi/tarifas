@@ -8,6 +8,7 @@ const EVERY = 95; // milliseconds: how often the city hears where the cab is
 const ALIVE = 10_000; // and that somebody is at the wheel
 const PATIENCE = 4000; // before we admit that nobody answers
 const AWAY = 170_000; // without touching anything: a little sooner than the city's own three minutes
+const OLD = 60_000; // after this long we ask again whether the city is open, and what pass they have
 const STORE = 'tarifas-city'; // has read what the black screen says
 
 const read = () => {
@@ -55,7 +56,17 @@ export class Licence {
     this.waited = false;
     this.door.calling();
     this.late();
+    this.line.known = this.doubted = false; // a page can be open for days, and a code runs out or comes meanwhile
+    if (performance.now() - this.g.fares.talk.looked > OLD) this.g.fares.talk.look(true).then(() => this.queued());
     this.line.join();
+  }
+  /** We are kept waiting, and the page believes that we have a pass: either it is over, and they can buy another one, or the city has not heard of it. */
+  async doubt() {
+    if (this.doubted) return;
+    this.doubted = true;
+    const { can } = this.g.fares.talk, now = await this.g.fares.talk.look(true);
+    if (now !== can && now.paid) this.line.renew();
+    else this.queued();
   }
   /** also: the second of the two buttons. */
   pressed(also) {
@@ -125,6 +136,7 @@ export class Licence {
     if (m.t === 'wait') {
       if (this.state === 'drive') this.stop();
       (this.state = 'wait'), (this.waited ||= !m.soon), (this.last = m);
+      if (g.fares.talk.can.paid && !m.soon) this.doubt();
       return this.paint();
     }
     if (m.t === 'offer') return this.offer(m);

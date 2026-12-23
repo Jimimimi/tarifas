@@ -124,10 +124,10 @@ export class City {
   private wanted(p: Person, waiting: Person[]) {
     return !this.vip(p) && waiting.some(this.ready);
   }
-  /** Whether somebody who pays now would get in at once: not if there are EXTRA of them, with those who are at the till. */
+  /** Whether somebody who pays now would get in at once: not if there are EXTRA of them, with some of those who are at the till. */
   get room() {
     for (const [id, since] of this.tills) if (this.io.now() - since > T.till) this.tills.delete(id);
-    return new Set([...this.people.values()].filter(this.vip).map((p) => p.id).concat(...this.tills.keys())).size < EXTRA;
+    return [...this.people.values()].filter(this.vip).length + this.tills.size / 5 < EXTRA; // most of those who look at the till go away again, and one too many is first in line
   }
   /** Somebody wants to pay: keeps a place for them meanwhile. False if there is none. */
   reserve(id: string) {
@@ -151,6 +151,7 @@ export class City {
   join(id: string, ticket?: string, free = false, paid: Bought | null = null) {
     const now = this.io.now(), old = this.people.get(id);
     if (paid && this.returned.has(paid.which)) paid = null; // the page has not heard of it yet
+    if (!paid && old && this.vip(old)) paid = old.paid; // from a page that was opened before they had it
     if (paid) this.tills.delete(id);
     if (paid) for (const o of [...this.people.values()]) if (o.id !== id && o.paid?.which === paid.which) this.out(o.id, 'elsewhere'); // the pass has moved to another browser
     if (old) {

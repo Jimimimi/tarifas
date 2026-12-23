@@ -43,8 +43,8 @@ test('Stripe is believed when the signature fits, and nobody else', async () => 
   await hear(done, sign(done));
   assert.equal(await left(B), 24);
   const some = say('charge.refunded', { payment_intent: 'pi_3', refunded: false }), all = say('charge.refunded', { payment_intent: 'pi_3', refunded: true });
-  await hear(some, sign(some));
-  assert.equal(await left(B), 24);
+  await hear(some, sign(some)); // the hours that were left: they are over
+  assert.equal(await left(B), 0);
   await hear(all, sign(all));
   assert.equal(await left(B), 0);
 });

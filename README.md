@@ -17,7 +17,7 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 ## Where things are
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
-- `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics, keys for friends and the adverts in the bus shelters, `app/(text)/aporrito` what is kept and how to delete it, `app/(text)/oroi` what one gets for two euros.
+- `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics, keys for friends and the adverts in the bus shelters, `app/(text)/aporrito` what is kept and how to delete it, `app/(text)/oroi` what one gets for their money.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up. `app/posters` which adverts hang, and the uploaded pictures.
 - `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `ads.ts` the adverts, `pay.ts` buying a code for 24 hours, `talk/` the voices and Claude, `news.ts` what passengers say about today's news, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
@@ -26,6 +26,6 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 
 ## What it costs
 
-Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/codes` are all access codes: those people get for paying, and those you make for friends, journalists or as a present. Whoever types one in needs no queue and can go on after that, up to 300 answers a day with a free one, and you can take it back. Set spending limits at Anthropic and ElevenLabs as well.
+Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/codes` are all access codes: those people get for paying, and those you make for friends, journalists or as a present. Whoever types one in needs no queue and can go on after that, up to 1500 answers (with a free one: a day), and you can take it back. Set spending limits at Anthropic and ElevenLabs as well.
 
 One conversation in three opens with today's news. Every three hours the web server reads the headlines of nine Greek sites, and Claude writes a line about each of the major events, three at most: at least three of the sites have to write about it. They go into the game by themselves: `/admin/news` shows each one with its headlines, takes it out, or has new ones written at once.

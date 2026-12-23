@@ -271,15 +271,18 @@ test('there is an end to them too, because of the machine: then whoever has paid
   assert.equal(c.last('late', 'offer')?.licence, 28);
   assert.equal(new Set([...c.city.people.values()].map((p) => p.licence)).size, EXTRA + 1);
 });
-test('nobody pays for a number that somebody else is about to pay for, or already waits for', () => {
+test('nobody pays for a place that others are about to pay for, of whom one in five does', () => {
   const c = open(1), pass = (which: string) => ({ until: c.t + DAY, which });
   for (let i = 2; i < EXTRA; i++) c.city.join(`p${i}`, undefined, false, pass(`x${i}`)), c.city.take(`p${i}`);
-  assert.deepEqual(['a', 'b', 'c', 'a'].map((id) => c.city.reserve(id)), [true, true, false, true]);
-  c.city.join('a', undefined, false, pass('a')); // has paid
-  assert.deepEqual([c.state('a'), c.city.reserve('c')], ['offer', false]);
-  c.wait(601); // b has thought better of it
+  const at = [...Array(10).keys()].map((i) => `a${i}`);
+  assert.deepEqual([...at, 'c', 'a0'].map((id) => c.city.reserve(id)), [...at.map(() => true), false, true]);
+  c.city.join('a0', undefined, false, pass('a')); // has paid
+  assert.deepEqual([c.state('a0'), c.city.reserve('c')], ['offer', false]);
+  c.city.take('a0');
+  c.wait(601); // the others have thought better of it
+  assert.equal(c.city.reserve('c'), true);
   c.city.join('d', undefined, false, pass('d')), c.city.take('d');
-  assert.deepEqual([c.state('d'), c.city.reserve('c')], ['drive', true]);
+  assert.deepEqual([c.state('d'), c.city.reserve('e')], ['drive', false]);
 });
 test('when the money goes back, so does the licence that came with it', () => {
   const c = open(1), pass = (which: string) => ({ until: c.t + DAY, which });
@@ -289,6 +292,19 @@ test('when the money goes back, so does the licence that came with it', () => {
   assert.deepEqual([c.last('p', 'out')?.why, c.state('q'), c.state('a')], ['refund', 'drive', 'drive']);
   c.city.join('p', undefined, false, pass('x')); // the page still has what it was given
   assert.equal(c.last('p', 'wait')?.place, 2);
+});
+test('a page that was opened before they had a pass does not take it away', () => {
+  const c = open(1), paid = { until: c.t + DAY, which: 'x' };
+  c.drive('a');
+  c.city.join('p', undefined, false, paid), c.city.take('p');
+  c.city.join('p'); // the other tab
+  c.city.join('q', undefined, false, paid); // and the code is still in one cab only
+  assert.deepEqual([c.last('p', 'out')?.why, c.state('q'), c.city.people.size], ['elsewhere', 'offer', 2]);
+  c.city.change(c.city.settings, true);
+  c.city.take('q'), c.city.join('q');
+  c.city.lost('q'), c.wait(120);
+  c.city.join('q');
+  assert.notEqual(c.state('q'), 'wait');
 });
 test('one pass is not in two cabs', () => {
   const c = open(1), paid = { until: c.t + DAY, which: 'x' };

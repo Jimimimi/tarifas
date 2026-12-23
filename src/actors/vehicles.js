@@ -189,7 +189,7 @@ export class Vehicles {
           if (hub.z > .5) transformed.xy = mat2(cs, -sn, sn, cs) * (transformed.xy - hub.xy) + hub.xy;
           if (abs(surf.z - 3.) < .5) {
             // hidden on private cars, and larger where a player drives
-            if (iState.w > 2000.) transformed = (transformed - vec3(-.1, ${f(I.signY - 0.07)}, 0.)) * vec3(1.2, 1., 2.7) + vec3(-.1, ${f(I.signY - 0.07)}, 0.);
+            if (iState.w > 4000.) transformed = (transformed - vec3(-.1, ${f(I.signY - 0.07)}, 0.)) * vec3(1.2, 1., 2.7) + vec3(-.1, ${f(I.signY - 0.07)}, 0.);
             else if (iState.w > 31.5) transformed = (transformed - vec3(-.1, ${f(I.signY - 0.065)}, 0.)) * vec3(1.3, 2., 1.7) + vec3(-.1, ${f(I.signY - 0.065)}, 0.);
             transformed = mix(vec3(-.1, .9, 0.), transformed, step(.5, mod(iState.w, 2.)));
           }

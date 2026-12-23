@@ -55,7 +55,7 @@ export async function grant(s: Session) {
   }).onConflictDoNothing({ target: passes.id }); // the same code twice is an error, and Stripe tells us again
   return true;
 }
-/** The money went back, or the bank took it back. The city looks at once, or whoever is in would stay until the pass runs out. */
+/** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). The city looks at once, or whoever is in would stay until the pass runs out. */
 export async function revoke(payment: string) {
   await (await db()).update(passes).set({ refundedAt: sql`now()` }).where(and(eq(passes.payment, payment), isNull(passes.refundedAt)));
   await rows(sql`select pg_notify('city', '')`);
@@ -96,7 +96,6 @@ export async function claim(what: string, player: string): Promise<'ok' | 'wait'
 export async function hear(text: string, signature: string) {
   const e = stripe().webhooks.constructEvent(text, signature, key('STRIPE_WEBHOOK_SECRET'));
   if (e.type === 'checkout.session.completed' || e.type === 'checkout.session.async_payment_succeeded') return void (await grant(e.data.object));
-  if (e.type === 'charge.refunded' && !e.data.object.refunded) return; // only some of it
   if (e.type !== 'charge.refunded' && e.type !== 'charge.dispute.created') return;
   const payment = name(e.data.object.payment_intent);
   if (payment) await revoke(payment);

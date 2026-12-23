@@ -4,9 +4,9 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { reserve } from '@/lib/city';
 import { maybeDb } from '@/lib/db';
-import { PLAYER, cookie, crowded, ours, seal, signed } from '@/lib/guard';
+import { PLAYER, cookie, crowded, dry, ours, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
-import { checkout, claim, hear, sells } from '@/lib/pay';
+import { checkout, claim, hear, sells, testing } from '@/lib/pay';
 
 const json = (v: object, status = 200) => Response.json(v, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
     let player = signed(jar.get(PLAYER)?.value, 'player');
     if (!player) jar.set(PLAYER, seal((player = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
     if (what === 'start') {
-      if (!sells()) return json({ error: 'closed' }, 503);
+      if (!sells() || (dry() && !testing())) return json({ error: 'closed' }, 503); // nor for passengers who cannot talk
       const room = await reserve(player);
       if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
       return json({ url: await checkout(player) });

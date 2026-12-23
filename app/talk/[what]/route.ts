@@ -115,7 +115,8 @@ async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
       paid = await held(id);
     }
   } catch (e) {
-    console.warn('[talk] join:', (e as Error).message); // the city can be entered without
+    console.warn('[talk] join:', (e as Error).message);
+    if (id) return json({ error: 'failed' }, 503); // they may have a pass: the page asks again. Somebody new has none, and gets in
   }
   if (!id) jar.set(PLAYER, seal((id = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
   return json({ ...(free && { pass: seal(String(Date.now() + PASS), `pass ${id} `) }), ...(paid && { paid: seat(id, paid) }) });

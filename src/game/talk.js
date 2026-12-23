@@ -232,7 +232,7 @@ export class Talk {
     const { is, says } = await fetchPass(what, code === what);
     this.told = says;
     this.g.record.note(code === what ? 'code' : 'paid', is);
-    if (APP || is === 'failed' || is === 'wait') return; // it stays in the address, for the next time
+    if (APP || is === 'failed' || is === 'enough' || is === 'wait') return; // it stays in the address, for the next time
     u.searchParams.delete('pay'), u.searchParams.delete('code');
     history.replaceState(null, '', u);
   }
@@ -244,9 +244,10 @@ export class Talk {
     this.told = '';
     await (this.ready = this.look());
   }
-  /** Whether conversations are open, and with whose keys. */
-  look() {
-    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale, told: this.told }));
+  /** Whether conversations are open, and with whose keys. keep: without an answer everything stays as it is. */
+  look(keep) {
+    this.looked = performance.now();
+    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : null)).catch(() => null).then((v) => (this.can = v || !keep ? { ...v, stale: this.stale, told: this.told } : this.can));
   }
   /** The driver's own keys, or null to take them out. Says what is wrong with them, if anything is. */
   async keys(keys) {

@@ -135,7 +135,7 @@ export class Hud {
     const time = (timeZone) => new Date(end).toLocaleTimeString('el', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone }), here = time();
     why.textContent = {
       you: `Για σήμερα τα είπατε όλα. ${hour[0].toUpperCase() + hour.slice(1)} έχετε νέες κουβέντες.`,
-    }[full] || `Οι δωρεάν κουβέντες της ημέρας είναι κοινές για όλους τους ταρίφες, και τελείωσαν. ${hour[0].toUpperCase() + hour.slice(1)} ανοίγουν καινούργιες.`;
+    }[full] || `Κάθε μέρα ${hour} ανοίγουν δωρεάν κουβέντες, κοινές για όλους τους ταρίφες, μέχρι να τελειώσουν.`;
     if (here !== time('Europe/Athens')) why.textContent += ` Στη δική σας ώρα: ${here}.`;
     const tick = () => {
       const left = Math.max(0, Math.round((end - Date.now()) / 1000));
@@ -154,6 +154,13 @@ export class Hud {
       else setTimeout(open, 15_000); // no answer: the page stays as it is and asks again
     };
     this.waitT = setInterval(tick, 1000);
+    clearInterval(this.earlyT);
+    this.earlyT = setInterval(async () => { // it may open before its time
+      if (!m.isConnected || !m.classList.contains('shut')) return clearInterval(this.earlyT);
+      if (document.hidden || Date.now() > end - 90_000) return;
+      const can = await this.onOpen?.();
+      if (can?.think) this.talks(can);
+    }, 60_000);
     tick();
   }
   /** The buttons for paying, and the code that one gets for it. */

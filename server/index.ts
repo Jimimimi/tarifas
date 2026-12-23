@@ -181,7 +181,7 @@ if (key('DATABASE_URL')) {
   const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));
   void past();
   setInterval(past, 600_000);
-  setInterval(look, 30_000); // the day's conversations run out, and come back, without anybody telling us
+  setInterval(look, 3000); // the day's conversations run out, and come back at 19:00, without anybody telling us. The menus open by the same clock: whoever presses the button must not hear that it is closed
   postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', (e as Error).message));
 }
 
