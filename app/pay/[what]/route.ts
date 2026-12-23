@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { state } from '@/lib/city';
+import { reserve } from '@/lib/city';
 import { maybeDb } from '@/lib/db';
 import { PLAYER, cookie, crowded, ours, seal, signed } from '@/lib/guard';
 import { secret } from '@/lib/keys';
@@ -35,8 +35,8 @@ export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>
     if (!player) jar.set(PLAYER, seal((player = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
     if (what === 'start') {
       if (!sells()) return json({ error: 'closed' }, 503);
-      const city = await state();
-      if (!city?.room) return json({ error: city ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
+      const room = await reserve(player);
+      if (!room) return json({ error: room === false ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
       return json({ url: await checkout(player) });
     }
     if (what === 'back') {

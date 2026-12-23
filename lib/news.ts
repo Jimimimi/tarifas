@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { prompts, type News } from '../db/schema';
 import { db, rows } from './db';
@@ -128,10 +128,10 @@ export async function refresh({ force = false, now = Date.now(), from = read, by
     const d = await db();
     let error = '', failed: string[] = [];
     try {
-      const got = await from(), last = await d.select({ el: prompts.el, status: prompts.status, createdAt: prompts.createdAt }).from(prompts).where(NEWS).orderBy(desc(prompts.createdAt)).limit(120);
+      const got = await from(), last = (status: 'on' | 'off', since: number, most: number) => d.select({ el: prompts.el }).from(prompts).where(and(NEWS, eq(prompts.status, status), gt(prompts.createdAt, new Date(since)))).orderBy(desc(prompts.createdAt)).limit(most).then((l) => l.map((p) => p.el));
       failed = got.failed;
       if (got.list.length < 10) throw new Error('too few headlines');
-      const found = await by(got.list, { before: last.filter((p) => p.status === 'on').slice(0, 2 * LINES).map((p) => p.el), gone: last.filter((p) => p.status === 'off' && +p.createdAt > now - 3 * STALE).map((p) => p.el) });
+      const found = await by(got.list, { before: await last('on', now - STALE, 2 * LINES), gone: await last('off', now - 3 * STALE, 200) });
       const good = found.flatMap((w) => {
         const news: News = { about: w.about.trim().slice(0, 500), from: w.headlines.flatMap((n) => got.list[n - 1] || []).slice(0, 3) };
         return w.hurts || !news.from.length || !w.el.trim() || w.el.length > 240 ? [] : [{ id: 'n' + randomBytes(6).toString('hex'), el: w.el.trim(), en: w.en.trim(), startEl: w.start_el.trim(), startEn: w.start_en.trim(), old: w.old, source: 'news' as const, status: 'on' as const, createdAt: new Date(now), news }];

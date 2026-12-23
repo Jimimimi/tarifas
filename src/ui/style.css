@@ -419,9 +419,9 @@ a.go { display: inline-block; text-decoration: none; }
 .door .hurry { color: #ffc400; font-weight: 700; }
 .door .hurry:empty { display: none; }
 .door button { font: inherit; cursor: pointer; pointer-events: auto; }
-.door .go { display: block; width: 100%; margin-top: 30px; padding: 20px 24px; border: 0; background: #ffc400; color: #16150f; font-size: 22px; font-weight: 900; letter-spacing: -.015em; text-align: left; }
+.door .go { display: block; width: 100%; margin-top: 30px; padding: 20px 24px; border: 0; background: linear-gradient(#ffc400 0 0) 0 / var(--done, 100%) 100% no-repeat #b98f0a; color: #16150f; font-size: 22px; font-weight: 900; letter-spacing: -.015em; text-align: left; font-variant-numeric: tabular-nums; }
 .door .go:hover:not(:disabled) { background: #fff; }
-.door .go:disabled { background: linear-gradient(#8a6b06 0 0) 0 / var(--done, 0%) 100% no-repeat #3a2f0c; color: #fff; cursor: default; font-size: 17px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; }
+.door .go:disabled { background: #3a2f0c; color: #fff; cursor: default; font-size: 17px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; }
 .door .also { display: block; width: 100%; margin-top: 10px; padding: 17px 24px; border: 2px solid #cfc9b8; background: none; color: #f3eee0; font-size: 19px; font-weight: 800; text-align: left; }
 .door .also:hover:not(:disabled) { border-color: #fff; background: #f3eee0; color: #16150f; }
 .door .also:disabled { opacity: .4; }

@@ -2,7 +2,7 @@
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { passes } from '../db/schema';
-import { db } from './db';
+import { db, rows } from './db';
 import { seal, type Paid } from './guard';
 import { key } from './keys';
 import { SITE } from './site';
@@ -34,7 +34,7 @@ export async function checkout(player: string) {
     submit_type: 'pay',
     adaptive_pricing: { enabled: false }, // two euros are two euros
     custom_text: { submit: { message: `Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${HOURS} ώρες. [Όροι](${SITE}/oroi)` } },
-    expires_at: Math.floor(Date.now() / 1000) + 45 * 60, // half an hour is the least Stripe allows
+    expires_at: Math.floor(Date.now() / 1000) + 31 * 60, // half an hour is the least Stripe allows
   });
   return s.url!;
 }
@@ -52,9 +52,10 @@ export async function grant(s: Session) {
   }).onConflictDoNothing();
   return true;
 }
-/** The money went back, or the bank took it back. */
+/** The money went back, or the bank took it back. The city looks at once, or whoever is in would stay until the pass runs out. */
 export async function revoke(payment: string) {
   await (await db()).update(passes).set({ refundedAt: sql`now()` }).where(and(eq(passes.payment, payment), isNull(passes.refundedAt)));
+  await rows(sql`select pg_notify('city', '')`);
 }
 
 /** The pass this player has now, or null. */

@@ -7,6 +7,8 @@ const OUT = {
   late: ['Η σειρά σας πέρασε.', 'Η άδεια σάς περίμενε, αλλά δεν την πήρατε.'],
   elsewhere: ['Συνεχίζετε σε άλλη καρτέλα.', 'Κάθε παίκτης έχει μία άδεια, και την πήρατε εκεί.'],
   admin: ['Σας πήραν την άδεια.', 'Το αποφάσισε ο διαχειριστής του παιχνιδιού.'],
+  refund: ['Τα χρήματά σας επιστράφηκαν.', 'Οι 24 ώρες σταμάτησαν. Μπορείτε να ξαναμπείτε από την ουρά.'],
+  crowd: ['Μπήκαν πάρα πολλοί από το δίκτυό σας.', 'Δεν δεχόμαστε άλλους καινούργιους παίκτες από εκεί για σήμερα. Δοκιμάστε από άλλο δίκτυο, ή αύριο.'],
   lost: ['Χάθηκε η σύνδεση.', 'Λείψατε πάνω από ένα λεπτό και η άδειά σας δόθηκε αλλού.'],
 };
 
@@ -53,16 +55,20 @@ export class Door {
     }, 800); // nothing stays behind of what has been switched off
     this.call(false);
   }
-  /** The street outside is still loading. */
+  /** The street outside is still loading. The button works all the same. */
   progress(p) {
     this.done = p;
-    this.go.disabled = this.also.disabled = true;
-    this.go.textContent = `Φορτώνει ο δρόμος… ${Math.round(p * 100)}%`;
+    this.go.textContent = `${this.label} (φορτώνει ο δρόμος, ${Math.round(p * 100)}%)`;
     this.go.style.setProperty('--done', `${Math.round(p * 100)}%`);
+  }
+  /** The same, once the licence is theirs. */
+  loading(p) {
+    this.text.textContent = `Φορτώνει ο δρόμος, ${Math.round(p * 100)}%`;
   }
   ready(quiet) {
     this.go.disabled = this.also.disabled = false;
     this.go.textContent = this.label;
+    this.go.style.removeProperty('--done');
     if (!quiet && !document.body.classList.contains('touch')) this.go.focus({ preventScroll: true });
   }
 

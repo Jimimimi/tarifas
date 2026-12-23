@@ -49,6 +49,12 @@ test('what an admin takes out is out, also of the next ones, which take the plac
   await refresh({ now: now + EVERY, from, by: by(line(6), line(7), line(8)) });
   assert.deepEqual(asked.at(-1)!.gone, [p.el]);
   assert.equal(asked.at(-1)!.before.length, 3);
+  // still so after two days, when a hundred others have been written since
+  await rows(sql`insert into prompts (id, el, source, created_at) select 'n-' || i, 'Παλιό ' || i, 'news', ${new Date(now + 40 * H).toISOString()}::timestamptz from generate_series(1, 200) i returning id`);
+  await refresh({ now: now + 48 * H, force: true, from, by: async (_, more) => (asked.push(more), []) });
+  assert.deepEqual([asked.at(-1)!.gone, asked.at(-1)!.before.length], [[p.el], 20]);
+  await rows(sql`delete from prompts where id like 'n-%' returning id`);
+  await rows(sql`update settings set value = value || jsonb_build_object('at', ${now + EVERY}::bigint, 'made', ${now + EVERY}::bigint) where key = 'news' returning key`);
   assert.deepEqual((await playing()).news.map((q) => q.el).sort(), [6, 7, 8].map((n) => `Τι λέτε για το ${n};`));
 });
 test('if it fails the old ones stay, it is tried again after half an hour, and after a day they are no news any more', async () => {

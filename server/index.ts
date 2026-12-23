@@ -6,7 +6,7 @@ import { FRESH, WEB } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { settled } from '../lib/settings';
 import { type Bought, City, type ToPlayer } from './city';
-import { remember, shifts } from './past';
+import { remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
 import { SOUND } from '../src/game/wire.js';
 
@@ -74,12 +74,14 @@ const server = createServer(async (req, res) => {
   const say = (code: number, what: object = {}) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
   if (req.url === '/city') return say(200, city.counts);
   if (!web(req)) return say(404);
-  if (req.url === '/city/drivers') return say(200, { ...city.counts, room: city.room, drivers: city.drivers });
-  if (req.url !== '/city/out' || req.method !== 'POST') return say(404);
+  if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers });
+  if ((req.url !== '/city/out' && req.url !== '/city/till') || req.method !== 'POST') return say(404);
   try {
     let text = '';
     for await (const some of req) if ((text += some).length > 1000) return say(413), void req.destroy();
-    city.out(String(JSON.parse(text).id), 'admin');
+    const id = String(JSON.parse(text).id);
+    if (req.url === '/city/till') return say(200, { room: city.reserve(id) });
+    city.out(id, 'admin');
     say(200);
   } catch {
     say(400);
@@ -173,7 +175,7 @@ const { CITY_LICENCES, CITY_RADIO } = process.env;
 if (CITY_LICENCES || CITY_RADIO) city.change({ ...city.settings, licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0 });
 if (key('DATABASE_URL')) {
   let last = Promise.resolve();
-  const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null, null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));
+  const look = () => (last = last.then(async () => (city.refund(await returned()), city.change(await settled(), (await closed(null, null)) === 'all'))).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');
   await look();
   const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));

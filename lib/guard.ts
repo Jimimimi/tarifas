@@ -41,13 +41,13 @@ export async function count(entries: Record<string, number>) {
   if (values.length) await (await db()).insert(usage).values(values).onConflictDoUpdate({ target: [usage.day, usage.key], set: { n: sql`${usage.n} + excluded.n` } });
 }
 
-// per day: one player, one address (a family, a café), everybody together
+// per day: one player, one address (a family, a café, and on mobile networks a few hundred strangers), everybody together
 export const EVERYBODY = () => {
   const n = key('DAILY_ANSWERS').trim();
   return n && +n >= 0 ? +n : 3000; // 0 closes the conversations
 };
 const LIMITS = {
-  turn: [150, 450, 1], ear: [250, 750, 2], speak: [150, 450, 1.5], judge: [100, 300, 1], ride: [400, 1200, 10],
+  turn: [150, 900, 1], ear: [250, 1500, 2], speak: [150, 900, 1.5], judge: [100, 600, 1], ride: [400, 2400, 10],
 } as const;
 export type Kind = keyof typeof LIMITS;
 /** What a friend's key is good for in a day, in shares of one player: it may be used on two devices, but a link that got around must not cost much. */
@@ -102,7 +102,7 @@ export async function wait(friend: string | null) {
   return r.secs;
 }
 /** Too much from one address in a day to be people: shifts, new players on their way to the city, letters of notes, and visits to the till. */
-const CROWD = { start: 300, join: 300, log: 8e6, keys: 60, pay: 200 };
+const CROWD = { start: 3000, join: 3000, log: 8e6, keys: 60, pay: 200 };
 export async function crowded(headers: Headers, what: keyof typeof CROWD = 'start', n = 1) {
   const [r] = await rows<{ n: number }>(sql`insert into usage (day, key, n) values (${today}, ${`ip:${where(headers)}:${what}`}, ${n}) on conflict (day, key) do update set n = usage.n + excluded.n returning n`);
   return r.n > CROWD[what];
