@@ -1,5 +1,6 @@
 // Pigeons on the squares, which run, peck, watch and take off; and the great flocks over the roofs at dusk.
 import * as THREE from 'three';
+import { WEAVE } from '../world/grain.js';
 import { casts, CLOSE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
@@ -37,7 +38,7 @@ export class Pigeons {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying float vRed;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(9., .15, .05) * vRed;');
-    });
+    }, { relief: [WEAVE, 0.09, 0.35, 0.3], moves: true });
     this.mesh = new THREE.InstancedMesh(g, mat, this.max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     Object.assign(this.mesh, { frustumCulled: false, receiveShadow: true, count: 0 });

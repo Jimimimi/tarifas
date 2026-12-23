@@ -3,12 +3,16 @@ import { TOUCH } from './ui/touch.js';
 
 export const LEVELS = {
   // pixels: a small window is drawn finer than pixelRatio, up to this many. traffic: cars in the menu, where they are our own, and cars: how many are drawn at once, of those that can be seen. tile: photographed surfaces, and sheet: any other picture, in pixels across
-  high: { pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 90, cars: 170, people: 60 },
-  medium: { pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 70, cars: 130, people: 44 },
-  low: { pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 46, cars: 84, people: 26, near: 32, close: 46, skyline: 1500 },
-  phone: { pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 34, cars: 48, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
+  // fine: the street is drawn at this share of the picture's width and put together from many pictures (picture/rebuild.js). blur: of movement
+  // squares: a block's awnings, bins and shop windows are drawn in so many by so many parts. More of them: less is drawn for nothing, but more has to be said
+  // mirror: size of the picture in the one inside
+  // contact: steps of the finest shadows. round: polished things mirror the houses round them. beams: steps of sunlight through the air
+  high: { squares: 2, fine: 0.8, blur: 1, contact: 8, round: 1, beams: 12, pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 90, cars: 170, people: 60 },
+  medium: { squares: 3, fine: 0.82, blur: 1, contact: 6, round: 1, beams: 8, pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 70, cars: 130, people: 44 },
+  low: { squares: 5, mirror: [512, 155], pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 46, cars: 84, people: 26, near: 32, close: 46, skyline: 1500 },
+  phone: { squares: 5, mirror: [448, 135], pixelRatio: 1.25, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 34, cars: 48, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },
   // for a phone that has already lost the picture once
-  light: { pixelRatio: 1, msaa: 0, shadow: 512, radius: 340, detail: 115, traffic: 24, cars: 36, people: 10, near: 20, close: 28, skyline: 700, slow: 34, tile: 256, sheet: 512 },
+  light: { squares: 5, mirror: [448, 135], pixelRatio: 1, msaa: 0, shadow: 512, radius: 340, detail: 115, traffic: 24, cars: 36, people: 10, near: 20, close: 28, skyline: 700, slow: 34, tile: 256, sheet: 512 },
 };
 const BELOW = { high: 'medium', medium: 'low', phone: 'light' };
 const STORE = 'tarifas-level', KEEP = 14 * 86400e3;
@@ -22,19 +26,20 @@ function known() {
     return null;
   }
 }
-/** Graphics built into the processor, or ten years old. On the full picture they gave 3 to 10 pictures a second. */
-function weak() {
+/** Graphics built into the processor, or ten years old. On the full picture they gave 3 to 10 pictures a second. The newest from Intel gave 25 to 30, and get the middle one. */
+function byCard() {
   const gl = document.createElement('canvas').getContext('webgl2');
-  if (!gl) return false;
+  if (!gl) return 'high';
   const plain = String(gl.getParameter(gl.RENDERER)), more = /^WebKit/.test(plain) && gl.getExtension('WEBGL_debug_renderer_info');
   const card = more ? String(gl.getParameter(more.UNMASKED_RENDERER_WEBGL)) : plain;
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return /Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Graphics|R[4-9]\b|Vega)|SwiftShader|llvmpipe/i.test(card);
+  if (/Intel.*(HD|UHD|Iris)|Radeon(\(TM\))? (Graphics|R[4-9]\b|Vega)|SwiftShader|llvmpipe/i.test(card)) return 'low';
+  return /Intel(?!.*\bArc.* [AB]\d{3}\b)/i.test(card) ? 'medium' : 'high';
 }
 const asked = new URLSearchParams(location.search).get('q');
 function first() {
   if (TOUCH) return 'phone';
-  return weak() ? 'low' : 'high';
+  return byCard();
 }
 export const LEVEL = LEVELS[asked] ? asked : known() || first();
 

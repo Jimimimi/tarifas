@@ -5,11 +5,13 @@ import { LampLight, LAMP_GLSL } from './lamplight.js';
 import { facadeTextures, surfaceTextures, propTextures, leafTexture, noiseTexture, SURF_SCALE } from './textures.js';
 import { NEW } from '../look.js';
 import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SIZE } from './photo.js';
-import { SMALL } from '../level.js';
+import { LEVEL, LEVELS, SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
 import { SHELTERS, STEP } from './posters.js';
 import { adverts, hangAdverts } from './ads.js';
+import { roundU, ROUND_GLSL } from './round.js';
+import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
 
 /** Uniforms shared by every material; the sky updates them. */
 export const U = {
@@ -25,6 +27,9 @@ export const U = {
   prevDepth: { value: null },
   prevVP: { value: new THREE.Matrix4() },
   clip: { value: new THREE.Vector2(0.35, 40000) },
+  reach: { value: 0 }, // 1 while the last picture can tell where small things stand in the sun
+  fine: { value: new THREE.Vector2(1, 0) }, // see finer()
+  turn: { value: 0 }, // grain that changes with every picture, where pictures are put together; 0 elsewhere
 };
 
 export const lamplight = new LampLight();
@@ -32,6 +37,43 @@ export const lamplight = new LampLight();
 const GLSL_HASH = /* glsl */ `
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 `;
+
+const { contact = 0, round = 0 } = NEW ? LEVELS[LEVEL] : {};
+const LAST = 'uniform sampler2D prevDepth; uniform mat4 prevVP; uniform vec2 clip; uniform float uTurn;\n';
+/** The last few centimetres of every shadow, too fine for the shadow maps: a short walk towards the sun through the depth of the last picture. */
+const CONTACT_GLSL = /* glsl */ `
+#define CONTACT
+uniform float uReach; uniform vec3 uSunAt;
+float sunContact(vec3 p, vec3 n){
+  float l = length(p - cameraPosition); if (uReach <= 0. || l > 55. || dot(n, uSunAt) <= 0.) return 1.;
+  float len = min(.14 + l * .035, 1.2), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uTurn + 3.7, vec2(.06711056, .00583715))));
+  vec4 a = prevVP * vec4(p + n * (.006 + l * .0016), 1.), d = prevVP * vec4(uSunAt * len, 0.);
+  for (int i = 0; i < ${contact}; i++) {
+    float t = (float(i) + j) / ${contact}.; vec4 c = a + d * t * (.35 + .65 * t); vec2 q = c.xy / c.w * .5 + .5;
+    if (c.w <= .4 || min(q.x, q.y) < 0. || max(q.x, q.y) > 1.) break;
+    float z = textureLod(prevDepth, q, 0.).r, over = c.w - clip.x * clip.y / (clip.y - z * (clip.y - clip.x));
+    if (over > .006 + .0012 * c.w && over < .16 + .012 * l) return smoothstep(38., 55., l) + .12 * t;
+  }
+  return 1.;
+}
+`;
+
+/** Where the picture is put together from several smaller ones, every texture and drawn edge may be as fine as the whole will be. */
+function finer(shader) {
+  shader.uniforms.uFine = U.fine;
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment)
+    .replace(/\btexture(2D)?\(\s*(?=t[A-Z]|map\b)/g, 'fineTex(')
+    .replace('#include <common>', `
+      uniform vec2 uFine; // share of the width, and the same as steps between the sizes of a texture
+      vec4 fineTex(sampler2D t, vec2 p){ return texture(t, p, uFine.y); }
+      vec4 fineTex(highp sampler2DArray t, vec3 p){ return texture(t, p, uFine.y); }
+      vec4 fineTex(highp sampler2DArray t, vec3 p, float more){ return texture(t, p, uFine.y + more); }
+      #define dFdx(what) (dFdx(what) * uFine.x)
+      #define dFdy(what) (dFdy(what) * uFine.x)
+      #define fwidth(what) (fwidth(what) * uFine.x)
+      #include <common>`);
+}
 
 export async function makeMaterials(scene, camera, shadowMapSize) {
   const csm = new CSM({
@@ -43,8 +85,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   watchRings(csm);
   for (const l of csm.lights) l.shadow.normalBias = 0.06;
 
-  /** Registers a lit material: cascaded shadows plus an optional shader patch. */
-  function lit(name, material, patch) {
+  const grains = NEW && grainTexture();
+  /** Registers a lit material: cascaded shadows plus an optional shader patch. relief: fine bumps for what has no photograph, see grain.js.
+      moves: it does not stand where the last picture had it, so it cannot look itself up there. */
+  function lit(name, material, patch, { relief, moves } = {}) {
     csm.setupMaterial(material);
     const base = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
@@ -56,15 +100,28 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       shader.uniforms.uRain = U.rain;
       shader.uniforms.uSun = U.sun;
       shader.uniforms.uDay = U.day;
+      for (const k of ['prevDepth', 'prevVP', 'clip']) shader.uniforms[k] = U[k];
+      shader.uniforms.uTurn = U.turn;
       patch?.(shader);
+      if (relief && grains) grain(shader, grains, relief);
       shader.uniforms.tLamp = lamplight.map;
       shader.uniforms.uLampAt = lamplight.at;
       shader.uniforms.uLampOn = U.night;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' + AMBIENT_GLSL : '') + LAMP_GLSL)
+        .replace('#include <common>', '#include <common>\n' + (NEW ? '#define PHOTO\n' + AMBIENT_GLSL : '') + LAMP_GLSL + LAST + (contact && !moves ? CONTACT_GLSL : '') + (round ? ROUND_GLSL : ''))
+        // the grain in soft shadows changes from picture to picture, and is gone once they are put together
+        .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', 'interleavedGradientNoise( gl_FragCoord.xy + uTurn )'))
         .replace('#include <opaque_fragment>', `
           if (uLampOn > .01) outgoingLight += diffuseColor.rgb * fLampK * lampLight(cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, normalize((vec4(normal, 0.) * viewMatrix).xyz));
           #include <opaque_fragment>`);
+      if (round) Object.assign(shader.uniforms, roundU);
+      if (contact && !moves) {
+        shader.uniforms.uReach = U.reach;
+        shader.uniforms.uSunAt = U.sun;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin
+          .replace('IncidentLight directLight;', 'IncidentLight directLight;\nfloat sunlit = sunContact(cameraPosition - (vec4(vViewPosition, 0.) * viewMatrix).xyz, normalize((vec4(geometryNormal, 0.) * viewMatrix).xyz));')
+          .replaceAll('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit;'));
+      }
       if (NEW) {
         Object.assign(shader.uniforms, ambient.uniforms);
         // sky light and light bounced off the houses, instead of the same grey everywhere
@@ -79,16 +136,27 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             irradiance = mix(irradiance * .8, ambientE(wN), ambK);
             #ifdef RE_IndirectSpecular
               vec3 wR = reflect(normalize(wP - cameraPosition), wN);
-              radiance = mix(radiance, mix(ambientL(wR), radiance * 2.2, ambientOpen(wR)), ambK);
+              vec3 around = mix(ambientL(wR), radiance * 2.2, ambientOpen(wR));
+              #ifdef ROUND
+                // polished things mirror the street itself; on dull ones the grid's own light is the better guess
+                float trust = roundTrust(wP), dull = smoothstep(.45, .72, material.roughness);
+                if (trust * (1. - dull) > 0.) { vec4 q = roundAt(wP, wR, material.roughness); around = mix(around, q.rgb + max(1. - q.a, 0.) * radiance * 2.2, trust * (1. - dull)); }
+              #endif
+              radiance = mix(radiance, around, ambK);
               #ifdef USE_CLEARCOAT
                 // lacquer mirrors the houses too, not only the sky
                 vec3 wC = reflect(normalize(wP - cameraPosition), normalize((vec4(geometryClearcoatNormal, 0.) * viewMatrix).xyz));
-                clearcoatRadiance = mix(clearcoatRadiance, mix(ambientL(vec3(wC.x, max(wC.y, -.2), wC.z)) * (wC.y < 0. ? .45 : 1.), clearcoatRadiance * 1.35, ambientOpen(wC)), ambK);
+                vec3 coat = mix(ambientL(vec3(wC.x, max(wC.y, -.2), wC.z)) * (wC.y < 0. ? .45 : 1.), clearcoatRadiance * 1.35, ambientOpen(wC));
+                #ifdef ROUND
+                  if (trust > 0.) { vec4 q = roundAt(wP, wC, max(material.clearcoatRoughness, .09)); coat = mix(coat, q.rgb + max(1. - q.a, 0.) * clearcoatRadiance * 1.8, trust); }
+                #endif
+                clearcoatRadiance = mix(clearcoatRadiance, coat, ambK);
               #endif
             #endif
           }
           #endif`);
       }
+      if (LEVELS[LEVEL].fine && NEW) finer(shader);
     };
     material.customProgramCacheKey = () => name;
     return material;
@@ -438,7 +506,11 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #ifdef PHOTO
             if (ambK > .5) { up = ambientOpen(R); house = ambientL(vec3(R.x, max(R.y, 0.), R.z)) * (house / max(uDay, .05)) * 2.6; radiance = max(radiance, vec3(0.)) * .6; }
           #endif
-          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, mix(house, radiance * 1.7, up) * F, fPane);
+          vec3 seen = mix(house, radiance * 1.7, up);
+          #ifdef ROUND
+            float tr = roundTrust(vWP); if (tr > 0.) { vec4 q = roundAt(vWP, R, .02); seen = mix(seen, q.rgb + max(1. - q.a, 0.) * radiance * 1.7, tr * ambK); }
+          #endif
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen * F, fPane);
         }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
   });
@@ -448,7 +520,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     s.uniforms.tSurf = { value: surface.map };
     s.uniforms.tSurfMat = { value: surface.mat };
     s.uniforms.uScale = { value: (photo ? GROUND_SIZE : SURF_SCALE).map((v) => 1 / v) };
-    for (const k of ['prevColor', 'prevDepth', 'prevVP', 'clip']) s.uniforms[k] = U[k];
+    s.uniforms.prevColor = U.prevColor;
     if (photo) Object.assign(s.uniforms, roads.uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
@@ -460,7 +532,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
         uniform sampler2DArray tSurf, tSurfMat; uniform sampler2D tNoise; uniform float uScale[${photo ? 12 : 10}]; uniform float uNight; uniform float uTime; uniform float uDay;
-        uniform float uWet, uRain; uniform sampler2D prevColor, prevDepth; uniform mat4 prevVP; uniform vec2 clip;
+        uniform float uWet, uRain; uniform sampler2D prevColor;
         flat varying int vLayer; varying vec3 vWP; varying vec3 vWN; vec3 fNormal; float fRough; vec3 fGlow; float fWater;
         ${GLSL_HASH}
         #ifdef PHOTO
@@ -726,7 +798,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           R.y = max(R.y, .02);
           vec4 hit = streetMirror(vWP, normalize(R), fRough);
           float F = .03 + .97 * pow(1. - max(dot(-V, vWN), 0.), 5.);
-          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular * mix(.13, .5, mirror), hit.rgb * F * mix(.4, .85, mirror), hit.a);
+          #ifdef ROUND
+            float lost = mix(.4, .9, mirror); // what the picture cannot show comes from the one taken all round
+          #else
+            float lost = mix(.13, .5, mirror);
+          #endif
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular * lost, hit.rgb * F * mix(.4, .85, mirror), hit.a);
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fNormal, 0.)).xyz);')
@@ -795,7 +872,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         #endif`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? 4. * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
-  });
+    s.grainLess = 'vLayer == 0 ? 1. : .22'; // cast concrete is rough, cloth, tin and print are not
+  }, { relief: [CAST, 0.6, 0.26, 0.3] });
 
   const signBase = { roughness: 0.55 };
   const sign = (map) =>
@@ -806,7 +884,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uNight; varying float vGlow;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * uNight * (.16 + vGlow * 1.25);');
-    });
+    }, { relief: [PEEL, 0.35, 0.1, 0.3] });
 
   // ------------------------------------------------------------ trees
   const leaves = [0, 1, 2].map((sort) =>
@@ -842,7 +920,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .46) * uNight * .01;');
     }),
   );
-  const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
+  const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), null, { relief: [BARK, 0.42, 0.55, 0.25] });
   // marble left out in the rain: grey streaks and a dark foot
   const stone = lit('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vUp;')
@@ -851,8 +929,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 st = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y * .3) * .23).rgb, each = texture2D(tNoise, vWP.xz * .021).rgb;
         diffuseColor.rgb *= vec3(.80, .78, .73) * (.62 + .3 * each.g + .28 * st.g) * mix(.66, 1., smoothstep(0., .3, vUp + .1 * st.r));`);
-  });
-  const metal = lit('metal', new THREE.MeshStandardMaterial({ color: 0x5f6568, roughness: 0.55, metalness: 0.5 }));
+  }, { relief: [STONE, 0.7, 0.2, 0.35] });
+  const metal = lit('metal', new THREE.MeshStandardMaterial({ color: 0x5f6568, roughness: 0.5, metalness: 0.6 }), null, { relief: [METAL, 0.5, 0.16, 0.45] });
 
   // scooters: paint, rubber and chrome told apart by brightness
   const gloss = lit('gloss', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.1 }), (s) => {
@@ -863,7 +941,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       #ifdef USE_INSTANCING_COLOR
         if (color.r > .99 && color.g > .99) vColor.rgb = instanceColor.rgb;
       #endif`);
-  });
+  }, { relief: [PEEL, 0.3, 0.06, 0.35], moves: true });
 
   return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
 }

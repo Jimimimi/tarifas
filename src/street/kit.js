@@ -1,6 +1,8 @@
 // What street life is made and drawn with: a small modelling kit, one printed sheet, one material,
 // and one batch that draws every rigid thing in a single call.
 import * as THREE from 'three';
+import { CAST } from '../world/grain.js';
+import { followParts } from '../picture/motion.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from '../world/materials.js';
@@ -210,7 +212,7 @@ export function streetMaterial(mats, sheet) {
       .replace('#include <emissivemap_fragment>', `
         if (vSurf.y > .001) totalEmissiveRadiance += diffuseColor.rgb * vColor.a * (vSurf.y > 10. ? vSurf.y - 10. : vSurf.y * uNight);
         else if (vSurf.y < -.001) totalEmissiveRadiance -= vSurf.y * vColor.a * vec3(.75, 1., .3) * vEye;`);
-  });
+  }, { relief: [CAST, 0.45, 0.14, 0.3] });
 }
 
 // ---------------------------------------------------------------- every rigid thing, one draw call
@@ -255,8 +257,15 @@ export class Things {
   matrix(it, m) { this.mesh.setMatrixAt(it.id, m); }
   paint(it) { this.mesh.setColorAt(it.id, _c.set(it.tint.r, it.tint.g, it.tint.b, it.lit)); }
   show(it, on) { this.mesh.setVisibleAt(it.id, (it.on = on)); }
+  /** Lets one that drives about be followed, so that it is blurred and put together like every other car. */
+  follow(it) {
+    const { start, count } = this.mesh.getGeometryRangeAt(this.ids[it.name]), g = new THREE.BufferGeometry().setIndex(this.mesh.geometry.index).setAttribute('position', this.mesh.geometry.attributes.position);
+    g.setDrawRange(start, count);
+    it.stop = followParts(1, ([m]) => (this.mesh.getMatrixAt(it.id, m), this.mesh.getVisibleAt(it.id) && g));
+  }
   drop(it) {
     if (!it || !this.items.delete(it)) return;
+    it.stop?.();
     this.mesh.deleteInstance(it.id);
   }
   /** Hides what is too far to matter and lays the contact shadows. */

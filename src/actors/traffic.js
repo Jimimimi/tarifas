@@ -203,9 +203,11 @@ export class Traffic extends Flow {
       c.paint.toArray(p.paint.array, i * 3);
       if (moto) {
         p.mesh.setMatrixAt(i, _m.multiply(_t.makeRotationX(c.roll || 0)));
+        p.mesh.before(i, c);
         continue;
       }
       p.mesh.setMatrixAt(i, _m);
+      p.mesh.before(i, c);
       if (on && c.blink === BOTH) this.hazards.add(c, _m);
       this.shade.setMatrixAt(shades++, c.len > 5 ? _t.copy(_m).multiply(_s.makeScale((c.len + 0.5) / 5.1, 1, (c.hw * 2 + 0.7) / 2.5)) : _m);
       // last number: 1 for a taxi, which is always another player's, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
