@@ -167,7 +167,7 @@ hud.onQuiet = () => fares.talk.without();
 const voices = () => (record.use('voices'), sound.quiet(!sound.mute), hud.voices(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές'));
 hud.onVoices = voices;
 hud.onArrow = () => fares.arrow();
-hud.onAnswer = (i) => fares.answer(i);
+const answer = (hud.onAnswer = (i) => street.kalanta?.answer(i) || fares.answer(i)); // children at the window, or the passenger
 {
   // the talk button works with a finger or the mouse as well
   const b = hud.tk.querySelector('.hold');
@@ -230,7 +230,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Space') fares.talk.press();
   if (e.code === 'KeyR') fares.repeat();
   if (e.code === 'KeyT') fares.arrow();
-  if (e.code === 'Digit1' || e.code === 'Digit2') fares.answer(+e.code[5] - 1);
+  if (e.code === 'Digit1' || e.code === 'Digit2') answer(+e.code[5] - 1);
   if (e.code === 'KeyK') voices(); // far from the keys one drives with: on V, next to the space bar, people switched them off without noticing
   if (e.code === 'KeyM') map.toggle();
   if (e.code === 'Escape') map.toggle(false), hud.help(false);

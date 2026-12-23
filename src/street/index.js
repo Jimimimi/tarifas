@@ -13,6 +13,7 @@ import { Omens } from './omens.js';
 import { SHOUTS } from './lines.js';
 import { dayAt, decked } from '../game/season.js';
 import { Xmas } from './xmas.js';
+import { Kalanta } from './kalanta.js';
 import { fir } from './fir.js';
 export { STREET_LINES } from './lines.js';
 
@@ -46,7 +47,7 @@ export class Street {
     const { now } = this.clock;
     this.month = dayAt(now).m - 1; // from 0
     this.december = decked(now);
-    if (this.december && this.places) this.xmas ??= new Xmas(this); // made before it is wanted: at midnight somebody is driving
+    if (this.december && this.places) this.xmas ??= new Xmas(this), this.kalanta ??= new Kalanta(this, this.xmas); // made before they are wanted: at midnight somebody is driving
   }
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }
@@ -62,6 +63,7 @@ export class Street {
     this.sounds.update(dt, car);
     this.places.update(dt, playing ? 0.7 : 4);
     this.xmas?.update(this.frame, playing);
+    this.kalanta?.update(dt, playing);
     this.wheels.update(playing ? dt : 0);
     this.omens.update(dt, playing);
     this.omens.trails.update(dt);
