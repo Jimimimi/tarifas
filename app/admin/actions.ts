@@ -147,6 +147,12 @@ export async function doors(f: FormData) {
   await shut(text(f, 'to') === 'shut');
   revalidatePath('/admin/city');
 }
+/** Who talks to the passengers: everybody, or only those with a pass. */
+export async function talkers(f: FormData) {
+  await requireAdmin();
+  await settle({ talk: text(f, 'to') === 'all' });
+  revalidatePath('/admin/city');
+}
 /** The radio between drivers, for the whole city. */
 export async function wireless(f: FormData) {
   await requireAdmin();

@@ -59,7 +59,7 @@ export default async function Page({ searchParams }: PageProps<'/admin/codes'>) 
   const only = kinds.find((k) => k === kind), list = only ? all.filter((c) => c.kind === only) : all;
   return (
     <>
-      <div className="head"><h1>Κωδικοί</h1><p className="soft" style={{ maxWidth: '64ch' }}>Όποιος γράψει έναν κωδικό μπαίνει αμέσως στην πόλη, χωρίς ουρά, και μιλάει με πελάτες και όταν οι κουβέντες της ημέρας έχουν τελειώσει. Κάθε κωδικός παίζει σε έναν browser τη φορά.</p></div>
+      <div className="head"><h1>Κωδικοί</h1><p className="soft" style={{ maxWidth: '64ch' }}>Όποιος γράψει έναν κωδικό μπαίνει αμέσως στην πόλη, χωρίς ουρά, και μιλάει με τους πελάτες και όταν οι υπόλοιποι δεν μπορούν. Κάθε κωδικός παίζει σε έναν browser τη φορά.</p></div>
       <Give />
       <p className="soft small" style={{ maxWidth: '64ch' }}>{sells() ? `Όσοι πληρώνουν στη Stripe παίρνουν τον δικό τους μόνοι τους${testing() ? '. Τώρα με δοκιμαστικό κλειδί, χωρίς αληθινά χρήματα' : ''}.` : 'Οι πληρωμές είναι κλειστές, επειδή λείπουν τα κλειδιά της Stripe. Οι δωρεάν κωδικοί δουλεύουν κανονικά.'}</p>
       <section>

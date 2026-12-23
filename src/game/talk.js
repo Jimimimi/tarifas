@@ -31,6 +31,9 @@ async function* rows(res) {
   }
 }
 
+/** What the server says about conversations for this player, or null. */
+export const status = () => fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : null)).catch(() => null);
+
 // ---------------------------------------------------------------- hearing
 const TAP = `registerProcessor('tap', class extends AudioWorkletProcessor {
   constructor() { super(); this.k = sampleRate / 16000; this.at = this.sum = this.n = this.i = this.top = 0; this.buf = new Int16Array(1600); this.port.onmessage = () => this.send(true); }
@@ -54,6 +57,7 @@ const ENOUGH = {
   all: 'Οι σημερινές κουβέντες τελείωσαν.',
   dry: 'Τα credits μας τελείωσαν.',
   own: 'Τα κλειδιά σας δεν έχουν άλλα credits.',
+  off: 'Οι πελάτες δεν απαντούν πια σε όσους παίζουν δωρεάν. Η βάρδιά σας συνεχίζεται.',
 };
 const NO_MIC = {
   NotFoundError: 'Δεν βρέθηκε μικρόφωνο. Συνδέστε ένα και πατήστε ξανά.',
@@ -247,7 +251,11 @@ export class Talk {
   /** Whether conversations are open, and with whose keys. keep: without an answer everything stays as it is. */
   look(keep) {
     this.looked = performance.now();
-    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : null)).catch(() => null).then((v) => (this.can = v || !keep ? { ...v, stale: this.stale, told: this.told } : this.can));
+    return status().then((v) => {
+      if (v || !keep) this.can = { ...v, stale: this.stale, told: this.told };
+      this.g.hud.plain(this.plain);
+      return this.can;
+    });
   }
   /** The driver's own keys, or null to take them out. Says what is wrong with them, if anything is. */
   async keys(keys) {
@@ -259,6 +267,10 @@ export class Talk {
   }
   get on() {
     return !!this.can.think && !this.quiet;
+  }
+  /** Conversations are only for those with a pass, and they have none: passengers say what was recorded, and nobody expects an answer. */
+  get plain() {
+    return !!this.can.apart && !this.can.think;
   }
   /** Somebody is telling something, or an answer is on its way. */
   get busy() {
@@ -322,6 +334,11 @@ export class Talk {
     if (e.message !== 'enough' || !this.on) return;
     this.g.record.note('enough', e.who);
     this.leave();
+    if (e.who === 'off') { // an admin has just decided so, and they drive on
+      this.can = { ...this.can, hear: false, speak: false, quick: false, think: false, apart: true };
+      this.g.hud.plain(true);
+      return this.g.hud.toast(ENOUGH.off, 9);
+    }
     this.can = {};
     this.over = true;
     this.g.hud.toast(`${ENOUGH[e.who] || ENOUGH.all} Πάτε τον πελάτη και η βάρδιά σας θα σας περιμένει.`, 9);
@@ -448,6 +465,7 @@ export class Talk {
     if (this.state === 'air') return;
     if (this.state === 'listening') return this.latched && this.release();
     if (this.quiet && this.can.think) return void this.allow().then((why) => hud.toast(why || 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.', 7));
+    if (this.plain) return; // there is no button for it either
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));
@@ -695,7 +713,7 @@ export class Talk {
     if (R.weighed === R.turns) return R.verdict;
     R.weighed = R.turns;
     const talk = R.talk.slice(-40);
-    return (R.verdict = json('judge', { ride: R.key, talk }).then((v) => (this.f.ride === R && !this.can.quick && this.mark(v), v)).catch((e) => (this.g.record.fault('talk judge', e), null)));
+    return (R.verdict = json('judge', { ride: R.key, talk }).then((v) => (this.f.ride === R && !this.can.quick && this.mark(v), v)).catch((e) => (e.who !== 'off' && this.g.record.fault('talk judge', e), null)));
   }
   /** Remembers a good one: word gets around. */
   keep(v, w) {

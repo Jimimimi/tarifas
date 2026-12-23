@@ -78,7 +78,7 @@ export class Door {
   calling(late) {
     this.show('calling', { head: late ? 'Η πόλη δεν απαντάει.' : 'Μπαίνουμε στην πόλη…', says: [late && 'Ξαναδοκιμάζουμε μόνοι μας, μην κλείσετε τη σελίδα.'], back: late ? 'Πίσω στο μενού' : '' });
   }
-  /** sale: { cents, busy, wrong }, if one can pay to get in at once. held: they have a pass already, and all its licences are taken. */
+  /** sale: { cents, apart, busy, wrong }, if one can pay to get in at once. apart: the passengers only talk to those who do. held: they have a pass already, and all its licences are taken. */
   waiting({ place, of, shut, soon, eta }, licences, extra, sale, held) {
     if (soon) return this.show('calling', { head: 'Η πόλη μόλις ξανάνοιξε.', says: ['Όσοι οδηγούσαν παίρνουν πρώτοι πίσω τα ταξί τους. Μπαίνετε σε λίγα δευτερόλεπτα.'], back: 'Πίσω στο μενού' });
     const behind = of - place;
@@ -87,18 +87,18 @@ export class Door {
       sign: place, head: place === 1 ? 'Είστε ο επόμενος στην ουρά.' : `Είστε στη θέση ${place} της ουράς.`,
       says: shut ? ['Το δωρεάν παιχνίδι είναι κλειστό τώρα. Μόλις ανοίξει, η ουρά συνεχίζει από εκεί που έμεινε.', sale && `<b>Με ${euros(sale.cents)} παίζετε από τώρα</b>, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`]
         : held ? ['Η πόλη δεν χωράει άλλο ταξί αυτή τη στιγμή. Μπαίνετε μόλις βγει ένα.']
-        : [licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says, sale && `Αλλιώς <b>μπαίνετε τώρα με ${euros(sale.cents)}</b> και παίζετε 24 ώρες, χωρίς ουρά και χωρίς διακοπή. Όσο πληρώνετε, κρατάμε τη θέση σας εδώ. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`],
+        : [licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says, sale && `Αλλιώς <b>μπαίνετε τώρα με ${euros(sale.cents)}</b> και παίζετε 24 ώρες, χωρίς ουρά${sale.apart ? '. Οι πελάτες τότε σάς ακούν και απαντούν' : ' και χωρίς διακοπή'}. Όσο πληρώνετε, κρατάμε τη θέση σας εδώ. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`],
       go: sale && (sale.busy ? 'Ανοίγει η σελίδα πληρωμής…' : `Μπείτε τώρα, με ${euros(sale.cents)}`), also: extra?.button, back: 'Βγαίνω από την ουρά',
     });
   }
-  /** The licence, and what there is to know about the city. short: they have read it before. more: another page follows. */
-  offer(licence, licences, short, more, until, code) { // until: when their pass ends, and the code of it
+  /** The licence, and what there is to know about the city. short: they have read it before. more: another page follows. plain: they do not talk to the passengers. */
+  offer(licence, licences, short, more, until, code, plain) { // until: when their pass ends, and the code of it
     const mine = until && code && `Ο κωδικός σας είναι <b>${code}</b>. Με αυτόν παίζετε και από άλλη συσκευή.`;
     this.show('offer', {
       sign: licence, head: until ? `Η άδειά σας είναι η ${licence}, ως ${till(until)}.` : licences === 1 ? 'Η πόλη έχει μία δωρεάν άδεια ταξί, και είναι δική σας.' : `Η πόλη έχει ${licences} δωρεάν άδειες ταξί. Η δική σας είναι η ${licence}.`,
       says: short ? [mine] : [
         '<b>Όλα τα ταξί</b> που βλέπετε τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στην οροφή έχουν την άδειά τους, και στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.',
-        'Όσα λέτε στους πελάτες <b>δεν τα ακούν</b> οι άλλοι οδηγοί.',
+        !plain && 'Όσα λέτε στους πελάτες <b>δεν τα ακούν</b> οι άλλοι οδηγοί.',
         until ? 'Οδηγείτε όσο θέλετε. Με τον κωδικό σας <b>η άδεια μένει δική σας</b> και αν λείψετε. Αν κλείσετε τη σελίδα, ξαναμπαίνετε αμέσως.' : 'Οδηγείτε όσο θέλετε. Μόνο όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά.',
         mine,
       ],

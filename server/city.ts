@@ -88,6 +88,9 @@ type Io = {
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
+/** Who talks to the passengers is nothing to the city. */
+type Rules = Omit<Settings, 'talk'>;
+
 export class City {
   people = new Map<string, Person>();
   shut = false;
@@ -103,8 +106,8 @@ export class City {
   private tills = new Map<string, number>(); // who is about to pay, and since when
   private returned = new Set<string>(); // payments whose money went back
   private io: Io;
-  settings: Settings;
-  constructor(io: Io, settings: Settings = DEFAULTS) {
+  settings: Rules;
+  constructor(io: Io, settings: Rules = DEFAULTS) {
     this.io = io;
     this.settings = settings;
     this.born = io.now();
@@ -269,7 +272,7 @@ export class City {
     p.bumped = now;
     this.io.send(whom.id, { t: 'bump', licence: p.licence, way: [round(way[0] / long, 100), round(way[1] / long, 100)], force: round(Math.min(force, HARDEST), 10) });
   }
-  change(settings: Settings, shut = this.shut) {
+  change(settings: Rules, shut = this.shut) {
     const same = JSON.stringify(settings) === JSON.stringify(this.settings);
     if (this.air && (!settings.radio || settings.quiet[this.air.id] > this.io.now())) this.over(this.air.id);
     if (!settings.radio) for (const p of this.people.values()) p.radio = false;

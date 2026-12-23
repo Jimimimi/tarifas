@@ -94,6 +94,7 @@ The rules:
 
 - Whoever has a code that is still good can always play: before 19:00, when the free conversations are used up, and however many wait.
 - A code can be bought at any time, for €3 (`CENTS` in `lib/pay.ts`). It is good for 24 hours.
+- Everybody else drives for nothing at any hour, and their passengers only say what was recorded: nothing is transcribed, written or spoken for them. `/admin/city` can switch conversations on for everybody (`talk` in `lib/settings.ts`, off when not set). The next rule and closing the game count only then.
 - Every day at 19:00 there are new conversations for everybody else, until `DAILY_ANSWERS` are used up.
 - 20 play for nothing at the same time. In `/admin/city` that can be anything from 1 to 50. Whoever has a code does not count, bought or given.
 

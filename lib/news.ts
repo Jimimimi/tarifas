@@ -7,8 +7,9 @@ import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { prompts, type News } from '../db/schema';
 import { db, rows } from './db';
-import { count } from './guard';
+import { count, today } from './guard';
 import { key } from './keys';
+import { settled } from './settings';
 import { MODEL } from './talk/services';
 
 /** From left to right, and the state's own: what most of them write about is what people talk about. */
@@ -155,9 +156,13 @@ export async function refresh({ force = false, now = Date.now(), from = read, by
     busy = false;
   }
 }
+/** Whether anybody would hear them: everybody talks to the passengers, or somebody with a pass has done so since yesterday. */
+export async function wanted() {
+  return (await settled()).talk || (await rows(sql`select 1 as yes from usage where day >= ${today} - 1 and key ~ '^(paid|friend):.*:turn$' limit 1`)).length > 0;
+}
 /** Looks every ten minutes whether it is time. Without a key for Claude there is nobody to write them. */
 export function keepUp() {
-  const look = () => void (key('ANTHROPIC_API_KEY') && refresh().catch((e) => console.warn('[news]', e.message)));
+  const look = () => void (key('ANTHROPIC_API_KEY') && wanted().then((yes) => (yes ? refresh() : null)).catch((e) => console.warn('[news]', e.message)));
   setTimeout(look, 20_000).unref();
   setInterval(look, 600_000).unref();
 }

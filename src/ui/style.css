@@ -95,6 +95,22 @@ a.go { display: inline-block; text-decoration: none; }
 .pal { margin: 0 0 16px; font-size: 15px; line-height: 1.4; font-weight: 700; text-wrap: pretty; }
 .pal:empty { display: none; }
 
+/* conversations are for those with a pass: the others drive for nothing, and here is what they could have */
+.menu:not(.told) :is(.lead, .tales, .need, .more, .kept) { opacity: 0; } /* the first word from the server decides which of it is true */
+.lead, .tales, .need, .more, .kept { transition: opacity .25s; }
+.offer { display: none; margin: 12px 0 0; }
+.plain .sale .offer { display: block; }
+.offer .ticket { display: grid; grid-template-columns: 1fr auto; align-items: center; width: 100%; padding: 16px 24px 16px; background: #fffdf4; color: var(--ink); text-align: left; transition: background .15s, color .15s;
+  --bites: radial-gradient(circle 9px at 0 50%, #0000 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 9px at 100% 50%, #0000 97%, #000) right / 51% 100% no-repeat; -webkit-mask: var(--bites); mask: var(--bites); }
+.ticket b { display: block; font-size: 22px; line-height: 1.1; font-weight: 900; letter-spacing: -.015em; }
+.ticket i { display: block; margin-top: 6px; font: 500 14px/1.38 var(--text); text-wrap: pretty; }
+.ticket em { margin-left: 18px; padding: 10px 0 10px 20px; border-left: 2px dashed; font: 900 38px/1.2 var(--text); letter-spacing: -.04em; color: var(--red); white-space: nowrap; }
+.offer .ticket:hover:not(:disabled) { background: var(--red); color: #fff; }
+.offer .ticket:hover:not(:disabled) em { color: inherit; }
+.kept a + a { margin-left: 14px; }
+.menu:not(.sale) .kept a.no-talk { display: none !important; }
+@media (max-width: 720px), (max-height: 520px) { .offer .ticket { padding: 14px 20px; } .ticket b { font-size: 19px; } .ticket em { margin-left: 12px; padding-left: 16px; font-size: 34px; } }
+
 /* closed: the drums of an old taximeter run backwards, until there are conversations again */
 .shutter { display: none; }
 .shut .shutter { display: block; }
@@ -272,6 +288,8 @@ a.go { display: inline-block; text-decoration: none; }
 .receipt .tale b { display: block; font-size: 14px; }
 .receipt .tale i { display: block; margin-top: 7px; font-size: 13px; }
 /* thumbs */
+.no-talk, .plain .with-talk { display: none !important; } /* what there is only for those who talk to the passengers, and only for those who do not */
+.plain .no-talk { display: inline !important; }
 .for-touch, .pads { display: none; }
 .touch .for-touch { display: inline; }
 .touch .for-keys, .touch .hold kbd, .touch .new kbd, .touch .choices kbd { display: none; }

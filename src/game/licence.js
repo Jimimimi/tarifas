@@ -99,8 +99,8 @@ export class Licence {
     return wrong;
   }
   get sale() {
-    const { cents } = this.g.fares.talk.can;
-    return cents ? { cents, busy: this.paying, wrong: this.wrong } : null;
+    const { cents, apart } = this.g.fares.talk.can;
+    return cents ? { cents, apart, busy: this.paying, wrong: this.wrong } : null;
   }
   late() {
     clearTimeout(this.lateT);
@@ -188,7 +188,7 @@ export class Licence {
     if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale, !!talk.can.paid), (door.go.disabled = !!this.paying);
     if (this.state !== 'offer') return;
     if (!first) door.choice(extra.page);
-    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code);
+    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code, talk.plain);
     if (!this.loaded && !(extra?.asked && !this.page2)) door.progress(this.done || 0);
     door.hurry(this.left);
   }

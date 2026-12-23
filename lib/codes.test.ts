@@ -8,6 +8,7 @@ const { claim, grant, held, sales } = await import('./pay'), { PAYING, closed, l
 before(async () => {
   const { migrate } = await import('drizzle-orm/pglite/migrator');
   await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+  await (await import('./settings')).settle({ talk: true }); // everybody has conversations. Without them: apart.test.ts
 });
 const [A, B, C, D] = ['a', 'b', 'c', 'd'].map((x) => `00000000-0000-4000-8000-00000000000${x}`), HOUR = 3600_000;
 const left = async (who: string) => Math.round((((await held(who))?.until || Date.now()) - Date.now()) / HOUR);

@@ -1,4 +1,4 @@
-// Three euros, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not. The money is Stripe's business: here is only who has paid and until when.
+// Three euros, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { passes } from '../db/schema';
@@ -26,8 +26,8 @@ export async function checkout(player: string) {
     line_items: [{ quantity: 1, price_data: {
       currency: 'eur', unit_amount: CENTS, tax_behavior: 'inclusive', // the price is the price: left out, the VAT comes on top
       product_data: {
-        name: `Ταρίφας: ${HOURS} ώρες χωρίς ουρά`, tax_code: 'txcd_10201003', // a video game, streamed, for a limited time
-        description: `Μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν. Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${HOURS} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
+        name: `Ταρίφας: ${HOURS} ώρες με κουβέντα και χωρίς ουρά`, tax_code: 'txcd_10201003', // a video game, streamed, for a limited time
+        description: `Οι πελάτες σάς ακούν και απαντούν, και μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν. Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${HOURS} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
       },
     } }],
     client_reference_id: player,

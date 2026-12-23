@@ -23,6 +23,10 @@ export class First {
     this.did = {};
     localStorage.removeItem(STORE);
   }
+  /** What there is to learn: two of the five are about talking. */
+  get steps() {
+    return this.g.fares.talk.plain ? STEPS.filter((s) => s.id !== 'way' && s.id !== 'story') : STEPS;
+  }
   /** Whether there is still something to teach. */
   get on() {
     return this.praise > 0 || STEPS.some((s) => this.open(s.id));
@@ -66,8 +70,8 @@ export class First {
     this.show(step);
   }
   show(step, ok) {
-    const n = Object.keys(this.did).length;
-    this.g.hud.first(step && { title: step.title, how: (this.g.touch && step.touch) || step.how, key: !this.g.touch && step.key, n: ok ? n : n + 1, of: STEPS.length, ok });
+    const { steps } = this, n = steps.filter((s) => this.did[s.id]).length;
+    this.g.hud.first(step && { title: step.title, how: (this.g.touch && step.touch) || step.how, key: !this.g.touch && step.key, n: ok ? n : n + 1, of: steps.length, ok });
   }
   tick(step) {
     const { fares, hud, sound, record } = this.g;
@@ -76,7 +80,7 @@ export class First {
     record.note('step', { done: step.id });
     this.praise = 2.2;
     this.now = null; // whatever comes next has to be drawn
-    if (STEPS.every((s) => this.did[s.id])) {
+    if (this.steps.every((s) => this.did[s.id])) {
       this.praise = 7;
       fares.money += BONUS;
       fares.save();

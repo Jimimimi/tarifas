@@ -4,7 +4,7 @@ import { prompts } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
 import { key } from '@/lib/keys';
-import { EVERY, latest, state } from '@/lib/news';
+import { EVERY, latest, state, wanted } from '@/lib/news';
 import { questions, type Asked } from '@/lib/stats';
 import { turn } from '../../actions';
 import { Now } from './now';
@@ -33,9 +33,9 @@ function Item({ p, s, old }: { p: Prompt; s?: Asked; old?: boolean }) {
 
 export default async function Page() {
   await requireAdmin();
-  const d = await db(), [now, s, asked] = await Promise.all([latest(), state(), questions(30)]), of = new Map(asked.map((q) => [q.id, q])), since = now[0]?.createdAt;
+  const d = await db(), [now, s, asked, heard] = await Promise.all([latest(), state(), questions(30), wanted()]), of = new Map(asked.map((q) => [q.id, q])), since = now[0]?.createdAt;
   const past = await d.select().from(prompts).where(and(eq(prompts.source, 'news'), since ? sql`created_at < ${since.toISOString()}::timestamptz` : sql`true`, sql`created_at > now() - interval '3 days'`)).orderBy(desc(prompts.createdAt), prompts.id);
-  const told = !key('ANTHROPIC_API_KEY') ? 'Χρειάζεται το ANTHROPIC_API_KEY: χωρίς αυτό δεν γράφονται.' : s.error ? `Την τελευταία φορά, ${time(s.at!)}, δεν βγήκαν καινούργιες (${s.error}). Ξαναδοκιμάζει μόνο του.` : s.made ? `Γράφτηκαν ${time(s.made)}. Οι επόμενες μετά τις ${time(s.made + EVERY)}.` : 'Οι πρώτες γράφονται σε λίγα λεπτά.';
+  const told = !key('ANTHROPIC_API_KEY') ? 'Χρειάζεται το ANTHROPIC_API_KEY: χωρίς αυτό δεν γράφονται.' : !heard ? 'Δεν γράφονται καινούργιες: η κουβέντα είναι μόνο για όσους έχουν κωδικό, και από χθες δεν μίλησε κανείς τους.' : s.error ? `Την τελευταία φορά, ${time(s.at!)}, δεν βγήκαν καινούργιες (${s.error}). Ξαναδοκιμάζει μόνο του.` : s.made ? `Γράφτηκαν ${time(s.made)}. Οι επόμενες μετά τις ${time(s.made + EVERY)}.` : 'Οι πρώτες γράφονται σε λίγα λεπτά.';
   return (
     <>
       <div className="head"><h1>Επικαιρότητα</h1><p className="soft" style={{ maxWidth: '60ch' }}>Κάθε τρεις ώρες το AI διαβάζει τους τίτλους εννέα ελληνικών σάιτ και γράφει τι θα έλεγε ένας πελάτης για τα μεγάλα γεγονότα: ως τρεις ατάκες, μία για το καθένα, και μόνο για όσα γράφουν τουλάχιστον τρία σάιτ. Μία στις τρεις κουβέντες ανοίγει με αυτές. Μπαίνουν στο παιχνίδι μόνες τους: όποια δεν σας αρέσει βγάλτε την, και το θέμα της δεν ξαναγράφεται για τρεις μέρες.</p></div>

@@ -22,7 +22,7 @@ const BROKEN = {
   net: 'Η πόλη δεν φορτώνει. Δείτε αν έχετε σύνδεση και ξαναδοκιμάστε.',
 };
 const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
-const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
+const keyList = () => KEYS.map(([a, b]) => `<span${a === 'Space' ? ' class="with-talk"' : ''}><kbd>${a}</kbd>${b}</span>`).join('');
 
 /** What is wrong with a key, and what to do about it. */
 function wrongKey({ error, why }) {
@@ -71,6 +71,10 @@ export class Hud {
     this.subT = setTimeout(() => this.sub.classList.remove('on'), secs ? secs * 1000 : 3200 + text.length * 55);
   }
   // ---- talking
+  /** Nobody answers the passengers: whatever has to do with talking to them is gone from the page, .with-talk and .no-talk in style.css. */
+  plain(on) {
+    this.root.classList.toggle('plain', on);
+  }
   /** What the talk key does now. key: Space, or Tap on a phone. */
   mic(state, key, loud = 0) {
     this.tk.classList.toggle('on', !!state);
@@ -103,13 +107,17 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, code, link, free }. told: what went wrong with a payment or a code. */
-  talks({ think, full, own, friend, stale, opens, wait, cents, paid, told, air }) {
-    const m = this.root.querySelector('.menu');
+  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, code, link, free }. told: what went wrong with a payment or a code.
+      apart: only those with a pass, a friend's link or keys of their own talk. The others drive for nothing, and the menu offers them the rest. */
+  talks({ think, full, own, friend, stale, opens, wait, cents, paid, told, air, apart }) {
+    const m = this.root.querySelector('.menu'), plain = !!apart && !think;
+    this.plain(plain);
     if (!m) return;
+    m.classList.add('told');
+    this.says(plain, !!paid);
     this.onAir?.(air, m);
     clearInterval(this.waitT);
-    m.classList.toggle('mute', !think && !full);
+    m.classList.toggle('mute', !think && !full && !plain);
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
     m.classList.toggle('sale', !!cents && !DEAF);
@@ -119,12 +127,12 @@ export class Hud {
     m.querySelector('.code').hidden = !!paid || DEAF;
     this.pass = paid;
     let pal = '';
-    if (paid) pal = `${paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, χωρίς ουρά.`;
+    if (paid) pal = `${paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, ${think ? 'με κουβέντα και ' : ''}χωρίς ουρά.`;
     else if (told) pal = told;
-    else if (friend && think) pal = 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
+    else if (friend && think) pal = apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς ακούν και απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
     else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
     m.querySelector('.pal').textContent = pal;
-    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
+    m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : plain ? 'Κουβέντα με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
     if (full) this.shut(m, full, opens, wait);
   }
   /** Closed: why, until when, and a clock that counts down to it. wait: in seconds, by the server's clock, or null if nobody knows. */
@@ -349,25 +357,26 @@ export class Hud {
     const m = el('div', 'menu', `
       <div class="panel">
         <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
-        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</p>
-        <ul class="tales"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
+        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
+        <ul class="tales with-talk"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
         <p class="pal" role="status"></p>
         <div class="stub" hidden><span>Ο κωδικός σας</span><b></b><button>Αντιγραφή</button><p>Με αυτόν παίζετε και από άλλη συσκευή, μία κάθε φορά.</p></div>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
           <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
-        ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
+        ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
-        <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
+        <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
+        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i>Οι πελάτες σάς ακούν και απαντούν. Τρελή ιστορία, μεγάλο τιπ. Για 24 ώρες, χωρίς ουρά. Θέλει μικρόφωνο.</i></span><em class="price"></em></button><p class="wrong" role="status"></p></section>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
           <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
-          <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
-          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</p>
+          <p class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
+          <p>Χαθήκατε; <span class="with-talk">Ρωτήστε τον πελάτη, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>T</kbd></span><span class="for-touch">«Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</p>
           <p class="all for-keys">${keyList()}</p></details>
-        <details class="fast"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
+        <details class="fast with-talk"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
           <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και παίζετε για 24 ώρες. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
           <button class="pay">Πληρωμή <span class="price"></span></button><p class="wrong" role="status"></p></details>
         <details class="own"><summary>Παίξτε με δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
@@ -380,7 +389,7 @@ export class Hud {
           <button type="button" class="drop">Βγάλτε τα κλειδιά μου</button>
           <p role="status"></p>
           <p class="small">Μένουν κρυπτογραφημένα στον browser σας για 30 μέρες. Εμείς δεν τα κρατάμε.</p></form></details></div>
-        <p class="kept">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. <a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a></p></div>
+        <p class="kept"><span class="with-talk">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. </span><a href="/aporrito" target="_blank">Τι ακριβώς κρατάμε</a> <a class="no-talk" href="/oroi" target="_blank">Όροι πληρωμής</a></p></div>
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
     this.root.append(m);
@@ -389,13 +398,20 @@ export class Hud {
     this.till(m);
     const b = m.querySelector('.start'), need = m.querySelector('.need'), other = was && m.querySelector('.other'), dumb = m.querySelector('.dumb');
     if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
-    let again = !!was, go = '';
+    let again = !!was, go = '', free = false;
     const choose = () => {
       m.classList.toggle('again', again);
-      go = again ? 'Συνέχεια' : 'Ξεκινήστε τη βάρδια';
+      go = again ? 'Συνέχεια' : free ? 'Οδηγήστε δωρεάν' : 'Ξεκινήστε τη βάρδια';
       if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Πίσω στην παλιά βάρδια';
     };
     choose();
+    /** Whether they will talk decides what the button promises, and whether there is a word about the microphone. */
+    this.says = (plain, paid) => {
+      free = plain && !paid;
+      choose();
+      if (fit && !b.disabled) b.textContent = go;
+      if (!need.classList.contains('no')) need.textContent = [restarted && 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά.', !plain && beforehand()].filter(Boolean).join(' ');
+    };
     let fit = false; // there is a game to go to. Nobody leaves the menu before: they would sit in the dark, with buttons that work
     const off = () => {
       if (!fit) return;
@@ -407,7 +423,7 @@ export class Hud {
     b.onclick = async () => {
       b.disabled = true;
       if (other) other.disabled = true;
-      b.textContent = 'Περιμένει το μικρόφωνο…';
+      b.textContent = this.root.classList.contains('plain') ? 'Μια στιγμή…' : 'Περιμένει το μικρόφωνο…';
       const why = await this.onAllow?.();
       if (why) {
         need.textContent = why;

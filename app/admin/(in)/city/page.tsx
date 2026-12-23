@@ -5,7 +5,7 @@ import { OPENS, gate } from '@/lib/guard';
 import { sales, testing } from '@/lib/pay';
 import { MOST, settled } from '@/lib/settings';
 import { guesses } from '@/lib/stats';
-import { doors, expel, silence, wireless } from '../../actions';
+import { doors, expel, silence, talkers, wireless } from '../../actions';
 import { Sure } from '../stories/sure';
 import { Fresh, Licences } from './forms';
 
@@ -37,7 +37,7 @@ function Item({ d, radio }: { d: Driver; radio: boolean }) {
 
 export default async function Page() {
   await requireAdmin();
-  const [{ licences, radio }, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
+  const [{ licences, radio, talk }, city, eta, sold, open] = await Promise.all([settled(), state(), guesses(), sales(), gate()]), usual = city?.drivers.filter((d) => !d.paid).length || 0, extra = (city?.drivers.length || 0) - usual;
   return (
     <>
       <div className="head">
@@ -46,12 +46,18 @@ export default async function Page() {
       </div>
       <div className="forms">
         <Licences now={licences} most={MOST} />
-        <form className="form" action={doors}>
+        <form className="form" action={talkers}>
+          <h2>Κουβέντα με τους πελάτες <span className="soft">{talk ? 'για όλους' : 'μόνο με κωδικό'}</span></h2>
+          <p className="soft" style={{ maxWidth: '60ch' }}>{talk ? 'Όλοι μιλούν με τους πελάτες, και κάθε απάντηση κοστίζει. Αν την κλείσετε, παίζουν όλοι δωρεάν όποια ώρα θέλουν, με πελάτες που λένε μόνο τα ηχογραφημένα τους.' : 'Όλοι παίζουν δωρεάν όποια ώρα θέλουν, με πελάτες που λένε μόνο τα ηχογραφημένα τους και δεν κοστίζουν τίποτα. Κουβέντα έχουν όσοι πλήρωσαν, έχουν κωδικό ή έβαλαν δικά τους κλειδιά.'}</p>
+          <input type="hidden" name="to" value={talk ? 'pass' : 'all'} />
+          <button className="go">{talk ? 'Μόνο με κωδικό' : 'Ανοίξτε τη για όλους'}</button>
+        </form>
+        {talk && <form className="form" action={doors}>
           <h2>Το παιχνίδι <span className="soft">{open === 'open' ? 'ανοιχτό' : `κλειστό ως τις ${OPENS}:00`}</span></h2>
           <p className="soft" style={{ maxWidth: '60ch' }}>{open === 'used' ? 'Οι δωρεάν κουβέντες της ημέρας τελείωσαν.' : open === 'shut' ? 'Το κλείσατε εσείς.' : `Αν το κλείσετε, οι παίκτες βλέπουν την αντίστροφη μέτρηση, και όποιος παίζει σταματάει στην επόμενη κουβέντα.`} Ανοίγει μόνο του στις {OPENS}:00. Όσοι έχουν κωδικό, και όσοι πληρώσουν, παίζουν και όσο είναι κλειστό.</p>
           <input type="hidden" name="to" value={open === 'open' ? 'shut' : 'open'} />
           {open !== 'used' && <button className="go">{open === 'open' ? `Κλείστε το ως τις ${OPENS}:00` : 'Ανοίξτε το τώρα'}</button>}
-        </form>
+        </form>}
         <form className="form" action={wireless}>
           <h2>Ασύρματος <span className="soft">{radio ? 'ανοιχτός' : 'κλειστός'}</span></h2>
           <p className="soft" style={{ maxWidth: '60ch' }}>{radio ? 'Οι οδηγοί μιλούν μεταξύ τους με τη φωνή τους, ένας κάθε φορά. Ο καθένας διαλέγει αν τον θέλει. Τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα, χωρίς να μπορούν να μιλήσουν. Όποιον βάλουν τρεις σε σίγαση, δεν μιλάει για 10 λεπτά. Αν τον κλείσετε, κόβεται αμέσως σε όλους.' : 'Οι οδηγοί θα μπορούν να μιλούν μεταξύ τους με τη φωνή τους, και θα τους ακούν και όσοι περιμένουν στην ουρά ή τον ανοίξουν από την αρχική σελίδα. Όσο είναι κλειστός δεν αναφέρεται πουθενά στο παιχνίδι.'}</p>

@@ -48,14 +48,17 @@ export const EVERYBODY = () => {
 };
 /** An admin has closed the game until OPENS. For everybody else it is as if the day's conversations were used up: friends and passes go on, and it opens by itself. */
 const isShut = sql`exists (select from usage where day = ${round} and key = 'shut')`;
+/** Whether everybody has conversations, or only those with a pass (lib/settings.ts). */
+const forAll = sql`exists (select from settings where key = 'talk' and value = 'true'::jsonb)`;
 export async function shut(on: boolean) {
   await rows(on ? sql`insert into usage (day, key, n) values (${round}, 'shut', 1) on conflict (day, key) do nothing returning n` : sql`delete from usage where day = ${round} and key = 'shut' returning n`);
   await rows(sql`select pg_notify('city', '')`); // it looks at once
 }
-/** Whether the game is open to everybody, and if not whether an admin has closed it or the day is used up. */
+/** Whether the game is open to everybody, and if not whether an admin has closed it or the day is used up. While only those with a pass have conversations it never closes: there is nothing to use up. */
 export async function gate(): Promise<'open' | 'shut' | 'used'> {
   const [r] = await rows<{ shut: boolean }>(sql`select ${isShut} as shut`);
-  return r.shut ? 'shut' : (await closed(null, null)) === 'all' ? 'used' : 'open';
+  const why = await closed(null, null);
+  return why !== 'all' ? 'open' : r.shut ? 'shut' : 'used';
 }
 const LIMITS = {
   turn: [150, 900, 1], ear: [250, 1500, 2], speak: [150, 900, 1.5], judge: [100, 600, 1], ride: [400, 2400, 10],
@@ -74,18 +77,20 @@ export const PAYING = LIMITS.turn[0] * PAYER;
 /** Where the answers of a pass are counted, and under which day. */
 const purse = (p: Paid, kind: Kind) => `${p.free ? 'friend' : 'paid'}:${p.id}:${kind}`, since = (p: Paid) => (p.free ? round : sql`${p.day}::date`);
 
-/** Counts one more, and says who has had enough: this player, or everybody. What is refused is not counted, or one player could use up everybody's day.
+/** Counts one more, and says who has had enough: this player, or everybody. Or 'off': it is not for them now. What is refused is not counted, or one player could use up everybody's day.
     own: with keys of their own they may go on for ten times as long, and take nothing from the others.
     friend: the id of a friend's key. It has a share of its own, and what everybody else has used up does not matter. paid: the same goes for a pass. */
-export async function limited(kind: Kind, player: string, headers: Headers, { own = false, friend = null, paid = null }: { own?: boolean; friend?: string | null; paid?: Paid | null }): Promise<'you' | 'all' | null> {
+export async function limited(kind: Kind, player: string, headers: Headers, { own = false, friend = null, paid = null }: { own?: boolean; friend?: string | null; paid?: Paid | null }): Promise<'you' | 'all' | 'off' | null> {
   const [one, address, share] = LIMITS[kind].map((n) => (own ? n * 10 : paid ? n * PAYER : n)), what = own ? `own-${kind}` : paid ? `paid-${kind}` : kind;
   let pot = `all:${what}`, all = own ? 2e9 : Math.ceil(share * EVERYBODY()), when = round;
   if (paid && !own) (pot = purse(paid, kind)), (all = one), (when = since(paid)); // for as long as it is good, also past the hour when the others get new ones
   else if (friend) (pot = `friend:${friend}:${kind}`), (all = one * FRIEND);
   const add = (k: string, max: number, after = sql`true`, day = round) => sql`insert into usage (day, key, n) select ${day}, ${k}, 1 where ${max}::int > 0 and ${after} on conflict (day, key) do update set n = usage.n + 1 where usage.n < ${max}::int returning 1`;
-  const [r] = await rows<{ you: number; all: number }>(sql`
-    with a as (${add(`player:${player}:${what}`, one)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(pot, all, pot === 'all:turn' ? sql`exists (select from b) and not ${isShut}` : sql`exists (select from b)`, when)})
-    select (select count(*) from b)::int as you, (select count(*) from c)::int as all`);
+  const theirs = own || friend || paid || kind === 'ride'; // not a conversation of those that everybody shares. A ride is written down for all
+  const [r] = await rows<{ you: number; all: number; on: boolean }>(sql`
+    with a as (${add(`player:${player}:${what}`, one, theirs ? undefined : forAll)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(pot, all, pot === 'all:turn' ? sql`exists (select from b) and not ${isShut}` : sql`exists (select from b)`, when)})
+    select (select count(*) from b)::int as you, (select count(*) from c)::int as all, ${forAll} as on`);
+  if (!theirs && !r.on) return 'off';
   if (!r.you) return 'you';
   if (r.all) return null;
   return friend || paid ? 'you' : 'all';
@@ -98,13 +103,14 @@ export async function ranDry(account: 'claude' | 'voice') {
   dryAt = Date.now();
   await rows(sql`insert into usage (day, key, n) values (${today}, ${'dry:' + account}, ${Math.floor(dryAt / 60e3)}) on conflict (day, key) do update set n = excluded.n returning n`);
 }
-/** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, or an account of ours is empty. friend, paid: as in limited(). */
-export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'all' | 'you' | 'dry' | null> {
-  const [r] = await rows<{ shut: boolean; used: number | null; one: number | null; key: number | null; pass: number | null; dry: number | null }>(sql`
-    select ${isShut} as shut, (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one,
+/** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, an account of ours is empty, or it is only for those with a pass. friend, paid: as in limited(). */
+export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'all' | 'you' | 'dry' | 'off' | null> {
+  const [r] = await rows<{ on: boolean; shut: boolean; used: number | null; one: number | null; key: number | null; pass: number | null; dry: number | null }>(sql`
+    select ${forAll} as on, ${isShut} as shut, (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one,
            (select n from usage where day = ${paid ? since(paid) : sql`null`} and key = ${paid && purse(paid, 'turn')}) as pass,
            (select n from usage where day = ${round} and key = ${`friend:${friend}:turn`}) as key, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
   if (paid) return (r.pass || 0) >= PAYING ? 'you' : empty(r.dry);
+  if (!friend && !r.on) return empty(r.dry) || 'off';
   if (!friend && (r.shut || (r.used || 0) >= EVERYBODY())) return 'all';
   if ((r.one || 0) >= LIMITS.turn[0] || (r.key || 0) >= FRIENDLY) return 'you';
   return empty(r.dry);

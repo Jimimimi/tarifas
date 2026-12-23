@@ -17,6 +17,7 @@ import { Cabin, EYE } from './cab/cabin.js';
 import { Car } from './cab/drive.js';
 import { Nav } from './game/nav.js';
 import { Fares } from './game/fares.js';
+import { status } from './game/talk.js';
 import { Sound, castFor } from './game/audio.js';
 import { paintOf, TAXI, Vehicles } from './actors/vehicles.js';
 import { Traffic } from './actors/traffic.js';
@@ -47,6 +48,9 @@ const root = document.getElementById('ui');
 const hud = new Hud(root);
 const was = recall(); // the shift to go back to, if there is one
 hud.menu((again) => enter(again), was);
+// what the menu says depends on whether they will talk, and the city takes a while to load. Whoever brings a pass will, and hands it in after that
+if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
+else void status().then((v) => v && hud.talks(v));
 
 const clock = new Clock(); // the city's: the hour, the weather and the traffic lights
 hud.onTime = (now) => clock.heard(now);

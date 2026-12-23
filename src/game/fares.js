@@ -160,7 +160,7 @@ export class Fares {
     this.heard.push(talk.id);
     if (this.heard.length > 26) this.heard.shift();
     this.tell(talk.say);
-    R.ask = talk.ask || null;
+    R.ask = (!this.talk.plain && talk.ask) || null;
   }
   /** The driver picks a reply (0, 1) or says nothing (null). */
   answer(i) {
