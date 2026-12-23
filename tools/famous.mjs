@@ -6,6 +6,7 @@ import * as G from './geo.mjs';
 import { MODELLED } from './landmarks.mjs';
 import { ROCKS } from './rocks.mjs';
 import { CENTRE, plaza } from './centre.mjs';
+import { CEMETERY } from './cemetery.mjs';
 import { ARCHES, CONCRETE, GLASS, GLASSY, LOUVRE, MARBLE, NEO, OFFICE, ROUGH, SLABS, SLOTS, Site, TILES, WHITE, circle, doorway, every, grow, palace, portico, range, rect, wing } from './site.mjs';
 
 // ---------------------------------------------------------------- recipes
@@ -601,6 +602,7 @@ export const FAMOUS = [
   ['Ακρόπολη', ['r12352555', 'w910010334', 'r12352554', 'w910010375', 'w910010316', 'w910010406'], acropolis],
   ['Ηρώδειο', ['r13249184'], herodes],
   ...CENTRE,
+  ...CEMETERY,
 ];
 
 /** Adds them to landmarks.json; the outlines they replace keep only their collision walls. */

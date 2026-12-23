@@ -830,6 +830,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     }),
   );
   const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
+  // marble left out in the rain: grey streaks and a dark foot
+  const stone = lit('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz; vUp = position.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; varying vec3 vWP; varying float vUp;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 st = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y * .3) * .23).rgb, each = texture2D(tNoise, vWP.xz * .021).rgb;
+        diffuseColor.rgb *= vec3(.80, .78, .73) * (.62 + .3 * each.g + .28 * st.g) * mix(.66, 1., smoothstep(0., .3, vUp + .1 * st.r));`);
+  });
   const metal = lit('metal', new THREE.MeshStandardMaterial({ color: 0x5f6568, roughness: 0.55, metalness: 0.5 }));
 
   // scooters: paint, rubber and chrome told apart by brightness
@@ -843,5 +852,5 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       #endif`);
   });
 
-  return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, metal };
+  return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
 }

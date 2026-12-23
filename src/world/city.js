@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, NCX, NCZ, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
-import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, scooterGeometry, distantScooter } from './props.js';
+import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, scooterGeometry, distantScooter, tombGeometry } from './props.js';
 import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
@@ -29,7 +29,9 @@ export class City {
     this.scooter = distantScooter();
     this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, this.q.close || 62, 420]], this.m.leaves[t.leaf]));
     this.scooterLod = new Lod(scene, [[scooterGeometry(), (this.q.near || 42) + 6, 160], [scooterGeometry(false, true), (this.q.near || 42) * 2.2, 260]], this.m.gloss, { color: 3 });
-    this.lods = [...this.treeLods, this.scooterLod];
+    this.tombs = [0, 1, 2, 3].map((k) => tombGeometry(k, true));
+    this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), (this.q.near || 42) + 6, 260]], this.m.stone));
+    this.lods = [...this.treeLods, this.scooterLod, ...this.tombLods];
     this.version = 0; // bumped whenever street lights come or go
     this.wireMat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
     this.signals = new Map(); // chunk key -> list
@@ -315,6 +317,17 @@ export class City {
           if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
           if (geo !== t.far || !t.wood) (c.trunks ??= []).push(mesh);
         }
+      });
+      r.tombs.forEach((mat, kind) => {
+        if (!mat.length) return;
+        const mesh = new THREE.InstancedMesh(this.tombs[kind], this.m.stone, 0);
+        mesh.instanceMatrix = new THREE.InstancedBufferAttribute(mat, 16);
+        mesh.count = mat.length / 16;
+        mesh.computeBoundingSphere();
+        mesh.receiveShadow = true;
+        if (kind > 1) casts(mesh, CLOSE | MIDDLE); // the low ones only when they are near, from the shared pool
+        else c.lod.push(this.tombLods[kind].add(mesh, ox, oz));
+        c.group.add(mesh);
       });
       // collision data in 12 m cells
       c.walls = new Hash(12);

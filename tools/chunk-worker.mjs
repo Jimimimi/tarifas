@@ -7,6 +7,7 @@ import earcut from 'earcut';
 import * as G from './geo.mjs';
 import { MULBERRY, OASA, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
+import { graves } from './cemetery.mjs';
 import { ZEBRA } from '../src/game/nav.js';
 
 const SC = 100; // clipper works in whole centimetres
@@ -244,7 +245,7 @@ function build(c) {
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
-  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2]], ['grass', [1, 6]]]) {
+  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
     const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
     if (!ps.length) continue;
     const shape = op(ctDifference, op(ctUnion, ps), used);
@@ -473,9 +474,17 @@ function build(c) {
         }
     }
   }
+  // cemeteries: x, z, direction, kind and size (see cemetery.mjs) of every tomb, and the walls round them
+  const tombs = [], fences = [], resting = c.parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
+  graves(c, [ox, oz, ox + S, oz + S], {
+    width: pedW, inB, roadDist, plant,
+    tree: (x, z, kind, size) => mine(x, z) && trees.push(rel(x, ox), rel(z, oz), kind, Math.round(size * 100)),
+    tomb: (x, z, a, kind, size) => mine(x, z) && tombs.push(rel(x, ox), rel(z, oz), q3(a), kind * 1000 + Math.round(size * 100)),
+  });
+  for (const [ax, az, bx, bz, h, gate] of c.fences) if (mine((ax + bx) / 2, (az + bz) / 2)) fences.push(rel(ax, ox), rel(az, oz), rel(bx, ox), rel(bz, oz), Math.round(h * 10), gate);
   // park and hillside trees on a jittered lattice
   const step = 7;
-  const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2 || p.kind === 6).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
+  const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
   if (parks.length)
     for (let gx = Math.floor(ox / step); gx * step < ox + S; gx++)
       for (let gz = Math.floor(oz / step); gz * step < oz + S; gz++) {
@@ -485,7 +494,7 @@ function build(c) {
         if (!p) continue;
         const r = G.rnd(gx, gz, 3);
         if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
-        if (inB(x, z) || bare(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
+        if (inB(x, z) || bare(x, z) || atRest(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
         let onPath = false;
         for (const f of c.peds) {
           if (f.area) onPath = G.pointInRing(x, z, f.pts);
@@ -494,7 +503,7 @@ function build(c) {
         }
         if (onPath) continue;
         const t = G.rnd(gx, gz, 6);
-        const kind = p.kind === 2 ? (t < 0.8 ? 2 : t < 0.92 ? 3 : 1) : p.kind === 6 ? (t < 0.7 ? 3 : 2) : t < 0.24 ? 2 : t < 0.36 ? 3 : t < 0.42 ? PALM : t < 0.6 ? PLANE : t < 0.78 ? 0 : 1;
+        const kind = p.kind === 2 ? (t < 0.8 ? 2 : t < 0.92 ? 3 : 1) : t < 0.24 ? 2 : t < 0.36 ? 3 : t < 0.42 ? PALM : t < 0.6 ? PLANE : t < 0.78 ? 0 : 1;
         trees.push(rel(x, ox), rel(z, oz), kind, Math.round((0.75 + 0.6 * G.rnd(gx, gz, 7)) * 100));
       }
 
@@ -718,7 +727,7 @@ function build(c) {
   }
   // benches and planters along the paths of squares and parks
   for (const f of c.peds) {
-    if (f.area || !/^(footway|pedestrian)$/.test(f.kind)) continue;
+    if (f.area || !/^(footway|pedestrian)$/.test(f.kind) || atRest(...f.pts[f.pts.length >> 1])) continue;
     let len = 0;
     for (let k = 1; k < f.pts.length; k++) len += Math.hypot(f.pts[k][0] - f.pts[k - 1][0], f.pts[k][1] - f.pts[k - 1][1]);
     for (let d = 5, k = 0; d < len - 4; d += 9, k++) {
@@ -729,6 +738,8 @@ function build(c) {
     }
   }
   sections.stuff = Int16Array.from(stuff);
+  sections.tombs = Int16Array.from(tombs);
+  sections.fences = Int16Array.from(fences);
   sections.wires = Int16Array.from(wires);
   sections.mark = Int16Array.from(mark);
   sections.cars = Int16Array.from(cars);
@@ -757,7 +768,7 @@ function build(c) {
   fs.writeFileSync(path.join(workerData.out, `${c.i}_${c.j}.bin`), file);
   return [{
     MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: kerb.length / 4, marks: mark.length / 6, cars: cars.length / 4,
-    trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, astray, signs: signs.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, wires: wires.length / 6,
+    trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, astray, signs: signs.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, tombs: tombs.length / 4, wires: wires.length / 6,
   }, paths];
 }
 

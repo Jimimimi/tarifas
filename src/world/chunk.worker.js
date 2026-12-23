@@ -310,10 +310,29 @@ function buildings(c, ox, oz) {
       }
     }
   }
+  fences(c, ox, oz, tri, idx, p, col);
   return {
     pos: Float32Array.from(p), nrm: Int8Array.from(nr), uv: Float32Array.from(uv), info: Uint8Array.from(info),
     bal: Uint8Array.from(bal), tint: Uint8Array.from(tint), idx: Uint32Array.from(idx), col: Float32Array.from(col),
   };
+}
+
+/** The walls of cemeteries, plastered, under a marble coping. Their gates are drawn with the other ironwork in detail(). */
+function fences(c, ox, oz, tri, idx, p, col) {
+  const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
+  for (let k = 0; k < F.length; k += 6) {
+    const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), h = F[k + 4] / 10, l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, ya = H(ox + ax, oz + az) + KERB, yb = H(ox + bx, oz + bz) + KERB;
+    col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(ya, yb) + h);
+    if (F[k + 5]) continue;
+    /** A strip along the wall between two edges, each so far out to the side (o) and up (y). */
+    const strip = (o0, y0, o1, y1, n, style, tint) => {
+      const v = p.length / 3, at = (x, z, y, o) => [x + dz * o, y, z - dx * o];
+      for (const [x, z, y, o, w, u] of [[bx, bz, yb, o0, y0, 0], [ax, az, ya, o0, y0, l / 3], [ax, az, ya, o1, y1, l / 3], [bx, bz, yb, o1, y1, 0]]) tri(...at(x, z, y + w, o), dz * n[0], n[1], -dx * n[0], u, Math.max(0, w) / 4.1, 40, style, 0, 1, none, tint);
+      idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    };
+    strip(0.17, -0.7, 0.17, h - 0.14, [1, 0], 1, 0xe6d9c0), strip(-0.17, h - 0.14, -0.17, -0.7, [-1, 0], 1, 0xe6d9c0);
+    strip(0.25, h - 0.14, 0.25, h, [1, 0], 1, 0xf2eee4), strip(0.25, h, -0.25, h, [0, 1], 1, 0xf2eee4), strip(-0.25, h, -0.25, h - 0.14, [-1, 0], 1, 0xf2eee4);
+  }
 }
 
 function matrix(out, o, x, y, z, heading, s, n) {
@@ -344,7 +363,14 @@ function base(c, i, j) {
     list.forEach(([x, y, z, s, k], n) => matrix(m, n * 16, x, y, z, rnd(k, i, j) * 6.28, s));
     return m;
   });
-  return { surf: surfaces(c, ox, oz), marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
+  const B = c.s.tombs || NONE, sorts = [[], [], [], []];
+  for (let k = 0; k < B.length; k += 4) sorts[Math.floor(B[k + 3] / 1000)].push(k);
+  const tombs = sorts.map((list) => {
+    const m = new Float32Array(list.length * 16);
+    list.forEach((k, n) => { const x = B[k] * Q, z = B[k + 1] * Q; matrix(m, n * 16, x, H(ox + x, oz + z) + KERB, z, B[k + 2] / 1000, (B[k + 3] % 1000) / 100); });
+    return m;
+  });
+  return { surf: surfaces(c, ox, oz), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
@@ -860,6 +886,15 @@ function detail(c, i, j) {
     facadeProps(P, b, ox, oz);
   }
   for (const [x, z, ang, wide] of c.kiosks) periptero(P, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
+  const F = c.s.fences || NONE;
+  for (let k = 0; k < F.length; k += 6) {
+    // a gate between two posts: iron bars, shut
+    if (!F[k + 5]) continue;
+    const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), l = Math.hypot(bx - ax, bz - az), r = [(bx - ax) / l, (bz - az) / l], n = [-r[1], r[0]];
+    for (const [x, z] of [[ax, az], [bx, bz]]) P.box([x, H(ox + x, oz + z) + KERB - 0.3, z], r, n, 0.3, 0.3, 3.4, L.plain, 0xe6d9c0), P.box([x, H(ox + x, oz + z) + KERB + 3.1, z], r, n, 0.38, 0.38, 0.18, L.plain, 0xf2eee4);
+    const y = Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + KERB + 0.1;
+    P.quad([ax, y, az], [bx, y, bz], [bx, y + 2.3, bz], [ax, y + 2.3, az], [n[0], 0, n[1]], L.bars, 0x24282a, l / 1.6, 1);
+  }
   const S0 = c.s.stuff || NONE, scoot = [];
   for (let k = 0; k < S0.length; k += 4) {
     const x = S0[k] * Q, z = S0[k + 1] * Q, a = S0[k + 2] / 1000, type = S0[k + 3], y = H(ox + x, oz + z) + KERB;

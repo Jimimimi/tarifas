@@ -80,12 +80,15 @@ for (let gy = 0; gy < GRID; gy++) {
   node["highway"="traffic_signals"];
   node["highway"="crossing"]["crossing"="traffic_signals"];
   node["highway"="crossing"]["crossing:signals"="yes"];
+  node["highway"="crossing"]["crossing"~"^(marked|uncontrolled)$"];
+  node["highway"~"^(stop|give_way)$"];
+  node["traffic_sign"="maxspeed"];
   way["leisure"~"^(park|garden|pitch|playground|stadium|sports_centre)$"];
   way["landuse"~"^(grass|forest|cemetery|recreation_ground|meadow|village_green)$"];
   way["natural"~"^(wood|scrub|water|bare_rock|grassland)$"];
   relation["leisure"~"^(park|garden)$"];
   relation["natural"~"^(wood|scrub)$"];
-  relation["landuse"~"^(forest|grass)$"];
+  relation["landuse"~"^(forest|grass|cemetery)$"];
   way["railway"~"^(tram|rail|light_rail)$"];
   node["amenity"]["name"];
   node["tourism"]["name"];
