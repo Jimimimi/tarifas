@@ -214,10 +214,12 @@ export class City {
   update(x, z, dt, budget = 1) {
     const ci = Math.floor((x - X0) / CHUNK), cj = Math.floor((z - Z0) / CHUNK);
     const R = this.q.radius, D = this.q.detail;
-    if (Math.hypot(x - (this.sx ?? 1e9), z - this.sz) > 100) {
+    if (!(Math.hypot(x - this.sx, z - this.sz) < 100)) { // the first time as well, when there is no last place yet
       Object.assign(this, { sx: x, sz: z });
       const full = this.q.skyline || 2200;
       for (const s of this.skyline) s.g.instanceCount = Math.ceil(s.count * Math.min(1, Math.max(0.18, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r))));
+      // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere
+      for (const m of this.landmarks || []) m.visible = m.position.y > 140 || m.name === 'Χίλτον' || Math.hypot(m.position.x - x, m.position.z - z) < full;
     }
     const dist = (i, j) => {
       const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);
@@ -249,7 +251,7 @@ export class City {
     for (let b = 0; b < budget && this.ready.length; b++) this.mount(this.ready.shift());
     for (const [k, c] of this.chunks) {
       const d = dist(c.i, c.j);
-      c.trunks?.forEach((m) => (m.visible = d < 380)); // further away a trunk is thinner than a pixel
+      c.trunks?.forEach((m) => (m.visible = d < 380)); // further away a trunk is thinner than a pixel, and a bush not much more
       if (d > R + 200 && c.base === 'on' && c.detail !== 'loading') this.unload(k, c);
       else if (c.detail === 'on' && d > D + 130) this.dropDetail(k, c);
     }
@@ -308,10 +310,10 @@ export class City {
           mesh.instanceMatrix = new THREE.InstancedBufferAttribute(geo === t.far ? mat : mat.slice(), 16);
           mesh.count = n;
           mesh.computeBoundingSphere();
-          casts(mesh, geo === t.far ? (t.wood ? MIDDLE | WIDE : MIDDLE) : CLOSE | MIDDLE).receiveShadow = true;
+          casts(mesh, geo === t.far ? (t.wood ? MIDDLE | WIDE : 0) : CLOSE | MIDDLE).receiveShadow = true;
           c.group.add(mesh);
           if (geo === t.far) c.lod.push(this.treeLods[kind].add(mesh, ox, oz));
-          else (c.trunks ??= []).push(mesh);
+          if (geo !== t.far || !t.wood) (c.trunks ??= []).push(mesh);
         }
       });
       // collision data in 12 m cells

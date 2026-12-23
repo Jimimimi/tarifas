@@ -95,7 +95,7 @@ people.traffic = traffic; // they look before they cross ...
 traffic.people = people; // ... and drivers stop for them
 people.seat(cabin.scene);
 people.setRider(null);
-const landmarks = await addLandmarks(scene, mats);
+const landmarks = (city.landmarks = await addLandmarks(scene, mats));
 addMonuments(scene, city, mats, landmarks);
 city.dressing = dressSyntagma(scene, city, mats);
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));

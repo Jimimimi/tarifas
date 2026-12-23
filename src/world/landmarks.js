@@ -357,6 +357,7 @@ export async function addLandmarks(scene, mats) {
     g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(S.n), 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(S.c), 4, true));
     g.setAttribute('wall', new THREE.Float32BufferAttribute(S.w, 3));
+    g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);
     m.position.set(L.x, L.y, L.z);
     m.name = L.name;

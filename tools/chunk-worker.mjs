@@ -325,7 +325,7 @@ function build(c) {
 
   // ---- markings, parked cars, street trees, lamps
   const mark = [], cars = [], trees = [], lamps = [], lampAt = new G.Hash(8);
-  const lampNear = (x, z) => [...lampAt.query(x - 4.5, z - 4.5, x + 4.5, z + 4.5)].find((l) => Math.hypot(l[0] - x, l[1] - z) < 4.5);
+  const lampNear = (x, z, r = 4.5) => [...lampAt.query(x - r, z - r, x + r, z + r)].find((l) => Math.hypot(l[0] - x, l[1] - z) < r);
   /** Where along a street its lamps stand. Under trolley wires the rows of both carriageways of an avenue are in line, so that one post between them serves both. */
   const lampRows = (e) => {
     const out = [], from = Math.max(e.ta, 2) + (e.wire ? 2 : 5), a = e.pts[0], b = e.pts[e.pts.length - 1];
@@ -354,10 +354,24 @@ function build(c) {
   }
   const plant = (x, z, gap, head = 1.4) => {
     for (const v of views.query(x - 1.5, z - 1.5, x + 1.5, z + 1.5)) if (segDist(x, z, [v[0], v[1]], [v[2], v[3]]) < head) return false;
+    if (lampNear(x, z, 1.2)) return false;
     for (const t of planted.query(x - gap, z - gap, x + gap, z + gap)) if (Math.hypot(t[0] - x, t[1] - z) < gap) return false;
     planted.insert(x, z, x, z, [x, z]);
     return true;
   };
+  // street lamps first, so that the trees can keep clear of them
+  for (const e of c.edges) {
+    if (e.walk < 1.4 || e.cls > 4) continue;
+    for (const [d, k] of lampRows(e)) for (const s of e.wire ? [1, -1] : [k % 2 ? 1 : -1]) { // trolley wires hang between pairs of posts
+      const [x, z, dx, dz] = along(e.pts, d);
+      const off = s * (e.hw + 0.35);
+      const px = x - dz * off, pz = z + dx * off;
+      if (inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18 || c.lights.some((l) => Math.hypot(l.x - px, l.z - pz) < 0.9)) continue;
+      if (lampNear(px, pz)) continue;
+      lampAt.insert(px, pz, px, pz, [px, pz]);
+      if (mine(px, pz)) lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
+    }
+  }
   for (const e of c.edges) {
     if (e.cls >= 6) continue;
     const wide = e.hw * 2;
@@ -437,15 +451,6 @@ function build(c) {
           if (!plant(px, pz, across < 3.4 ? 5.5 : 3.2, kind === PLANE ? 2.6 : 1.4)) continue;
           trees.push(rel(px, ox), rel(pz, oz), kind, Math.round((0.75 + 0.45 * G.rnd(e.i, k, 31)) * (e.gap < 5.5 ? 0.72 : 1) * 100));
         }
-      for (const [d, k] of lampRows(e)) for (const s of e.wire ? [1, -1] : [k % 2 ? 1 : -1]) { // trolley wires hang between pairs of posts
-        const [x, z, dx, dz] = along(e.pts, d);
-        const off = s * (e.hw + 0.35);
-        const px = x - dz * off, pz = z + dx * off;
-        if (inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18 || c.lights.some((l) => Math.hypot(l.x - px, l.z - pz) < 0.9)) continue;
-        if (lampNear(px, pz)) continue;
-        lampAt.insert(px, pz, px, pz, [px, pz]);
-        if (mine(px, pz)) lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
-      }
     }
   }
   for (const { x, z, dx, dz, hw } of c.crossings)
@@ -464,7 +469,6 @@ function build(c) {
         for (let gz = Math.floor(Math.min(...zs) / 1.7); gz * 1.7 < Math.max(...zs); gz++) {
           const x = (gx + 0.2 + 0.6 * G.rnd(gx, gz, 21)) * 1.7, z = (gz + 0.2 + 0.6 * G.rnd(gx, gz, 22)) * 1.7;
           if (!mine(x, z) || G.rnd(gx, gz, 23) > 0.72 || low.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 0 || roadDist(x, z) < 0.9) continue;
-          if (lampAt.query(x - 0.7, z - 0.7, x + 0.7, z + 0.7).size && lampNear(x, z) && Math.hypot(lampNear(x, z)[0] - x, lampNear(x, z)[1] - z) < 0.7) continue;
           if (plant(x, z, 1.15, 0.5)) trees.push(rel(x, ox), rel(z, oz), OLEANDER, Math.round((0.7 + 0.45 * G.rnd(gx, gz, 24)) * 100));
         }
     }
