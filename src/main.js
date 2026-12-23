@@ -11,6 +11,7 @@ import { addMonuments } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
 import { dressOmonoia } from './world/omonoia.js';
 import { addMetro } from './world/metro.js';
+import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Cabin, EYE } from './cab/cabin.js';
 import { Car } from './cab/drive.js';
@@ -102,6 +103,7 @@ city.dressing = dressSyntagma(scene, city, mats);
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));
 const metro = await addMetro(scene, city, mats, nav);
 city.lods.push(metro);
+const trams = new Trams(scene, city, mats, nav);
 const signals = new Signals(scene, city, mats);
 const weather = new Weather(scene, city, nav, clock);
 const car = new Car(city, nav);
@@ -331,7 +333,7 @@ function tick(dt, now) {
   else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
   else input.gas = input.brake = input.steer = 0;
 
-  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid]);
+  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid]);
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
@@ -349,6 +351,7 @@ function tick(dt, now) {
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
+  trams.update(dt, car, traffic.time, sound);
   metro.trains.update(car.x, car.z, traffic.time);
   if (playing) fares.update(dt), first.update(dt), tips.update(dt), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
@@ -421,7 +424,7 @@ renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { others, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

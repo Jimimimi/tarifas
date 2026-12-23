@@ -470,7 +470,7 @@ function build(c) {
       for (let gx = Math.floor(Math.min(...xs) / 1.7); gx * 1.7 < Math.max(...xs); gx++)
         for (let gz = Math.floor(Math.min(...zs) / 1.7); gz * 1.7 < Math.max(...zs); gz++) {
           const x = (gx + 0.2 + 0.6 * G.rnd(gx, gz, 21)) * 1.7, z = (gz + 0.2 + 0.6 * G.rnd(gx, gz, 22)) * 1.7;
-          if (!mine(x, z) || G.rnd(gx, gz, 23) > 0.72 || low.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 0 || roadDist(x, z) < 0.9) continue;
+          if (!mine(x, z) || G.rnd(gx, gz, 23) > 0.72 || low.reduce((n, r) => n + G.pointInRing(x, z, r), 0) % 2 === 0 || inB(x, z) || roadDist(x, z) < 0.9) continue;
           if (plant(x, z, 1.15, 0.5)) trees.push(rel(x, ox), rel(z, oz), OLEANDER, Math.round((0.7 + 0.45 * G.rnd(gx, gz, 24)) * 100));
         }
     }
