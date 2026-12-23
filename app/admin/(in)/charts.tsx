@@ -8,8 +8,8 @@ export function Columns({ title, sub, data, unit, ends }: { title: string; sub?:
         <div className="scale" aria-hidden>{[0, top / 2, top].map((v) => (Number.isInteger(v) ? <span key={v} style={{ bottom: `${(v / top) * 100}%` }}>{v.toLocaleString('el')}</span> : null))}</div>
         <div className="cols">
           {[top / 2, top].map((v) => <div key={v} className="grid" style={{ bottom: `${(v / top) * 100}%` }} />)}
-          {data.map((d) => (
-            <div key={d.at} className="col" tabIndex={0} aria-label={`${d.at}: ${say(d.n)}`}>
+          {data.map((d, i) => (
+            <div key={d.at} className={'col' + ((i + 0.5) / data.length < 0.2 ? ' early' : (i + 0.5) / data.length > 0.8 ? ' late' : '')} tabIndex={0} aria-label={`${d.at}: ${say(d.n)}`}>
               {d.n > 0 && <i style={{ height: `max(2px, ${(d.n / top) * 100}%)` }} />}
               <span className="tip"><b>{say(d.n)}</b>{d.at}</span>
             </div>

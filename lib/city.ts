@@ -32,3 +32,11 @@ export async function putOut(id: string) {
   const r = await ask('/city/out', { method: 'POST', body: JSON.stringify({ id }) });
   if (!r.ok) throw new Error(`city: ${r.status}`);
 }
+export type Headcount = { free: number; paid: number; licences: number; waiting: number; offered: number };
+/** How many are in the city right now. Null when it does not answer. */
+export async function headcount(): Promise<Headcount | null> {
+  const s = await state();
+  if (!s) return null;
+  const paid = s.drivers.filter((d) => d.paid).length;
+  return { free: s.drivers.length - paid, paid, licences: s.licences, waiting: s.waiting, offered: s.offered };
+}

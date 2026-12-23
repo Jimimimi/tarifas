@@ -78,6 +78,13 @@
       "when": 1798034693057,
       "tag": "0010_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798046714634,
+      "tag": "0011_crowd",
+      "breakpoints": true
     }
   ]
 }

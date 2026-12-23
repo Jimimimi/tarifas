@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { inArray } from 'drizzle-orm';
 import { prompts } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin';
+import { headcount } from '@/lib/city';
+import { type Moment, RANGES, type Range, history } from '@/lib/crowd';
 import { db } from '@/lib/db';
 import { live } from '@/lib/live';
 import { stats } from '@/lib/stats';
@@ -12,10 +14,34 @@ const n1 = (v: number) => v.toLocaleString('el', { maximumFractionDigits: 1 });
 const dayName = (iso: string) => new Date(iso + 'T12:00Z').toLocaleDateString('el', { weekday: 'short', day: 'numeric', month: 'short' });
 const country = new Intl.DisplayNames('el', { type: 'region' });
 
+const at = (t: number, how: Intl.DateTimeFormatOptions) => new Date(t).toLocaleString('el', { timeZone: 'Europe/Athens', ...how }), CLOCK = { hour: '2-digit', minute: '2-digit', hour12: false } as const, DAY = { weekday: 'short', day: 'numeric', month: 'numeric' } as const;
+/** How many were driving and how many were waiting. */
+function Crowd({ list, since, back, days }: { list: Moment[]; since: number | null; back: Range; days: number }) {
+  const when = (m: Moment) => `${back > 1 ? at(m.from, DAY) + ', ' : ''}${at(m.from, CLOCK)}–${at(m.to, CLOCK)}`;
+  const ticks = [0, 1, 2, 3, 4].map((i) => at(list[Math.round((i * (list.length - 1)) / 4)].from, back > 1 ? DAY : CLOCK));
+  const top = (what: 'online' | 'waiting') => {
+    const m = list.reduce((a, b) => (b[what] > a[what] ? b : a));
+    return m[what] ? `Οι πιο πολλοί μαζί: ${n1(m[what])}, ${when(m)}` : 'Κανείς σε αυτό το διάστημα';
+  };
+  return (
+    <section id="crowd">
+      <div className="head">
+        <h2>Πόσοι μαζί, και πόσοι στην ουρά</h2>
+        <nav className="pick" aria-label="Διάστημα">{([[1, '24 ώρες'], [7, '7 μέρες'], [30, '30 μέρες']] as const).map(([d, name]) => <Link key={d} href={`/admin?days=${days}&crowd=${d}#crowd`} scroll={false} aria-current={d === back ? 'true' : undefined}>{name}</Link>)}</nav>
+      </div>
+      <div className="two">
+        <Columns title="Οδηγούσαν" sub={top('online')} data={list.map((m) => ({ at: when(m), n: m.online }))} unit={['οδηγός', 'οδηγοί']} ends={ticks} />
+        <Columns title="Περίμεναν" sub={top('waiting')} data={list.map((m) => ({ at: when(m), n: m.waiting }))} unit={['στην ουρά', 'στην ουρά']} ends={ticks} />
+      </div>
+      {(since === null || since > list[0].from) && <p className="soft small">Η πόλη μετράει την ουρά κάθε λεπτό {since === null ? 'μόλις πάρει αυτή την έκδοση' : `από ${at(since, { ...DAY, ...CLOCK })}`}. Για πριν φαίνονται μόνο όσοι τελικά μπήκαν, όχι όσοι βαρέθηκαν και έφυγαν.</p>}
+    </section>
+  );
+}
+
 export default async function Page({ searchParams }: PageProps<'/admin'>) {
   await requireAdmin();
-  const asked = +((await searchParams).days || 30), days = [7, 30, 90].includes(asked) ? asked : 30;
-  const [s, playing] = await Promise.all([stats(days), live()]), { now, before } = s;
+  const query = await searchParams, asked = +(query.days || 30), days = [7, 30, 90].includes(asked) ? asked : 30, back = (+(query.crowd || 1) in RANGES ? +(query.crowd || 1) : 1) as Range;
+  const [s, playing, city, crowd] = await Promise.all([stats(days), live(), headcount(), history(back)]), { now, before } = s;
   const names = new Map(s.asked.length ? (await (await db()).select({ id: prompts.id, el: prompts.el }).from(prompts).where(inArray(prompts.id, s.asked.map((q) => q.id)))).map((p) => [p.id, p.el]) : []);
   const ends = [dayName(s.daily[0].day), dayName(s.daily.at(-1)!.day)];
   const was = (v: number, f = n1) => <small>{before.shifts ? `πριν: ${f(v)}` : '\u00a0'}</small>;
@@ -23,10 +49,10 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
     <>
       <div className="head">
         <h1>Στατιστικά</h1>
-        <nav className="pick" aria-label="Διάστημα">{[7, 30, 90].map((d) => <Link key={d} href={`/admin?days=${d}`} aria-current={d === days ? 'true' : undefined}>{d} μέρες</Link>)}</nav>
+        <nav className="pick" aria-label="Διάστημα">{[7, 30, 90].map((d) => <Link key={d} href={`/admin?days=${d}&crowd=${back}`} aria-current={d === days ? 'true' : undefined}>{d} μέρες</Link>)}</nav>
       </div>
       <div className="now">
-        <LiveMap first={playing} />
+        <LiveMap first={{ ...playing, city }} />
         <dl className="figures">
           <div><dt>Παίκτες</dt><dd>{n1(now.players)}</dd>{was(before.players)}</div>
           <div><dt>Καινούργιοι</dt><dd>{n1(now.fresh)}</dd>{was(before.fresh)}</div>
@@ -38,6 +64,7 @@ export default async function Page({ searchParams }: PageProps<'/admin'>) {
           <div><dt>Μέση ιστορία</dt><dd>{now.score === null ? '–' : '×' + n1(now.score)}</dd><small>με άριστα το ×3</small></div>
         </dl>
       </div>
+      <Crowd {...crowd} back={back} days={days} />
       <section>
         <h2>Κατεβάστε τα πάντα</h2>
         <p className="soft">Ένα αρχείο με όλες τις βάρδιες: τι είπαν, πού οδήγησαν, πού κόλλησαν, τι χάλασε. Δώστε το στο Claude για να βελτιώσει το παιχνίδι. Έχει μέσα όσα είπαν οι παίκτες, γι’ αυτό μην το δημοσιεύσετε.</p>

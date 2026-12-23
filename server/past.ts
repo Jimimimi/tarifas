@@ -1,6 +1,6 @@
 // What the ETA learns from, and how good it was (server/eta.ts).
 import { sql } from 'drizzle-orm';
-import { waits } from '../db/schema';
+import { crowd, waits } from '../db/schema';
 import { db, rows } from '../lib/db';
 import type { Eta } from './eta';
 
@@ -18,4 +18,8 @@ export async function returned() {
 /** Somebody's turn has come. */
 export async function remember(place: number, [from, to]: Eta, minutes: number) {
   await (await db()).insert(waits).values({ place, from, to, minutes });
+}
+/** How many are here this minute. While one city takes over from another both may say so: the last word counts. */
+export async function count(now: { free: number; paid: number; waiting: number }) {
+  await (await db()).insert(crowd).values({ at: sql`date_trunc('minute', now())`, ...now }).onConflictDoUpdate({ target: crowd.at, set: now });
 }

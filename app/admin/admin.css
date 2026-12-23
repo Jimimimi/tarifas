@@ -35,6 +35,12 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .figures dt { font-size: 14px; color: var(--soft); }
 .figures dd { font: 700 38px/1.1 var(--cond); font-variant-numeric: tabular-nums; }
 .figures small { display: block; font: 13px/1.4 var(--text); color: var(--soft); }
+#crowd { display: grid; gap: 18px; }
+#crowd > * { min-width: 0; }
+.heads { display: flex; flex-wrap: wrap; gap: 6px 26px; }
+.heads div { display: flex; flex-direction: column-reverse; }
+.heads dt { font-size: 13px; color: var(--soft); }
+.heads dd { font: 700 30px/1.1 var(--cond); font-variant-numeric: tabular-nums; }
 .live { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .live::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #1d8a4a; }
 .live.none::before { background: #b9b6ae; }
@@ -70,8 +76,8 @@ figcaption { margin-bottom: 14px; }
 .tip { position: absolute; z-index: 2; bottom: calc(100% + 4px); left: 50%; translate: -50% 0; background: var(--ink); color: #fff; font-size: 13px; line-height: 1.35; padding: 6px 10px; border-radius: 3px; white-space: nowrap; pointer-events: none; visibility: hidden; }
 .tip b { display: block; font-size: 15px; }
 .col:hover .tip, .col:focus .tip { visibility: visible; }
-.col:nth-child(-n + 4) .tip { left: 0; translate: 0 0; }
-.col:nth-last-child(-n + 3) .tip { left: auto; right: 0; translate: 0 0; }
+.col.early .tip { left: 0; translate: 0 0; }
+.col.late .tip { left: auto; right: 0; translate: 0 0; }
 .ticks { grid-column: 2; display: flex; justify-content: space-between; font-size: 12px; color: var(--soft); padding-top: 5px; }
 figure details, .table { margin-top: 12px; }
 summary { cursor: pointer; }

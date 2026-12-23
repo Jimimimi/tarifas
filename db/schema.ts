@@ -159,6 +159,14 @@ export const waits = pgTable('waits', {
   minutes: real().notNull(),
 });
 
+/** How many were in the city, minute by minute: the city server notes it (server/past.ts), /admin draws it (lib/crowd.ts). */
+export const crowd = pgTable('crowd', {
+  at: timestamp({ withTimezone: true }).primaryKey(), // a whole minute
+  free: integer().notNull(), // driving on one of the free licences
+  paid: integer().notNull(), // driving with a code
+  waiting: integer().notNull(), // in the queue
+});
+
 /** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */
 export const ads = pgTable('ads', {
   id: text().primaryKey(),

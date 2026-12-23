@@ -86,6 +86,8 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 
 It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9 times out of 10, because the range is rounded outwards. What was promised and what happened goes into the table `waits`, and `/admin` shows how often it was right.
 
+Every minute the city also notes in the table `crowd` how many drive, with a code and without, and how many wait. `/admin` draws it (`lib/crowd.ts`). For the time before that table it goes by the shifts and by `waits`, so there the queue is only those who got in.
+
 ## Paying to be in at once
 
 The rules:
