@@ -35,12 +35,13 @@ export class Traffic extends Flow {
   /** What the city has just said: see game/wire.js. */
   hear({ now, all, gone, fresh, moved }) {
     const late = delay(this.clock, now);
-    if (all) this.byId.clear();
+    const knew = all && this.shared ? this.byId : new Map(); // after a cut they are mostly the ones we know, and drive on
+    if (all) this.byId = new Map();
     if (!this.shared) this.clear(), (this.shared = true), (this.lag = this.late = late);
     this.quiet = 0;
     this.late = Math.max(late, this.late - 1.5);
     for (const id of gone) this.byId.delete(id);
-    for (const { id, kind, look } of fresh) this.byId.set(id, {
+    for (const { id, kind, look } of fresh) this.byId.set(id, knew.get(id)?.kind === kind && knew.get(id).look === look ? knew.get(id) : {
       id, kind, look, len: LENS[kind], hw: HALF[kind], track: [], ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, spin: 0, roll: 0, brake: 0, blink: 0, struck: 0, said: 0,
     });
     for (const { id, x, z, h, v, lit } of moved) {

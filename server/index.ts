@@ -2,10 +2,10 @@
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PLAYER, closed, seal, signed } from '../lib/guard';
-import { FRESH, WEB } from '../lib/city';
+import { FRESH, WEB, stamp } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { settled } from '../lib/settings';
-import { type Bought, City, type ToPlayer } from './city';
+import { type Bought, City, type Saved, type ToPlayer } from './city';
 import { remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
 import { SOUND } from '../src/game/wire.js';
@@ -21,8 +21,9 @@ const SILENCE = 20_000;
 const VOICE = Buffer.from([SOUND]);
 
 if (!secret()) throw new Error('SESSION_SECRET is not set: the city could not tell who anybody is');
+const nap = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; heard: boolean };
-let closing = false;
+let open = false, closing = false; // open: this is the city. There is never more than one: a new one waits until it has taken over from the one before
 const lines = new Map<WebSocket, Line>(), here = new Map<string, Line>(); // every connection, and the one each player is in the city with
 const ears = new Set<Line>(); // who only listens to the radio: no place in the queue, no licence, and nobody in the city knows of them
 const post = (l: Line | undefined, text: string) => void (l?.ws.readyState === 1 && l.ws.send(text));
@@ -53,6 +54,61 @@ const city = new City({
 
 const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.stringify(m)));
 
+// ---- from one city to the next. deploy/up.sh starts the new one next to the old one, sends the pages there from now on (Caddy), and tells it to begin.
+type Handed = { v: number; city: Saved; traffic: ReturnType<Streets['save']> };
+const HAND = 1; // one more when what is handed over no longer fits: then people come back with their tickets, as after a restart
+const KEPT = 10_000; // milliseconds that it can be asked for once more, by a new city that has stumbled. After that the tickets know better
+const ALONE = 10_000; // and that pages wait for a city that does not manage to take over: then it opens all the same
+let before = process.env.CITY_FROM, handed = ''; // before: the city that was online when this one was started, http://city-blue:5181
+const gone = new AbortController(); // whoever has stopped it says so: from here one that has just been stopped looks like one that takes its time
+const all = (): string => JSON.stringify({ v: HAND, city: city.save(), traffic: traffic.save() } satisfies Handed);
+/** The old one: from this moment on it does nothing any more, and everybody is told to call again. Those who drive first, or a long queue would be in their way. */
+function handOver() {
+  if (!open) return handed;
+  handed = all();
+  open = false, closing = true;
+  for (const l of lines.values()) setTimeout(() => l.ws.close(1012), ears.has(l) || city.people.get(l.player)?.state === 'wait' ? 300 + Math.random() * 700 : 0);
+  setTimeout(() => (handed = ''), KEPT);
+  return handed;
+}
+/** The new one asks the old one. Null if there is none, or it has nothing. Throws if it is there and does not know how. */
+async function ask(what: 'look' | 'hand'): Promise<Handed | null> {
+  for (let k = 0; before && k < 3; k++, await nap(100)) {
+    const r = await fetch(`${before}/city/${what}`, { method: 'POST', headers: { authorization: stamp() }, signal: AbortSignal.any([gone.signal, AbortSignal.timeout(5000)]) }).catch((e) => {
+      if (e.name === 'TimeoutError') throw new Error('the city before does not answer');
+    });
+    if (r?.status === 204) return null;
+    if (r && !r.ok) throw new Error(`the city before cannot hand over: ${r.status}`);
+    if (r) return (await r.json()) as Handed;
+  }
+  return null;
+}
+/** Does it, or says what was wrong with it. */
+const fine = (what: () => void) => { try { return what(), true; } catch (e) { return console.warn('[city] does not fit:', (e as Error).message), false; } };
+/** Takes over. Where there is nothing to take it opens as after a restart. */
+async function takeOver() {
+  // first with a copy, while the old one goes on: then the streets are known and everything has run once when it counts, and what does not fit is known as well
+  const copy = await ask('look'), trial = new City({ now: Date.now, send() {}, close() {}, seal: () => '', open: () => null }, city.settings);
+  const people = copy?.v === HAND && fine(() => trial.load(copy.city));
+  let cars = people && fine(() => traffic.load(copy.traffic));
+  for (let k = 0; cars && k < 30; k++, await nap(0)) cars = fine(() => (trial.tick(), traffic.tick(copy!.traffic.last + k * 100, trial.wheels())));
+  const was = copy && (await ask('hand')), from = performance.now();
+  if (!was || !people || !fine(() => city.load(was.city))) city.begin();
+  if (!was || !cars || !fine(() => traffic.load(was.traffic))) traffic.empty();
+  open = true;
+  console.log(was ? `Taken over in ${Math.round(performance.now() - from)} ms: ${JSON.stringify(city.counts)}, ${traffic.flow.cars.length} cars.` : 'Open. Nobody was here before.');
+}
+let taking: Promise<void> | null = null;
+const begin = async () => void (open || closing || (await (taking ??= takeOver().finally(() => (taking = null)))));
+const alone = () => ((before = ''), gone.abort());
+/** Whoever a page or the web calls is the city from now on, also if nobody has told it yet. */
+async function ready() {
+  for (const from = Date.now(); !open && !closing; ) {
+    if (Date.now() - from > ALONE) alone();
+    await begin().catch((e) => (console.warn('[city]', e.message), nap(200)));
+  }
+}
+
 function player(req: IncomingMessage) {
   const jar = Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))]));
   return signed(jar[PLAYER], 'player');
@@ -78,8 +134,17 @@ function web(req: IncomingMessage) {
 }
 const server = createServer(async (req, res) => {
   const say = (code: number, what: object = {}) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
-  if (req.url === '/city') return say(200, city.counts);
+  if (req.url === '/city') return say(200, { ...city.counts, open });
+  if (req.url?.startsWith('/city/begin') && req.socket.remoteAddress?.endsWith('127.0.0.1')) { // only from in here: deploy/up.sh
+    if (req.url === '/city/begin/alone') alone(), await taking?.catch(() => {}); // a try that was on its way may still fail because of the one that has been stopped
+    return begin().then(() => say(200), (e) => (console.warn('[city]', e.message), say(503)));
+  }
   if (!web(req)) return say(404);
+  if (req.url === '/city/look' || req.url === '/city/hand') {
+    const what = req.url === '/city/hand' ? handOver() : handed || (open && all());
+    return what ? void res.writeHead(200, { 'content-type': 'application/json' }).end(what) : void res.writeHead(204).end();
+  }
+  await ready();
   if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers });
   if ((req.url !== '/city/out' && req.url !== '/city/till') || req.method !== 'POST') return say(404);
   try {
@@ -94,7 +159,7 @@ const server = createServer(async (req, res) => {
   }
 });
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
-server.on('upgrade', (req, socket, head) => {
+server.on('upgrade', async (req, socket, head) => {
   socket.on('error', () => socket.destroy());
   const refuse = (why: string) => socket.end(`HTTP/1.1 ${why}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   let id: string | null = null;
@@ -103,6 +168,8 @@ server.on('upgrade', (req, socket, head) => {
   } catch {} // a cookie that cannot be read is none
   if (req.url !== '/city') return refuse('404 Not Found');
   if (!ours(req) || !id) return refuse('403 Forbidden');
+  if (!open) await ready();
+  if (socket.destroyed) return;
   if (closing || lines.size >= CROWD || [...lines.values()].filter((l) => l.player === id).length >= EACH) return refuse('503 Service Unavailable');
   sockets.handleUpgrade(req, socket, head, (ws) => connected(ws, id));
 });
@@ -116,12 +183,13 @@ function connected(ws: WebSocket, id: string) {
   ws.on('close', () => {
     lines.delete(ws);
     ears.delete(l);
-    if (here.get(id) !== l) return; // they are in from another page by now, or not at all
+    if (closing || here.get(id) !== l) return; // they are in from another page by now, or not at all
     here.delete(id);
     city.lost(id);
   });
   ws.on('message', (data, binary) => {
     l.heard = true;
+    if (closing) return;
     if (l.tokens-- < 1) return ws.close(1008, 'too much');
     if (binary) return void (here.get(id) === l && (data as Buffer).length <= PIECE && city.sound(id, data as Buffer));
     let m: unknown;
@@ -164,6 +232,7 @@ function connected(ws: WebSocket, id: string) {
 // ten times a second to those who drive, once a second to those who wait
 let beat = 0;
 setInterval(() => {
+  if (!open) return;
   beat++;
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
   traffic.tick(Date.now(), city.wheels());
@@ -175,7 +244,7 @@ setInterval(() => {
     if (cars) l.ws.send(cars);
   }
 }, 100);
-setInterval(() => city.tick(), 1000);
+setInterval(() => open && city.tick(), 1000);
 setInterval(() => { // a word now and then, so that they know the line is good, and whether there still is a radio
   const text = JSON.stringify(city.set());
   for (const l of ears) if (post(l, text), !city.settings.radio) ears.delete(l), l.ws.close(1000);
@@ -193,7 +262,10 @@ const { CITY_LICENCES, CITY_RADIO } = process.env;
 if (CITY_LICENCES || CITY_RADIO) city.change({ ...city.settings, licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0 });
 if (key('DATABASE_URL')) {
   let last = Promise.resolve();
-  const look = () => (last = last.then(async () => (city.refund(await returned()), city.change(await settled(), (await closed(null, null)) === 'all'))).catch((e) => console.warn('[city] settings:', (e as Error).message)));
+  const look = () => (last = last.then(async () => {
+    const back = await returned(), now = await settled(), shut = (await closed(null, null)) === 'all';
+    if (!closing) city.refund(back), city.change(now, shut); // who has handed over changes nothing any more
+  }).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');
   await look();
   const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));
@@ -203,9 +275,11 @@ if (key('DATABASE_URL')) {
   postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', (e as Error).message));
 }
 
-server.listen(PORT, HOST, () => console.log(`The city is open at ${HOST}:${PORT}, with ${city.settings.licences} licences.`));
+// If there is a city already, this one waits to be told. Otherwise, after a crash for example, it is the one.
+if (!before || !(await fetch(`${before}/city`, { signal: AbortSignal.timeout(2000) }).catch((e) => e.name === 'TimeoutError'))) await begin();
+server.listen(PORT, HOST, () => console.log(`The city ${open ? 'is open' : 'waits'} at ${HOST}:${PORT}, with ${city.settings.licences} licences.`));
 for (const s of ['SIGTERM', 'SIGINT'] as const) process.on(s, () => {
-  closing = true;
+  open = false, closing = true;
   for (const l of lines.values()) l.ws.close(1012); // «back in a moment»: the pages call again, with their tickets
   setTimeout(() => process.exit(0), 300);
 });

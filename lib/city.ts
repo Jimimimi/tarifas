@@ -6,7 +6,8 @@ export type State = { licences: number; offered: number; waiting: number; driver
 export const WEB = 'web to city ', FRESH = 15_000;
 const CITY = process.env.CITY_URL || 'http://localhost:5181';
 
-const ask = (path: string, init: RequestInit = {}) => fetch(CITY + path, { ...init, cache: 'no-store', headers: { authorization: seal(String(Date.now() + FRESH), WEB) }, signal: AbortSignal.timeout(3000) });
+export const stamp = () => seal(String(Date.now() + FRESH), WEB);
+const ask = (path: string, init: RequestInit = {}) => fetch(CITY + path, { ...init, cache: 'no-store', headers: { authorization: stamp() }, signal: AbortSignal.timeout(3000) });
 
 /** Null when the city does not answer. */
 export async function state(): Promise<State | null> {

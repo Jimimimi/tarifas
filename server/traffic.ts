@@ -4,6 +4,7 @@ import { hourAt, skyAt } from '../src/game/clock.js';
 import { Round, Trail } from '../src/game/errands.js';
 import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
+import { names, unload } from './handover';
 import { LIT, pack, REACH } from '../src/game/wire.js';
 
 /** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. horn: they are honking. */
@@ -28,7 +29,7 @@ export function streets() {
 
 export class Streets {
   readonly flow: Flow;
-  readonly pages = new Map<string, Page>();
+  pages = new Map<string, Page>();
   private last = 0;
   private beat = 0;
   private next = 0;
@@ -81,6 +82,28 @@ export class Streets {
     }
     this.ids = used;
     this.spent += performance.now() - from;
+  }
+  /** The whole traffic, for the city that goes on from here. Lights and trams follow from the time alone, and the streets around a cab (Flow.survey) are quickly found again. */
+  save() {
+    const { flow, last, next } = this;
+    return { last, next, flow: { born: flow.born, beat: flow.beat, thin: flow.thin }, cars: flow.cars.map(names), pages: [...this.pages.values()].map((p) => names({ ...p, told: null, streets: null, trail: { taken: p.trail.taken, tails: [...p.trail.tails] }, round: { wait: p.round.wait, truck: p.round.truck ?? null } })) };
+  }
+  empty() {
+    this.flow.clear(), this.flow.boxes.clear(), this.pages.clear();
+  }
+  /** Goes on from there. False if hardly any car has found its street again: then everybody gets new ones. */
+  load(was: ReturnType<Streets['save']>) {
+    const { flow } = this;
+    this.empty();
+    this.pages = new Map(was.pages.map((p) => [p.id, { ...p, told: null, streets: null, trail: new Trail(flow), round: new Round(flow, p.round.wait) }]));
+    const find = unload(flow, was.cars, this.pages), some = flow.cars.length >= was.cars.length / 2;
+    for (const p of was.pages) {
+      const { trail, round } = Object.assign(this.pages.get(p.id)!, { tail: p.tail && { ...p.tail, c: find(p.tail.c) || { id: 0, gone: true } } }, some ? {} : { fresh: true });
+      trail.taken = find(p.trail.taken).filter((t: { e: unknown }) => t.e), trail.tails = new Set(find(p.trail.tails).filter(Boolean)), (round.truck = find(p.round.truck));
+    }
+    Object.assign(flow, was.flow);
+    this.last = was.last, this.next = was.next, this.ids = new Set((flow.cars as Car[]).map((c) => c.id));
+    return some;
   }
   /** Rather fewer cars than late ones: the more there is to do, the thinner the traffic, a little at a time. */
   private spare() {

@@ -3,6 +3,8 @@ const CITY = location.protocol === 'https:' ? `wss://${location.host}/city` : `w
 const SOON = 300, LATER = 5000; // milliseconds between two tries
 const SILENT = 7000; // the city says something every second. After this long without a word the line is dead, whatever the browser thinks: a phone that slept, or went from one network to another
 const RINGS = 10_000; // how long a call may ring
+const MOVED = 1012; // what it hangs up with when there is a new city server: that one is there already, and knows us
+const BLINK = 1500; // milliseconds: a cut that was announced and is over by then is not worth a word
 const REFUSED = 3; // tries without ever getting through, and we ask who we are once more
 
 export class Line {
@@ -13,6 +15,7 @@ export class Line {
     this.bytes = bytes;
     this.on = this.up = false;
     this.tries = 0;
+    this.kept = null; // what was said while we were on our way to the new server
     const look = () => this.look();
     setInterval(look, 1000);
     addEventListener('online', look);
@@ -43,6 +46,7 @@ export class Line {
   stop() {
     this.on = this.up = false;
     this.ticket = undefined;
+    this.kept = null;
     clearTimeout(this.later);
     const { ws } = this;
     this.ws = null;
@@ -50,6 +54,7 @@ export class Line {
   }
   say(m) {
     if (this.up) this.ws.send(JSON.stringify(m));
+    else if (this.kept && !Array.isArray(m)) this.kept.push(m); // where the cab was a moment ago is of no use to anybody
   }
   send(bytes) {
     if (this.up) this.ws.send(bytes);
@@ -78,7 +83,10 @@ export class Line {
       this.heard = performance.now();
       this.tries = 0;
       this.say({ t: this.what, ticket: this.ticket, pass: this.pass, paid: this.paid });
+      const { kept } = this;
+      this.kept = null;
       this.hear({ t: 'up' });
+      kept?.forEach((m) => this.say(m));
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;
@@ -89,14 +97,19 @@ export class Line {
       if (m.t === 'out') this.stop();
       this.hear(m);
     };
-    ws.onclose = () => this.ended(ws);
+    ws.onclose = ({ code }) => this.ended(ws, code === MOVED);
   }
-  ended(ws) {
+  ended(ws, moved) {
     if (this.ws !== ws) return;
     const was = this.up;
     this.up = false;
     this.ws = null;
     ws.close();
+    if (was && moved && this.on) {
+      const kept = (this.kept = []);
+      setTimeout(() => this.kept === kept && ((this.kept = null), this.hear({ t: 'down' })), BLINK);
+      return void this.call();
+    }
     if (was) this.hear({ t: 'down' });
     this.again();
   }

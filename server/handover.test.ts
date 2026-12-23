@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { test } from 'node:test';
+import { WebSocket } from 'ws';
+import { City, T, type ToPlayer } from './city';
+import { type Driver, Streets, streets } from './traffic';
+
+const json = <X>(x: X): X => JSON.parse(JSON.stringify(x)); // what is left of it on the way
+
+/** Two cities with one clock. move() hands everything from one to the next. */
+function city(licences = 2) {
+  let t = 1000;
+  let got: Record<string, ToPlayer[]> = {};
+  const make = () => new City({
+    now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close() {}, chance: () => 0,
+    seal: (what, id) => `${what}|${id}`, open: (k, id) => (k.endsWith(`|${id}`) ? k.slice(0, k.lastIndexOf('|')) : null),
+  }, { licences, radio: 0, quiet: {} });
+  const c = {
+    now: make(),
+    wait: (secs: number) => { for (let i = 0; i < secs; i++) (t += 1000), c.now.tick(); },
+    last: <K extends ToPlayer['t']>(id: string, k: K) => got[id]?.findLast((m) => m.t === k) as Extract<ToPlayer, { t: K }> | undefined,
+    move(change: (was: any) => void = () => {}) {
+      const was = json(c.now.save()), next = make();
+      change(was), next.load(was), (c.now = next), (got = {});
+    },
+    states: () => [...c.now.people.values()].map((p) => `${p.id} ${p.state} ${p.licence}`),
+  };
+  c.wait(T.grace / 1000);
+  return c;
+}
+
+test('whoever drives goes on driving, and nobody loses a place in the queue', () => {
+  const c = city();
+  for (const id of ['a', 'b']) c.now.join(id), c.now.take(id);
+  for (const id of ['c', 'd', 'e']) c.wait(1), c.now.join(id);
+  c.now.at('a', [10, 20, 0.5, 9, 0, 1e6]);
+  const was = c.states();
+  c.move();
+  assert.deepEqual(c.states(), was);
+  assert.deepEqual([c.now.cabs().length, c.now.wheels().length], [1, 2]); // the cab stays in the street while its page calls again
+  for (const id of ['e', 'd', 'c', 'b', 'a']) c.now.join(id); // whoever is quickest. No tickets: we know them
+  assert.deepEqual(c.last('a', 'back'), { t: 'back', licence: 1, at: c.now.people.get('a')!.at });
+  assert.deepEqual(['c', 'd', 'e'].map((id) => c.last(id, 'wait')?.place), [1, 2, 3]);
+  assert.equal(c.last('c', 'wait')?.soon, undefined);
+  c.wait(10), c.now.leave('b');
+  assert.equal(c.last('c', 'offer')?.licence, 2);
+});
+test('a licence that comes free on the way goes to the first in line, not to the first who is back', () => {
+  const c = city(1);
+  c.now.join('a'), c.now.take('a'), c.wait(1), c.now.join('b'), c.wait(1), c.now.join('c');
+  c.move();
+  c.now.join('a'), c.now.leave('a'), c.now.join('c'), c.wait(1);
+  assert.equal(c.last('c', 'offer'), undefined);
+  c.now.join('b'), c.wait(T.pause / 1000);
+  assert.deepEqual([c.last('b', 'offer')?.licence, c.last('c', 'offer')], [1, undefined]);
+});
+test('who does not come back after a handover loses the licence as after any other cut, and an old ticket is worth nothing', () => {
+  const c = city(1);
+  c.now.join('a'), c.now.take('a'), c.now.join('b');
+  const ticket = c.last('a', 'ticket')!.ticket;
+  c.move();
+  c.now.join('b');
+  c.wait(T.lost / 1000 - 1);
+  assert.equal(c.last('b', 'offer'), undefined);
+  c.wait(3);
+  assert.equal(c.last('b', 'offer')?.licence, 1);
+  c.now.take('b'), c.now.join('a', ticket);
+  assert.equal(c.now.people.get('a')?.state, 'wait');
+});
+test('a city that knows more, or less, than the one before gets along with it', () => {
+  const c = city();
+  c.now.join('a'), c.now.take('a');
+  c.move((was) => { was.weather = 'later'; for (const p of was.people) (p.tomorrow = 1), delete p.bumped, delete p.spoke; });
+  c.now.join('a');
+  assert.deepEqual([c.last('a', 'back')?.licence, c.now.people.get('a')!.bumped], [1, 0]);
+});
+
+const nav = streets(), START = Date.UTC(2026, 0, 1, 19);
+const at = (x: number, z: number) => { const p = nav.nearest(x, z, 400, (e: { main: boolean; cls: number }) => e.main && e.cls < 4)!; return { x: p.x, z: p.z }; };
+const drivers: Driver[] = [['a', 73, 40], ['b', 900, 300]].map(([id, x, z]) => ({ id: id as string, ...at(x as number, z as number), h: 0, v: 0, here: true }));
+function traffic(secs = 40) {
+  const s = new Streets(nav, () => {});
+  for (let k = 1; k <= secs * 10; k++) s.tick(START + k * 100, drivers), drivers.forEach((d) => s.frame(d.id));
+  return { s, now: START + secs * 1000 };
+}
+const places = (s: Streets) => new Map((s.flow.cars as any[]).map((c) => [c.id, c]));
+
+test('every car goes on where it was, and drives as it would have', () => {
+  const { s, now } = traffic(), next = new Streets(nav, () => {});
+  assert.ok(next.load(json(s.save())));
+  const a = places(s), b = places(next);
+  assert.ok(a.size > 100);
+  assert.deepEqual([...b.keys()].sort(), [...a.keys()].sort());
+  for (const [id, c] of a) assert.ok(Math.hypot(b.get(id).x - c.x, b.get(id).z - c.z) < 0.01 && b.get(id).kind === c.kind && b.get(id).look === c.look, `${id}`);
+  for (let k = 1; k <= 10; k++) for (const x of [s, next]) x.tick(now + k * 100, drivers);
+  const apart = [...places(next)].filter(([id, c]) => a.has(id) && Math.hypot(c.x - a.get(id).x, c.z - a.get(id).z) > 2).length;
+  assert.ok(apart < a.size * 0.03, `${apart} of ${a.size}`); // chance is the only difference
+  for (let k = 11; k <= 300; k++) next.tick(now + k * 100, drivers), drivers.forEach((d) => next.frame(d.id));
+  assert.ok(next.flow.cars.length > a.size * 0.85, `${next.flow.cars.length} of ${a.size}`); // and others come after them
+});
+test('what no longer fits the streets stays behind, and new things about a car come along', () => {
+  const { s } = traffic(), was = json(s.save()) as any, next = new Streets(nav, () => {}), n = was.cars.length;
+  was.cars[0].route[0] = { $piece: '999999:1:0' }, (was.cars[1].x += 50);
+  for (const c of was.cars) (c.mood = 'good'), (c.friend = { $car: was.cars[0].n });
+  assert.ok(next.load(was));
+  assert.ok(next.flow.cars.length <= n - 2 && next.flow.cars.length > n * 0.9);
+  assert.ok((next.flow.cars as any[]).every((c) => c.mood === 'good' && c.friend === null));
+  for (const c of was.cars) c.x += 50; // another map
+  assert.equal(next.load(was), false);
+  next.tick(START + 60_000, drivers);
+  assert.ok(next.flow.cars.length > 0);
+});
+
+test('two city servers: the page is told to call again, and the new one has everything', { timeout: 60_000 }, async () => {
+  process.env.SESSION_SECRET ||= 'a secret for the tests, which nobody else has';
+  const { PLAYER, seal } = await import('../lib/guard'), { stamp } = await import('../lib/city');
+  const all: ChildProcess[] = [], base = 20_000 + (process.pid % 20_000);
+  const start = async (port: number, from = '') => {
+    const p = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, DATABASE_URL: '', CITY_PORT: `${port}`, CITY_HOST: '127.0.0.1', CITY_FROM: from, CITY_LICENCES: '1', CITY_RADIO: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    all.push(p);
+    for (let text = ''; ; ) if ((text += (await once(p.stdout!, 'data'))[0]).includes(`:${port},`)) return text; // now it listens
+  };
+  const old = createServer((req, res) => { if (deaf) return; res.writeHead(req.url === '/city' ? 200 : 404).end(); }); // a city from before all this
+  let deaf = false;
+  const call = (port: number, path: string) => fetch(`http://127.0.0.1:${port}/city${path}`, { method: path ? 'POST' : 'GET', headers: { authorization: stamp() } });
+  const page = async (port: number, id: string, what = 'join') => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/city`, { origin: 'http://127.0.0.1', headers: { cookie: `${PLAYER}=${seal(id, 'player')}` } }), got: any[] = [];
+    ws.on('message', (d, binary) => binary || got.push(JSON.parse(String(d))));
+    const closed = once(ws, 'close').then(([code]) => code);
+    await once(ws, 'open');
+    const say = (m: object) => ws.send(JSON.stringify(m));
+    say({ t: what });
+    return { say, closed, async hears(t: string) { for (let k = 0; k < 400; k++) { const m = got.find((m) => m.t === t); if (m) return m; await new Promise((ok) => setTimeout(ok, 20)); } assert.fail(`never heard ${t}`); } };
+  };
+  try {
+    const blue = base, green = base + 1;
+    await start(blue);
+    assert.equal((await (await call(blue, '')).json()).open, true);
+    const a = await page(blue, 'a'), ear = await page(blue, 'c', 'listen'); // who listens to the radio from the menu
+    assert.equal((await ear.hears('set')).radio, 1);
+    await new Promise((ok) => setTimeout(ok, 500));
+    a.say({ t: 'take' }); // the grace after a start still lasts: this only shows that nobody gets around it
+    assert.match(await start(green, `http://127.0.0.1:${blue}`), /waits/);
+    assert.equal((await (await call(green, '')).json()).open, false); // healthy, but not the city yet
+    assert.equal((await fetch(`http://127.0.0.1:${green}/city/look`, { method: 'POST' })).status, 404); // not for everybody
+    assert.equal((await call(green, '/begin')).status, 200);
+    assert.equal(await a.closed, 1012);
+    assert.equal(await ear.closed, 1012);
+    const now = await (await call(green, '')).json();
+    assert.deepEqual([now.open, now.waiting + now.offered + now.driving], [true, 1]);
+    assert.equal((await (await call(blue, '')).json()).open, false); // never two
+    const b = await page(green, 'a');
+    assert.equal((await b.hears('wait')).place, 1);
+    assert.equal((await (await page(green, 'c', 'listen')).hears('set')).radio, 1); // hears it there as well. Without the word «radio» the page would take the button away
+    assert.equal((await (await call(green, '')).json()).waiting, 1); // and still stands in nobody's way
+    // and after one that cannot hand over
+    old.listen(base + 2, '127.0.0.1');
+    assert.match(await start(base + 3, `http://127.0.0.1:${base + 2}`), /waits/);
+    assert.equal((await call(base + 3, '/begin')).status, 503);
+    deaf = true; // it is being stopped, and does not say no any more
+    const asks = call(base + 3, '/begin'), from = Date.now();
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.equal((await call(base + 3, '/begin/alone')).status, 200);
+    assert.ok(Date.now() - from < 2000);
+    await asks;
+    assert.equal((await (await call(base + 3, '')).json()).open, true);
+  } finally {
+    old.close(), old.closeAllConnections();
+    for (const p of all) p.kill();
+  }
+});

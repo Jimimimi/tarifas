@@ -18,6 +18,8 @@ export const T = {
   idle: 180 * S, warning: 30 * S,
   guess: 15 * S, soon: 3 * S, // how often the ETA is worked out for everybody, and how soon again for those who are new
   grace: 20 * S, // after a restart only those come in who were in before, for this long
+  pause: 4 * S, // after a handover nothing is handed out for this long: everybody is on their way here, and whoever is quickest must not get what belongs to the first in line
+  blip: 3 * S, // a cab whose line has just been cut stays in the street for this long, and so does the traffic around it
   speech: 15 * S, // on the radio, at a time
   hush: 1.5 * S, // no sound for this long: they have let go
   breath: 2 * S, // before the same one may speak again
@@ -37,6 +39,8 @@ const BESIDE = 9, BUMPS = 300, HARDEST = 30; // one cab hits another: metres bet
 export type Spot = [x: number, z: number, h: number, v: number, flags: number];
 /** One of the cabs everybody hears about: whose it is, where, and how many milliseconds ago that was. */
 export type Cab = [licence: number, ...Spot, age: number];
+/** What one city hands to the next. */
+export type Saved = ReturnType<City['save']>;
 export type Out = 'idle' | 'late' | 'elsewhere' | 'admin' | 'refund';
 export type ToPlayer =
   | { t: 'wait'; place: number; of: number; shut?: true; soon?: true; eta?: Eta } // shut: the day's conversations are used up, and nobody new comes in. soon: the city was just restarted and does not know yet how many are free
@@ -93,6 +97,8 @@ export class City {
   private quiet = new Map<string, number>(); // off the air, until when
   private enough = new Map<string, Set<string>>(); // whom somebody has muted, and who
   private born: number;
+  private opens: number; // when licences are handed out from
+  private moved = 0; // when we took over from another city, or 0
   private back = new Set<string>(); // who has come back with a ticket since the restart: once is enough
   private tills = new Map<string, number>(); // who is about to pay, and since when
   private returned = new Set<string>(); // payments whose money went back
@@ -102,6 +108,28 @@ export class City {
     this.io = io;
     this.settings = settings;
     this.born = io.now();
+    this.opens = this.born + T.grace;
+  }
+  /** Nobody has handed anything over: from now on people come back with their tickets. */
+  begin() {
+    this.born = this.io.now();
+    this.opens = this.born + T.grace;
+  }
+  /** Everything the next city needs to go on from here (server/index.ts), as JSON can hold it. Who is on the radio at this moment has to press again. */
+  save() {
+    return {
+      born: this.born, back: [...this.back], tills: [...this.tills], quiet: [...this.quiet], enough: [...this.enough].map(([id, who]) => [id, [...who]] as const),
+      people: [...this.people.values()].map((p) => ({ ...p, muted: [...p.muted] })),
+    };
+  }
+  /** Goes on from there. Everybody has just been cut off, and calls again in a moment. */
+  load(was: Saved) {
+    const now = this.io.now();
+    this.born = was.born;
+    this.moved = now;
+    this.opens = Math.max(was.born + T.grace, now + T.pause);
+    this.back = new Set(was.back), this.tills = new Map(was.tills), this.quiet = new Map(was.quiet), this.enough = new Map(was.enough.map(([id, who]) => [id, new Set(who)]));
+    this.people = new Map(was.people.map((p) => [p.id, { ...this.person(p.id), ...p, muted: new Set(p.muted), lost: p.lost || now }]));
   }
 
   private all(...states: Person['state'][]) {
@@ -159,13 +187,18 @@ export class City {
       Object.assign(old, { free, paid, paying: false, lost: 0, told: '', ticketAt: 0 });
       if (old.state === 'drive') Object.assign(old, { touched: now, warned: 0 }), this.io.send(id, { t: 'back', licence: old.licence, at: old.at });
     } else {
-      const p: Person = { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, free, paid, paying: false, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', of: 0, ticketAt: 0 };
+      const p = { ...this.person(id), free, paid };
       this.restore(p, ticket);
       this.people.set(id, p);
       if (p.state === 'drive') this.io.send(id, { t: 'back', licence: p.licence, at: null });
     }
     this.io.send(id, this.set());
     this.settle();
+  }
+  /** Somebody new. */
+  private person(id: string): Person {
+    const now = this.io.now();
+    return { id, state: 'wait', hope: null, radio: false, muted: new Set(), spoke: 0, free: false, paid: null, paying: false, since: now, licence: 0, spawn: null, offered: 0, hurry: 0, started: 0, touched: now, warned: 0, lost: 0, at: null, atTime: 0, jumps: 0, bumped: 0, told: '', of: 0, ticketAt: 0 };
   }
   /** After a restart people come back with what they had, signed by us. They have as long for it as if there had been none: ten minutes for a place in the queue, one for a licence,
       which after the first moments may be somebody else's. Each ticket is good once, or it would be a way past the queue. */
@@ -247,7 +280,7 @@ export class City {
 
   /** Hands out what is free, and tells those who wait where they stand. That the queue has grown behind them they hear once a second: when hundreds come at a time, each of them would be news for all the others. */
   private settle(beat = false) {
-    const now = this.io.now(), queue = this.queue(), open = now - this.born >= T.grace;
+    const now = this.io.now(), queue = this.queue(), open = now >= this.opens;
     if (open) {
       const held = new Set(this.all('drive', 'offer').map((p) => p.licence)), usual = this.usual.length;
       /** from: where to look for a number first. Those with a pass begin after the others, so that the low ones are there for them. */
@@ -280,7 +313,7 @@ export class City {
       if (p.lost || (told === p.told && (!beat || p.of === line.length))) return;
       p.told = told;
       p.of = line.length;
-      this.io.send(p.id, { t: 'wait', place: i + 1, of: line.length, ...(shut && { shut: true as const }), ...(!open && { soon: true as const }), ...(p.eta && { eta: p.eta }) });
+      this.io.send(p.id, { t: 'wait', place: i + 1, of: line.length, ...(shut && { shut: true as const }), ...(!open && p.since >= this.moved && { soon: true as const }), ...(p.eta && { eta: p.eta }) });
     });
     for (const p of this.people.values()) if (!p.lost && (!p.ticketAt || now - p.ticketAt > T.ticket / 3)) (p.ticketAt = now), this.ticket(p);
   }
@@ -392,12 +425,14 @@ export class City {
   wheels(): AtWheel[] {
     const now = this.io.now();
     return this.all('drive', 'offer').flatMap((p): AtWheel[] => {
-      if (p.lost) return [];
+      if (this.gone(p, now)) return [];
       if (!p.at || p.state === 'offer') return p.spawn ? [{ id: p.id, x: p.spawn[1], z: p.spawn[2], h: 0, v: 0, here: false }] : [];
       const [x, z, h, v] = p.at, on = (v * Math.min(400, now - p.atTime)) / 1000;
       return [{ id: p.id, x: x + Math.cos(h) * on, z: z + Math.sin(h) * on, h, v, gaze: p.gaze, horn: !!(p.at[4] & FLAG.horn), here: !this.asleep(p, now) }];
     });
   }
+  /** Cut off, and not only for a moment. */
+  private gone = (p: Person, now: number) => p.lost > 0 && now - p.lost > T.blip;
   /** Nobody at the wheel: others drive through this one. */
   private asleep(p: Person, now: number) {
     return now - p.atTime > T.still || now - p.touched > T.idle;
@@ -405,7 +440,7 @@ export class City {
   /** Every cab in the city, for everybody. */
   cabs(): Cab[] {
     const now = this.io.now();
-    return this.all('drive').flatMap((p): Cab[] => (p.lost || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (this.asleep(p, now) ? FLAG.idle : 0), Math.min(9999, Math.round(now - p.atTime))]]));
+    return this.all('drive').flatMap((p): Cab[] => (this.gone(p, now) || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (this.asleep(p, now) ? FLAG.idle : 0), Math.min(9999, Math.round(now - p.atTime))]]));
   }
 }
 const round = (n: number, by: number) => Math.round(n * by) / by;
