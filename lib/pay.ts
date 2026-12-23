@@ -17,11 +17,19 @@ export const sells = () => !!(key('STRIPE_SECRET_KEY') && key('STRIPE_WEBHOOK_SE
 /** With Stripe's test keys nobody pays anything. */
 export const testing = () => /^[a-z]+_test_/.test(key('STRIPE_SECRET_KEY'));
 
-/** A page at Stripe where this player can pay. */
+/** A page at Stripe where this player can pay. Stripe is the seller («Sold through Link», Managed Payments): it charges and pays the VAT of every country,
+    sends the receipt and answers for refunds, for 3.5% more. So it refuses custom_text and adaptive_pricing, and wants to know what kind of thing this is. */
 export async function checkout(player: string) {
   const s = await stripe().checkout.sessions.create({
     mode: 'payment',
-    line_items: [{ quantity: 1, price_data: { currency: 'eur', unit_amount: CENTS, product_data: { name: `Ταρίφας: ${HOURS} ώρες χωρίς ουρά`, description: 'Μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν.' } } }],
+    managed_payments: { enabled: true },
+    line_items: [{ quantity: 1, price_data: {
+      currency: 'eur', unit_amount: CENTS, tax_behavior: 'inclusive', // two euros are two euros: left out, the VAT comes on top
+      product_data: {
+        name: `Ταρίφας: ${HOURS} ώρες χωρίς ουρά`, tax_code: 'txcd_10201003', // a video game, streamed, for a limited time
+        description: `Μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν. Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${HOURS} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
+      },
+    } }],
     client_reference_id: player,
     metadata: { what: WHAT },
     payment_intent_data: { metadata: { what: WHAT } },
@@ -29,8 +37,6 @@ export async function checkout(player: string) {
     cancel_url: SITE,
     locale: 'el',
     submit_type: 'pay',
-    adaptive_pricing: { enabled: false }, // two euros are two euros
-    custom_text: { submit: { message: `Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${HOURS} ώρες. [Όροι](${SITE}/oroi)` } },
     expires_at: Math.floor(Date.now() / 1000) + 31 * 60, // half an hour is the least Stripe allows
   });
   return s.url!;
