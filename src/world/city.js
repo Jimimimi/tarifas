@@ -23,7 +23,7 @@ export class City {
     this.q = quality;
     this.chunks = new Map();
     this.ready = [];
-    this.trees = treeKinds();
+    this.trees = treeKinds(!this.q.close); // four times the triangles for round fruit
     this.lamp = lampGeometry();
     this.bracket = bracketGeometry();
     this.signal = signalGeometry();

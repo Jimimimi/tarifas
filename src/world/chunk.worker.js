@@ -460,6 +460,8 @@ function matrix(out, o, x, y, z, heading, s, n) {
 function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const T = c.s.trees || NONE;
+  // the map has more mulberries than Athens: in two of three corners of the town they are bitter oranges, which take up less room
+  for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < 0.66) T[k + 2] = 0;
   const byKind = [[], [], [], [], [], [], []];
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {

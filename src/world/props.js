@@ -7,8 +7,8 @@ function rng(seed) {
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-/** Foliage from leaf cards whose normals point away from the crown centre. */
-function crown(blobs, cards, size, seed, fruit = 0, ripe = [0.95, 0.27, 0.012], thick = 0.054) {
+/** Foliage from leaf cards whose normals point away from the crown centre. dots: fruit as it looks from afar, each a small square on the outside. fine: near ones are round. */
+function crown(blobs, cards, size, seed, fruit = 0, ripe = [0.95, 0.27, 0.012], thick = 0.054, dots = 0, fine = true) {
   const r = rng(seed);
   const p = [], n = [], uv = [], col = [], idx = [];
   const total = blobs.reduce((s, b) => s + b[3] * b[3], 0);
@@ -44,7 +44,7 @@ function crown(blobs, cards, size, seed, fruit = 0, ripe = [0.95, 0.27, 0.012], 
     // oranges hang just inside the skin of the crown
     for (let i = 0; i < Math.round((fruit * rad * rad) / total); i++) {
       const u = r() * 1.5 - 0.85, t = r() * 6.283, s = Math.sqrt(Math.max(0, 1 - u * u)), k = p.length / 3, d = rad * (0.8 + 0.13 * r());
-      const o = new THREE.IcosahedronGeometry(thick, thick > 0.05 ? 1 : 0), op = o.attributes.position, tone = 0.8 + 0.3 * r();
+      const o = new THREE.IcosahedronGeometry(thick, fine && thick > 0.05 ? 1 : 0), op = o.attributes.position, tone = 0.8 + 0.3 * r();
       for (let j = 0; j < op.count; j++) {
         p.push(cx + s * Math.cos(t) * d + op.getX(j), cy + u * d * squash + op.getY(j), cz + s * Math.sin(t) * d + op.getZ(j));
         n.push(op.getX(j) / thick, op.getY(j) / thick, op.getZ(j) / thick);
@@ -52,6 +52,17 @@ function crown(blobs, cards, size, seed, fruit = 0, ripe = [0.95, 0.27, 0.012], 
         col.push(...ripe.map((v) => v * tone));
         idx.push(k + j);
       }
+    }
+    for (let i = 0; i < Math.round((dots * rad * rad) / total); i++) {
+      const u = r() * 1.5 - 0.85, t = r() * 6.283, s = Math.sqrt(Math.max(0, 1 - u * u)), k = p.length / 3, d = rad * (1 + 0.18 * r()), tone = 0.8 + 0.3 * r();
+      const X = s * Math.cos(t), Z = s * Math.sin(t), ax = -Math.sin(t) * thick, az = Math.cos(t) * thick; // to the side; up is across that and outwards
+      for (const [f, g] of [[-1, 0], [0, -1], [1, 0], [0, 1]]) {
+        p.push(cx + X * d + ax * f - u * Math.cos(t) * thick * g, cy + u * d * squash + s * thick * g, cz + Z * d + az * f - u * Math.sin(t) * thick * g);
+        n.push(X, u, Z);
+        uv.push(0.02, 0.98);
+        col.push(...ripe.map((v) => v * tone));
+      }
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -117,8 +128,8 @@ function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
   return g;
 }
 
-/** Seven species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, and the oleanders on their medians. Each has a near and a far crown. */
-export function treeKinds() {
+/** Seven species: bitter orange, mulberry, Aleppo pine, cypress, palm, the tall planes of the avenues, and the oleanders on their medians. Each has a near and a far crown. fine: see crown(). */
+export function treeKinds(fine) {
   const pine = [[0, 6.6, 0, 1.9, 0.62], [1.3, 5.7, 0.6, 1.5, 0.6], [-1.2, 5.9, -0.7, 1.5, 0.6], [0.2, 7.6, -0.2, 1.3, 0.7]];
   const mul = [[0, 4.9, 0, 2.0, 0.85], [1.2, 4.3, 0.4, 1.4], [-1.1, 4.4, 0.6, 1.4], [0.1, 4.3, -1.2, 1.4]];
   // nerantzia: a dense round head on a short trunk, whitewashed up to the waist
@@ -127,7 +138,7 @@ export function treeKinds() {
   const tall = [[0, 7.0, 0, 2.2, 0.85], [1.5, 6.3, 0.5, 1.6, 0.85], [-1.4, 6.5, 0.7, 1.6, 0.85], [0.2, 6.2, -1.5, 1.55, 0.85], [-0.2, 8.4, 0.1, 1.6, 0.85]];
   const bush = [[0, 0.62, 0, 0.62, 1.05], [0.38, 0.46, 0.2, 0.48, 1], [-0.34, 0.48, -0.22, 0.5, 1], [0.05, 1.05, 0.05, 0.42, 1]];
   return [
-    { leaf: 0, near: crown(ner, 190, 0.36, 5, 26), far: crown(ner, 30, 0.68, 6), wood: [
+    { leaf: 0, near: crown(ner, 190, 0.36, 5, 26, undefined, undefined, 0, fine), far: crown(ner, 30, 0.68, 6, 0, undefined, 0.085, 18), wood: [
       limb(0, 0, 0, 0.02, 1.15, 0.01, 0.1, 0.08, 0xe9e6dc), limb(0.02, 1.15, 0.01, 0.05, 2.0, 0, 0.078, 0.066, 0x5b5040),
       limb(0.05, 1.95, 0, 0.5, 2.9, 0.32, 0.05, 0.02, 0x4e4436), limb(0.05, 1.95, 0, -0.42, 2.95, -0.3, 0.05, 0.02, 0x4e4436), limb(0.05, 1.95, 0, -0.1, 3.4, 0.22, 0.05, 0.02, 0x4e4436),
       new THREE.CylinderGeometry(0.62, 0.62, 0.07, 4).rotateY(Math.PI / 4).toNonIndexed(),
