@@ -468,6 +468,9 @@ export class View {
     this.times = [];
     this.span = 0;
     if (this.rest-- > 0) return;
+    // twenty seconds more of this than of anything better: next time with less in it
+    this.hard = Math.max(0, this.hard + (mean > (this.q.slow ? 50 : 40) ? 1 : -1));
+    if (this.hard === 30) lower();
     if (mean > this.goal(this.scale)) this.coarser(mean);
     else this.finer(mean);
   }
@@ -484,7 +487,6 @@ export class View {
   }
   coarser(mean) {
     this.good = 0;
-    if (mean > (this.q.slow ? 50 : 40) && ++this.hard === 30) lower(); // twenty seconds of this: next time with less in it
     if (++this.bad < 2) return;
     if (this.tried) {
       // the last step up was too much
