@@ -347,6 +347,7 @@ export function finish(list, bin, tracks = []) {
   const out = [], open = [];
   for (const [S, at] of list) {
     if (S.open) {
+      if (!at.runs.length) continue; // no room for a platform anywhere along it
       if (S.up < 0) for (const r of at.runs) put('holes', outline(S.mid, r));
       for (const r of covered(S, at, 1.3)) put('clear', r);
       const flat = (L) => L.flatMap((p) => p.map(near2));

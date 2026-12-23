@@ -38,7 +38,8 @@ function car(end, to, cell) {
 export class Trains {
   constructor(scene, mat, cell, open, H) {
     // those up on a wall end where their wall ends, so nothing runs there
-    this.stations = open.filter((o) => o.up < 0).map((o, at) => {
+    this.stations = open.flatMap((o, at) => {
+      if (o.up >= 0 || !o.runs.length) return [];
       const C = new Curve(o.mid), n = o.mid.length >> 1, s0 = C.cum[o.runs[0][0]], s1 = C.cum[o.runs.at(-1)[1]], [ax, az] = o.mid, [bx, bz] = o.mid.slice(-2);
       return { C, Y: level(o, C, H), s0, s1, at, sea: bz - az > bx - ax ? 1 : -1, // which way Piraeus is: south, and west where the line runs across town
         x: o.mid[n & ~1], z: o.mid[(n & ~1) + 1] };

@@ -122,4 +122,16 @@ await Promise.all(
     }
   }),
 );
+// The stops of buses and trolleybuses in one go, with the lines that call there. See stops.mjs.
+await cached('stops.json', `[out:json][timeout:200][bbox:${BBOX.s},${BBOX.w},${BBOX.n},${BBOX.e}];
+(
+  nwr["highway"="bus_stop"];
+  nwr["public_transport"="platform"]["bus"="yes"];
+  nwr["public_transport"="platform"]["trolleybus"="yes"];
+  node["public_transport"="stop_position"]["bus"="yes"];
+  node["public_transport"="stop_position"]["trolleybus"="yes"];
+);
+out geom qt;
+relation["type"="route"]["route"~"^(bus|trolleybus)$"];
+out body;`, 'stops');
 console.log('done');

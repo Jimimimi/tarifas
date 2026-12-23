@@ -1,5 +1,6 @@
-// What the lit panels of the bus shelters advertise. None of it exists. Each is drawn 512 wide and 789 high, the shape of the panel.
-const W = 512, H = 789, SANS = '"Avenir Next", "Helvetica Neue", Roboto, Arial, sans-serif', COND = '"Avenir Next Condensed", "Helvetica Neue", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
+// What the lit panels of the bus shelters advertise, unless /admin says otherwise. None of it exists. Each is drawn 512 wide and 789 high, the shape of the panel.
+export const W = 512, H = 789;
+const SANS = '"Avenir Next", "Helvetica Neue", Roboto, Arial, sans-serif', COND = '"Avenir Next Condensed", "Helvetica Neue", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
 
 /** One line, as large as asked or as fits. */
 function put(g, text, x, y, size, color, { font = SANS, weight = 700, wide = W - 56, align = 'center' } = {}) {
@@ -334,10 +335,35 @@ function exarchiada(g) {
   put(g, 'Χωρίς συντηρητικούς.', 256, 750, 34, '#fff3dc');
 }
 
-/** The first one hangs in Syntagma and the second round Exarchia, see chunk.worker.js. */
-export const POSTERS = [tzogo, exarchiada, perama, listen, rent, sheep, metro, locals, queue, university, planter, bus];
-/** Squeezes one into a square texture layer. */
-export const poster = (draw, N) => (g) => {
-  g.scale(N / W, N / H);
-  draw(g);
-};
+/** What the panels say when no advert is on, or its picture does not come. */
+export function vacant(g) {
+  shade(g, [0, '#f4f2ec'], [1, '#e2dfd6']);
+  g.strokeStyle = '#b9b5a9';
+  g.lineWidth = 5;
+  g.strokeRect(30, 30, W - 60, H - 60);
+  put(g, 'Διαθέσιμος', 256, 382, 66, '#4a4840', { weight: 800 });
+  put(g, 'χώρος', 256, 452, 66, '#4a4840', { weight: 800 });
+}
+
+/** The game's own, by the name they have in the database and the one that /admin shows.
+    @type {{ id: string, name: string, draw: (g: any) => void }[]} */
+export const POSTERS = [
+  ['tzogo', 'Τζόγο-Pass', tzogo], ['exarchiada', 'Εξαρχειάδα', exarchiada], ['perama', 'Πέραμα', perama], ['listen', 'Γραμμή του πολίτη', listen], ['rent', 'Ενοικιάζεται', rent], ['sheep', 'Βοσκοτόπι', sheep],
+  ['metro', 'Νέα γραμμή', metro], ['locals', 'Σαν ντόπιοι', locals], ['queue', 'Ψηφιακό κράτος', queue], ['university', 'Πανεπιστήμιο ταριφών', university], ['planter', 'Η ζαρντινιέρα', planter], ['bus', 'Έξυπνη στάση', bus],
+].map(([id, name, draw]) => ({ id, name, draw }));
+
+/** As many hang at once, one layer of the texture each: 52 MB of the card's memory on a computer, 13 on a phone, where they are half as large. */
+export const MOST = 24;
+/** What an uploaded picture may weigh once it has the size of the panel. A server action takes 1 MB at most. */
+export const LIMIT = 400_000;
+
+/** Which layer holds which of the adverts that are on, how many of them take turns, and who has a quarter to themselves: Syntagma the government,
+    and only Syntagma, the streets round Exarchia their own soft drink. */
+export function hang(on) {
+  const list = on.slice(0, MOST), rest = list.filter((id) => id !== 'tzogo'), layers = rest.length && rest.length < list.length ? [...rest, 'tzogo'] : list;
+  return { layers: layers.length ? layers : [''], turns: rest.length || 1, syntagma: list.length ? layers.indexOf('tzogo') : -1, exarchia: layers.indexOf('exarchiada') };
+}
+/** The quarter of a panel: 1 Syntagma, 2 round Exarchia, 0 anywhere else. Every shelter has two panels, sides 0 and 1. */
+export const quarter = (x, z, side) => (Math.hypot(x - 76, z) < 300 ? 1 : Math.hypot(x - 60, z + 1160) < (side ? 350 : 650) ? 2 : 0);
+/** The layer that side `side` of shelter number `n` shows. Drivers see little but side 0, so each side has all of them in turn. The shader in materials.js does the same. */
+export const shown = (n, side, where, h) => { const own = [-1, h.syntagma, h.exarchia][where]; return own < 0 ? (n + side * ((h.turns + 1) >> 1)) % h.turns : own; };

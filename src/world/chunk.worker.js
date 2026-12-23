@@ -3,6 +3,7 @@ import earcut from 'earcut';
 import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
+import { busStops } from './stops.js';
 
 const KERB = 0.14;
 const Q = 1 / 50;
@@ -1080,20 +1081,6 @@ function furniture(P, type, x, y, z, a, q, ox, oz) {
     }
   } else if (type === 3) {
     box(0, 0, 0, 0.62, 0.2, 0.12, L.plain, 0x8d8a82), box(0, 0, 0.12, 0.6, 0.18, 1.12, L.cabinet, 0xe8e8e0), box(0, 0, 1.24, 0.63, 0.21, 0.05, L.plain, 0xb4b5ae);
-  } else if (type === 4) {
-    // shelter: glass back, roof, bench, lit poster
-    // Syntagma has the one from the government, the streets round Exarchia their own soft drink
-    const ad = (side) => {
-      if (Math.hypot(ox + x - 76, oz + z) < 300) return L.poster;
-      if (Math.hypot(ox + x - 60, oz + z + 1160) < (side ? 350 : 650)) return L.globe + 1;
-      return L.globe + 1 + (Math.floor(rnd(Math.round(ox + x), Math.round(oz + z), 40) * 11 + side * 3) % 11);
-    };
-    for (const u of [-1.75, 0, 1.75]) box(u, 0.6, 0, 0.04, 0.04, 2.35, L.plain, 0x5a6064);
-    box(0, 0.1, 2.35, 2.0, 0.75, 0.1, L.plain, 0x4c5256);
-    box(0, 0.62, 0.3, 1.72, 0.012, 1.8, L.glass, 0xaec4c8);
-    box(-0.4, 0.3, 0.42, 1.1, 0.2, 0.05, L.slats, 0xffffff);
-    P.box(at(2.0, 0.05, 0.25), n, [-r[0], -r[1]], 0.6, 0.07, 1.85, L.plain, 0x4c5256, ad(0), 0xffffff);
-    P.box(at(2.02, 0.05, 0.25), n, r, 0.6, 0.07, 1.85, L.plain, 0x4c5256, ad(1), 0xffffff);
   } else if (type === 5) {
     box(0, 0, 0.4, 0.85, 0.22, 0.05, L.slats, 0xffffff);
     P.quad(at(-0.85, 0.24, 0.5), at(0.85, 0.24, 0.5), at(0.85, 0.34, 0.92), at(-0.85, 0.34, 0.92), [-n[0], 0.2, -n[1]], L.slats, 0xffffff);
@@ -1160,11 +1147,11 @@ function detail(c, i, j) {
   const spots = [], girth = [0.45, 0.65, 0.65, 0.6, 1.0, 0.7, 0.12, 0.22, 0.2];
   for (let k = 0; k < S0.length; k += 4) spots.push(ox + S0[k] * Q, oz + S0[k + 1] * Q, girth[S0[k + 3]]);
   for (const k of c.kiosks) spots.push(ox + k[0] * Q, oz + k[1] * Q, 2.1);
-  // light spilling from kiosks, bus shelters and lit shops: x, y, z, reach, colour
+  // light spilling from kiosks and lit shops, and (stops.js) bus shelters: x, y, z, reach, colour
   const glows = [];
   for (const [x, z] of c.kiosks) glows.push(x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, 3.2, 3.4, 3.2, 2.7);
   for (let k = 0; k < S0.length; k += 4) if (S0[k + 3] === 8) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 3.7, 4.6, 3.4, 2.1);
-    else if (S0[k + 3] === 4) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 2.4, 1.5, 1.8, 2.0);
+  const stops = busStops(P, L, c.halts, (x, z) => H(ox + x, oz + z) + KERB, ox, oz, spots, glows);
   for (const s of shops) {
     const t = s.lit ? s.dice(31) : 1;
     if (t > (s.name === undefined ? 0.5 : 0.9)) continue;
@@ -1219,7 +1206,7 @@ function detail(c, i, j) {
   return {
     litter,
     props: P.mesh(),
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, cars, lamps, brackets, signals, solid: Float32Array.from(solid),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, stops, cars, lamps, brackets, signals, solid: Float32Array.from(solid),
   };
 }
 

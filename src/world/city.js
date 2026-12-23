@@ -384,20 +384,20 @@ export class City {
       d.group.add(m);
       d.own.push(g);
     }
-    if (r.signs) {
-      const t = new THREE.Texture(fit(r.signs.image));
+    for (const S of [r.signs, r.stops]) if (S) {
+      const t = new THREE.Texture(fit(S.image));
       t.colorSpace = THREE.SRGBColorSpace;
       t.flipY = false;
       t.anisotropy = 8;
       t.needsUpdate = true;
       const g = new THREE.BufferGeometry();
-      const uv = r.signs.uv;
+      const uv = S.uv;
       for (let q = 1; q < uv.length; q += 2) uv[q] = 1 - uv[q]; // bitmaps upload unflipped
-      g.setAttribute('position', attr(r.signs.pos, 3));
-      g.setAttribute('normal', attr(r.signs.nrm, 4, true));
+      g.setAttribute('position', attr(S.pos, 3));
+      g.setAttribute('normal', attr(S.nrm, 4, true));
       g.setAttribute('uv', attr(uv, 2));
-      g.setAttribute('glow', attr(r.signs.glow, 1));
-      g.setIndex(attr(r.signs.idx, 1));
+      g.setAttribute('glow', attr(S.glow, 1));
+      g.setIndex(attr(S.idx, 1));
       const mat = this.m.sign(t);
       d.group.add(new THREE.Mesh(g, mat));
       d.own.push(g, t, { dispose: () => (this.m.csm.shaders.delete(mat), mat.dispose(), t.image.close?.()) });

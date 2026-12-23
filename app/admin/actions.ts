@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { friends, prompts, rides } from '@/db/schema';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
+import { hangUp, light, takeDown } from '@/lib/ads';
 import { putOut } from '@/lib/city';
 import { db } from '@/lib/db';
 import { count } from '@/lib/guard';
@@ -12,6 +13,7 @@ import { generate } from '@/lib/generate';
 import { refresh } from '@/lib/news';
 import { MOST, settle, settled } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
+import { LIMIT, MOST as PANELS } from '@/src/world/posters.js';
 
 export type Told = { ok?: string; error?: string } | null;
 const text = (f: FormData, name: string, max = 300) => String(f.get(name) || '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -137,4 +139,26 @@ export async function silence(f: FormData) {
   if (text(f, 'to') === 'off') quiet[who] = now + 86400e3;
   await settle({ quiet });
   revalidatePath('/admin/city');
+}
+
+/** An advert for the bus shelters, new or changed. */
+export async function advertise(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const file = f.get('picture'), sent = file instanceof File && file.size > 0 ? file : null, was = text(f, 'id', 20);
+  // one byte more than allowed is enough to be refused
+  const r = await hangUp({ id: was || undefined, name: text(f, 'name', 60), picture: sent ? Buffer.from(await sent.slice(0, LIMIT + 1).arrayBuffer()) : undefined });
+  if ('error' in r) return r;
+  revalidatePath('/admin/ads');
+  return { ok: was ? 'Αποθηκεύτηκε.' : r.on ? 'Μπήκε στις στάσεις.' : `Αποθηκεύτηκε σβηστή: ως ${PANELS} μαζί. Βγάλτε πρώτα μία.` };
+}
+export async function hang(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const error = await light(text(f, 'id', 20), text(f, 'to') === 'on');
+  revalidatePath('/admin/ads');
+  return error ? { error } : null;
+}
+export async function unhang(f: FormData) {
+  await requireAdmin();
+  await takeDown(text(f, 'id', 20));
+  revalidatePath('/admin/ads');
 }

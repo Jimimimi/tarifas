@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const TABS = [['/admin', 'Στατιστικά'], ['/admin/city', 'Πόλη'], ['/admin/questions', 'Ερωτήσεις'], ['/admin/news', 'Επικαιρότητα'], ['/admin/stories', 'Ιστορίες'], ['/admin/friends', 'Φίλοι']];
+const TABS = [['/admin', 'Στατιστικά'], ['/admin/city', 'Πόλη'], ['/admin/questions', 'Ερωτήσεις'], ['/admin/news', 'Επικαιρότητα'], ['/admin/stories', 'Ιστορίες'], ['/admin/friends', 'Φίλοι'], ['/admin/ads', 'Διαφημίσεις']];
 
 export function Tabs() {
   const at = usePathname();

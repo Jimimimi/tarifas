@@ -1,7 +1,6 @@
 // All textures are painted at start-up: nothing is downloaded.
 import * as THREE from 'three';
 import { LIGHT, SMALL } from '../level.js';
-import { POSTERS, poster } from './posters.js';
 
 const N = 512;
 
@@ -821,8 +820,8 @@ export function propTextures() {
         g.stroke();
       }
     },
-    // 12 the poster that hangs in Syntagma, the others come last
-    poster(POSTERS[0], N),
+    // 12 the panels of the bus shelters: their pictures are in ads.js
+    () => {},
     // 13 wooden slats
     (g) => {
       for (let i = 0; i < 6; i++) {
@@ -835,7 +834,6 @@ export function propTextures() {
       g.fillStyle = '#efece2';
       g.fillRect(0, 0, N, N);
     },
-    ...POSTERS.slice(1).map((p) => poster(p, N)),
   ];
   const S = N * N * 4;
   const data = new Uint8Array(make.length * S);

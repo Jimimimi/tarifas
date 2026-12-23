@@ -111,7 +111,7 @@ const landmarks = (city.landmarks = await got(addLandmarks(scene, mats)));
 addMonuments(scene, city, mats, landmarks);
 city.dressing = dressSyntagma(scene, city, mats);
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));
-const metro = await addMetro(scene, city, mats, nav);
+const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);
 const trams = new Trams(scene, city, mats, nav);
 const signals = new Signals(scene, city, mats);
