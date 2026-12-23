@@ -1,5 +1,5 @@
 // What stands and walks in a street that is closed (src/game/shut.js): one printed sheet, one batch of things and one crowd
-// for the market (market.js). Where everything is follows from the city's clock, so all see the same;
+// for the market (market.js) and the march (march.js). Where everything is follows from the city's clock, so all see the same;
 // only how people step aside for a cab is worked out here. Nothing appears where a cab or a car stands: it waits until there is room.
 import * as THREE from 'three';
 import { flush, pool, write } from '../actors/people.js';
@@ -7,6 +7,7 @@ import { MIDDLE } from '../world/rings.js';
 import { posed } from './folk.js';
 import { Kit, streetMaterial, Things } from './kit.js';
 import { Market, marketModels } from './market.js';
+import { March, marchModels } from './march.js';
 import { NOTICE, sheet } from './paper.js';
 
 const FACES = { high: 40, medium: 28, low: 14, phone: 12, light: 6, least: 4 }; // how many people have one: the rest are the simpler ones that are otherwise far away
@@ -47,12 +48,12 @@ export class Closed {
   constructor(street, quality) {
     const { g, k } = street;
     Object.assign(this, { st: street, g, k, nav: g.nav, city: g.city });
-    const models = { ...marketModels(k), barrier0: barrier(NOTICE[0]), barrier1: barrier(NOTICE[1]) };
+    const models = { ...marketModels(k), ...marchModels(), barrier0: barrier(NOTICE[0]), barrier1: barrier(NOTICE[1]) };
     this.things = new Things(g.scene, streetMaterial(g.mats, sheet()), models, Math.round(420 * k) + 60, g.vehicles.blobMat, g.city);
     this.crowd = new Crowd(g.scene, g.people, k, FACES[quality] ?? 40);
     this.reach = Math.min(170, 90 + 80 * k); // metres: further away nothing of it is there
     this.solid = []; // what the cab bumps into: [{ x, z, h, len, hw }], those around it
-    this.shows = [new Market(this)];
+    this.shows = [new Market(this), new March(this)];
     this.frame = 0;
   }
   /** Whoever drives near here: our own cab, the others, and the cars that have not got out in time. */

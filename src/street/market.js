@@ -298,8 +298,11 @@ export class Market {
     this.shop(dt, ms);
     this.noise(dt, ms);
   }
-  /** Is a car still parked there? */
-  taken(s) { return this.search || this.away.some((c) => !c.off && Math.hypot(c.x - s.x, c.z - s.z) < 2.2 + s.long / 2); }
+  /** Is a car still parked there? As long as nobody has looked, one may be. */
+  taken(s) {
+    const c = this.cl.city.around(s.x, s.z, 0).find(({ group: { position: p } }) => s.x >= p.x && s.z >= p.z && s.x < p.x + 250 && s.z < p.z + 250);
+    return !c || !this.known?.has(c.d) || this.away.some((c) => !c.off && Math.hypot(c.x - s.x, c.z - s.z) < 2.2 + s.long / 2);
+  }
 
   /** Where a customer has got to: from stall to stall, by the clock. */
   shop(dt, ms) {
@@ -318,8 +321,8 @@ export class Market {
       cl.draw(p);
       if (!p.bag) continue;
       const c = Math.cos(p.turn), s = Math.sin(p.turn), bx = p.x - c * 0.42 - s * 0.24, bz = p.z - s * 0.42 + c * 0.24;
-      if (!p.it) p.it = things.put('trolley', bx, 0, bz, p.turn, { tint: p.tint, far: 70, blob: [0.5, 0.5] });
-      if (p.it) Object.assign(p.it, { x: bx, y: city.H(bx, bz), z: bz, h: p.turn, p: walks ? 0.45 : 0.05 }), things.set(p.it);
+      if (!p.it) p.it = things.put('trolley', bx, 0, bz, p.turn + Math.PI, { tint: p.tint, far: 70, blob: [0.5, 0.5] });
+      if (p.it) Object.assign(p.it, { x: bx, y: city.H(bx, bz), z: bz, h: p.turn + Math.PI, p: walks ? 0.45 : 0.05 }), things.set(p.it);
     }
   }
   noise(dt, ms) {
