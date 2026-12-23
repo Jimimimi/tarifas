@@ -450,6 +450,7 @@ hashEdges(); // some streets are in two now
 const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, nearestEdge, log });
 // the tram: where its tracks fit, and what waits for it
 const RAIL = path.join(RAW, 'rail.json'), rails = fs.existsSync(RAIL) ? JSON.parse(fs.readFileSync(RAIL, 'utf8')).elements : [];
+const STOPS = path.join(RAW, 'stops.json'), HALTS = fs.existsSync(STOPS) ? JSON.parse(fs.readFileSync(STOPS, 'utf8')).elements : (log('no data/raw/stops.json, so no bus stops: npm run fetch'), []);
 const alongside = { near: (x, z, R) => nav.hash.query(x - R, z - R, x + R, z + R), inB: insideBuilding, nodes: nav.nodes }, railLines = railway(rails, alongside);
 trams = tram(rails, alongside);
 if (trams) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
@@ -780,7 +781,7 @@ await shareStations(cuttings(rails, els.values()), deep);
 {
   const near = beside(eHash), laid = new Map([...bins.values()].flatMap((c) => c.edges.map((e) => [e.i, e]))), areas = new Map(), halts = [];
   const ends = ({ i }) => { const e = laid.get(i), z = e.len > ZEBRA; return [e.ta + (e.sa && z ? 4.8 : 0.8), e.tb + (e.sb && z ? 4.8 : 0.8)]; };
-  const asked = stops(JSON.parse(fs.readFileSync(path.join(RAW, 'stops.json'), 'utf8')).elements, near);
+  const asked = stops(HALTS, near);
   for (const s of asked) {
     const k = Math.floor((s.x - G.X0) / G.CHUNK) + '_' + Math.floor((s.z - G.Z0) / G.CHUNK);
     if (bins.has(k)) areas.has(k) ? areas.get(k).push(s) : areas.set(k, [s]);
