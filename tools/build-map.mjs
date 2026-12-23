@@ -11,6 +11,7 @@ import pngjs from 'pngjs';
 import * as G from './geo.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
+import { busLanes, treeKind, treeOf } from './streets.mjs';
 
 const RAW = path.resolve('data/raw');
 const OUT = path.resolve('public/map');
@@ -278,7 +279,7 @@ for (const e of els.values()) {
   ways.push({
     nodes, pts: p, cls: cls[0], speed: parseInt(t.maxspeed) || cls[2], hw, one, lanes,
     name: (t.name || '').trim(), en: (t['name:en'] || t.int_name || '').trim(),
-    priv: /^(private|no)$/.test(t.access || t.motor_vehicle || ''),
+    priv: /^(private|no)$/.test(t.access || t.motor_vehicle || ''), wire: t.trolley_wire === 'yes' ? 1 : 0, bus: t.oneway === '-1' ? 0 : busLanes(t),
   });
   nodes.forEach((n, i) => nodeUse.set(n, (nodeUse.get(n) || 0) + (i === 0 || i === nodes.length - 1 ? 2 : 1)));
 }
@@ -311,7 +312,7 @@ for (const w of ways) {
     for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
     if (len > 0.3) {
       const a = nodeId(w.nodes[start], pts[0]), b = nodeId(w.nodes[i], pts[pts.length - 1]);
-      const ed = { i: edges.length, a, b, pts, len, cls: w.cls, name: ni, one: w.one, lanes: w.lanes, hw: w.hw, speed: w.speed, priv: w.priv };
+      const ed = { i: edges.length, a, b, pts, len, cls: w.cls, name: ni, one: w.one, lanes: w.lanes, hw: w.hw, speed: w.speed, priv: w.priv, wire: w.wire, bus: w.bus };
       edges.push(ed);
       gNodes[a].e.push(ed);
       gNodes[b].e.push(ed);
@@ -563,7 +564,7 @@ for (const e of els.values()) {
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
 }
 const trees = [];
-for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push(P(e));
+for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
 
 // Business signs, placed on the nearest wall.
 const pois = [];
@@ -685,7 +686,7 @@ for (const e of edges) {
   const a = gNodes[e.a], b = gNodes[e.b];
   bin(...bbOf(e.pts), 'edges', {
     i: e.i, pts: e.pts, cls: e.cls, hw: e.hw, walk: e.walk, one: e.one, lanes: e.lanes, len: e.len, gap: e.gap, park: e.park,
-    ta: trim(a), tb: trim(b), sa: a.sig || 0, sb: b.sig || 0, name: e.name, da: a.deg, db: b.deg,
+    ta: trim(a), tb: trim(b), sa: a.sig || 0, sb: b.sig || 0, name: e.name, da: a.deg, db: b.deg, bus: e.bus, wire: e.wire, tree: treeOf(names[e.name][0], e.cls, e.i),
   });
 }
 for (const b of buildings) bin(...b.bb, 'buildings', b);

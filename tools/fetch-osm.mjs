@@ -13,7 +13,7 @@ const ENDPOINTS = [
   'https://overpass.kumi.systems/api/interpreter',
 ];
 let preferred = 0;
-const UA = 'tarifas-game-dev/0.1';
+const UA = 'map-fetch/1.0';
 const RELATION = 1370736;
 // Bounding box of the municipality, padded by ~150 m.
 const BBOX = { s: 37.9475, w: 23.6855, n: 38.0342, e: 23.7920 };

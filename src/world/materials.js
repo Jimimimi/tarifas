@@ -395,7 +395,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           fNormal = normalize(vWN + T * nn.x * 1.2 + vec3(0., 1., 0.) * nn.y * 1.2);
           float lit = h21(cell * 3.17 + seed * 2.3);
           bool shop = layer == 7 || layer == 15, office = layer == 6 || layer == 18 || layer == 21 || layer == 12;
-          float on = shop ? step(lit, .8) : step(lit, office ? .3 : .4);
+          float on = step(lit, shop ? .8 : layer == 17 || layer == 21 ? .7 : office ? .3 : .4); // 17, 21: the big panes of banks and showrooms
           vec3 lamp = shop ? mix(vec3(1., .76, .48), vec3(.86, .95, 1.), step(.55, h21(cell + 9.))) * .8 : office ? mix(vec3(1., .84, .62), vec3(.86, .95, 1.), step(.45, h21(cell.yy + 5.))) * .6 : mix(vec3(1., .6, .26), vec3(1., .86, .64), h21(cell + 4.)) * 1.2;
           lamp *= mix(.18, 1., pow(h21(cell * 1.7 + 21.), 1.5));
           if (fPane > .01) {

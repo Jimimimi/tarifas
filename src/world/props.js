@@ -73,7 +73,7 @@ function limb(x0, y0, z0, x1, y1, z1, r0, r1, colour) {
   return g;
 }
 
-/** Five species: bitter orange, mulberry, Aleppo pine, cypress, palm. Each has a near and a far crown. */
+/** Six species: bitter orange, mulberry, Aleppo pine, cypress, palm, and the tall planes of the avenues. Each has a near and a far crown. */
 export function treeKinds() {
   const pine = [[0, 6.6, 0, 1.9, 0.62], [1.3, 5.7, 0.6, 1.5, 0.6], [-1.2, 5.9, -0.7, 1.5, 0.6], [0.2, 7.6, -0.2, 1.3, 0.7]];
   const mul = [[0, 4.9, 0, 2.0, 0.85], [1.2, 4.3, 0.4, 1.4], [-1.1, 4.4, 0.6, 1.4], [0.1, 4.3, -1.2, 1.4]];
@@ -81,6 +81,8 @@ export function treeKinds() {
   const palm = [[0, 7.4, 0, 1.7, 0.5]];
   // nerantzia: a dense round head on a short trunk, whitewashed up to the waist
   const ner = [[0, 3.25, 0, 1.12, 0.95], [0.42, 2.95, 0.3, 0.86, 0.9], [-0.4, 3.0, -0.28, 0.88, 0.9], [-0.12, 3.75, 0.2, 0.78, 0.85]];
+  // plane: a high, broad head that shades half the street, clear of the buses below
+  const tall = [[0, 7.0, 0, 2.2, 0.85], [1.5, 6.3, 0.5, 1.6, 0.85], [-1.4, 6.5, 0.7, 1.6, 0.85], [0.2, 6.2, -1.5, 1.55, 0.85], [-0.2, 8.4, 0.1, 1.6, 0.85]];
   return [
     { leaf: 0, near: crown(ner, 190, 0.36, 5, 26), far: crown(ner, 30, 0.68, 6), wood: [
       limb(0, 0, 0, 0.02, 1.15, 0.01, 0.1, 0.08, 0xe9e6dc), limb(0.02, 1.15, 0.01, 0.05, 2.0, 0, 0.078, 0.066, 0x5b5040),
@@ -91,6 +93,7 @@ export function treeKinds() {
     { leaf: 2, near: crown(pine, 170, 0.6, 9), far: crown(pine, 26, 1.15, 10), wood: [limb(0, 0, 0, 0.35, 3.4, 0.1, 0.2, 0.15, 0x6a5240), limb(0.35, 3.4, 0.1, 0.1, 6.6, 0, 0.15, 0.07, 0x6a5240), limb(0.35, 3.4, 0.1, 1.3, 5.5, 0.6, 0.09, 0.04, 0x6a5240)] },
     { leaf: 2, near: crown(cyp, 130, 0.42, 11), far: crown(cyp, 22, 0.8, 12), wood: [limb(0, 0, 0, 0, 1.2, 0, 0.13, 0.1, 0x5b4a3a)] },
     { leaf: 2, near: crown(palm, 60, 1.0, 13), far: crown(palm, 14, 1.5, 14), wood: [limb(0, 0, 0, 0.15, 7.2, 0, 0.24, 0.17, 0x77664f)] },
+    { leaf: 1, near: crown(tall, 290, 0.62, 15), far: crown(tall, 46, 1.2, 16), wood: [limb(0, 0, 0, 0.12, 4.2, 0.05, 0.24, 0.17, 0x6d6353), limb(0.12, 4.1, 0.05, 0, 7.4, 0, 0.15, 0.07, 0x6d6353), limb(0.12, 4.1, 0.05, 1.4, 6.2, 0.5, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, -1.3, 6.4, 0.6, 0.11, 0.05, 0x6d6353), limb(0.12, 4.1, 0.05, 0.2, 6.1, -1.4, 0.1, 0.05, 0x6d6353)] },
   ].map((t) => ({
     ...t,
     wood: mergeGeometries(t.wood.map((g) => {
@@ -107,6 +110,12 @@ export function lampGeometry() {
   const pole = new THREE.CylinderGeometry(0.05, 0.085, 7, 8).translate(0, 3.5, 0);
   const arm = new THREE.CylinderGeometry(0.035, 0.045, 1.7, 6).rotateZ(-Math.PI / 2 + 0.16).translate(0.8, 7.1, 0);
   return { metal: mergeGeometries([pole, arm, box(0.62, 0.1, 0.24, 1.8, 7.22, 0)]), head: box(0.5, 0.03, 0.18, 1.8, 7.155, 0) };
+}
+
+/** The same light on the wall of a narrow street, clear of the balconies. */
+export function bracketGeometry() {
+  const arm = new THREE.CylinderGeometry(0.026, 0.034, 1.62, 6).rotateZ(-Math.PI / 2 + 0.14).translate(0.8, 5.62, 0);
+  return { metal: mergeGeometries([arm, box(0.03, 0.34, 0.12, 0.015, 5.5, 0), box(0.5, 0.09, 0.2, 1.72, 5.74, 0)]), head: box(0.4, 0.03, 0.15, 1.72, 5.68, 0) };
 }
 
 /** Traffic light facing +x (towards arriving drivers). */

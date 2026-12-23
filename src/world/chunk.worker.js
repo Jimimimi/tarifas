@@ -332,7 +332,7 @@ function matrix(out, o, x, y, z, heading, s, n) {
 function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const T = c.s.trees || NONE;
-  const byKind = [[], [], [], [], []];
+  const byKind = [[], [], [], [], [], []];
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {
     const x = T[k] * Q, z = T[k + 1] * Q;
@@ -754,7 +754,7 @@ function streetLitter(c, ox, oz, P, cars) {
   for (let k = 0; k < cars.length; k += 3) if (rnd(k, cars[k], 3) < 0.6) patch(cars[k] + Math.cos(cars[k + 2]) * 1.3, cars[k + 1] + Math.sin(cars[k + 2]) * 1.3, k, 0.45, 0.4, 0.017, k % 2, 6);
   // under the trees: leaves on the pavement and against the kerb, and the oranges nobody picks
   for (let k = 0; k < T.length; k += 4) {
-    if (T[k + 2] > 1) continue;
+    if (T[k + 2] > 1 && T[k + 2] < 5) continue;
     const x = T[k] * Q, z = T[k + 1] * Q, r = rnd(T[k], T[k + 1], 6);
     patch(x, z, r * 6.28, 0.6, 0.6, KERB + 0.014, 2 + (k / 4) % 3, 6);
     let best = 2.4, e = null;
@@ -906,11 +906,19 @@ function detail(c, i, j) {
     return { m, v };
   });
   const A = c.s.lamps || NONE;
-  const lamps = new Float32Array((A.length / 4) * 16);
-  for (let k = 0; k < A.length; k += 4) {
+  const posts = [], arms = [];
+  for (let k = 0; k < A.length; k += 4) (A[k + 3] === 2 ? arms : posts).push(k);
+  const lamps = new Float32Array(posts.length * 16), brackets = new Float32Array(arms.length * 16);
+  posts.forEach((k, n) => {
     const x = A[k] * Q, z = A[k + 1] * Q;
-    matrix(lamps, k * 4, x, H(ox + x, oz + z) + KERB, z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1);
-  }
+    matrix(lamps, n * 16, x, H(ox + x, oz + z) + KERB, z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1);
+  });
+  // lamps on the walls of narrow streets
+  arms.forEach((k, n) => {
+    const x = A[k] * Q, z = A[k + 1] * Q, a = A[k + 2] / 1000, px = x + Math.cos(a) * 1.75, pz = z + Math.sin(a) * 1.75;
+    matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB, z, a, 1);
+    glows.push(px, H(ox + px, oz + pz), pz, 6.2, 6.6, 3.3, 1.15);
+  });
   const G = c.s.signals || NONE;
   const signals = [];
   for (let k = 0; k < G.length; k += 5) {
@@ -924,7 +932,7 @@ function detail(c, i, j) {
       pos: Float32Array.from(P.p), nrm: Int8Array.from(P.n), uv: Float32Array.from(P.uv), lay: Uint8Array.from(P.l),
       col: Uint8Array.from(P.c), idx: Uint32Array.from(P.i),
     },
-    glows, spots: Float32Array.from(spots), scooters, wires, signs, cars, lamps, signals, solid: Float32Array.from(solid),
+    glows, spots: Float32Array.from(spots), scooters, wires, signs, cars, lamps, brackets, signals, solid: Float32Array.from(solid),
   };
 }
 

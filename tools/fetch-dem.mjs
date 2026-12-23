@@ -19,7 +19,7 @@ for (let x = tx(BBOX.w); x <= tx(BBOX.e); x++) {
     const f = path.join(OUT, `${Z}_${x}_${y}.png`);
     if (fs.existsSync(f)) continue;
     const res = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${Z}/${x}/${y}.png`, {
-      headers: { 'User-Agent': 'tarifas-game-dev/0.1' },
+      headers: { 'User-Agent': 'map-fetch/1.0' },
     });
     if (!res.ok) throw new Error(`DEM tile ${x},${y}: HTTP ${res.status}`);
     fs.writeFileSync(f, Buffer.from(await res.arrayBuffer()));

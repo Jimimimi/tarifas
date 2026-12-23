@@ -5,6 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
+import { MULBERRY, OASA, ORANGE, PALM, PLANE } from './streets.mjs';
 
 const SC = 100; // clipper works in whole centimetres
 const Q = 50; // stored units per metre
@@ -208,8 +209,10 @@ function build(c) {
   const road = op(ctUnion, asphalt, walks);
   const layers = {};
   let used = op(ctUnion, road, ped);
+  // the long strips between two carriageways are planted; only a kerb's width around them is paved
+  const beds = islands.filter((r) => Math.abs(ClipperLib.Clipper.Area(r)) > 70 * SC * SC), median = beds.length ? op(ctDifference, offset(beds, -0.45, CLOSED), asphalt) : [];
   layers.asphalt = tree(ctIntersection, asphalt, rect);
-  layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt), rect);
+  layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
   for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2]], ['grass', [1, 6]]]) {
     const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
@@ -218,6 +221,7 @@ function build(c) {
     layers[name] = tree(ctIntersection, shape, rect);
     used = op(ctUnion, used, shape);
   }
+  if (median.length) layers.grass = (layers.grass || []).concat(tree(ctIntersection, median, rect));
   layers.ground = tree(ctDifference, rect, used);
 
   const sections = {};
@@ -290,7 +294,7 @@ function build(c) {
   }
 
   // ---- markings, parked cars, street trees, lamps
-  const mark = [], cars = [], trees = [], lamps = [];
+  const mark = [], cars = [], trees = [], lamps = [], lampAt = new Set();
   const line = (x0, z0, x1, z1, w, type) => {
     if (mine((x0 + x1) / 2, (z0 + z1) / 2)) mark.push(rel(x0, ox), rel(z0, oz), rel(x1, ox), rel(z1, oz), Math.round(w * 100), type);
   };
@@ -320,11 +324,22 @@ function build(c) {
       if (e.one) {
         const n = Math.max(1, e.lanes || Math.floor(free / 3.1));
         const lw = Math.min(free / n, 3.6);
-        for (let k = 1; k < n; k++) runLine(e, shift + (k - n / 2) * lw, from, to, 3, 4.5, 0.12, 0);
+        for (let k = 1; k < n; k++) if (!(n > 1 && ((e.bus & 1 && k === n - 1) || (e.bus & 2 && k === 1)))) runLine(e, shift + (k - n / 2) * lw, from, to, 3, 4.5, 0.12, 0);
       } else if (e.cls <= 1) {
         for (const s of [-0.13, 0.13]) runLine(e, shift + s, from, to, 6, 0, 0.1, 0);
       } else runLine(e, shift, from, to, 3, 3, 0.12, 0);
-      if (e.cls <= 1) for (const s of [-1, 1]) runLine(e, s * (e.hw - 0.3), from, to, 6, 0, 0.12, s > 0 && e.lanes >= 3 ? 1 : 0);
+      if (e.cls <= 1) for (const s of [-1, 1]) runLine(e, s * (e.hw - 0.3), from, to, 6, 0, 0.12, 0);
+      // a bus lane is parted from the others by a broken yellow line, and says whose it is
+      for (const s of [1, -1]) {
+        if (!(e.bus & (s > 0 ? 1 : 2)) || (e.one && e.lanes === 1)) continue;
+        const n = Math.max(2, e.lanes || Math.floor(free / 3.1)), side = e.one ? (n / 2 - 1) * Math.min(free / n, 3.6) : e.hw - 3.3, mid = (side + e.hw) / 2;
+        if (!e.one && side < 1.5) continue;
+        runLine(e, s * side, from, to, 3, 1.5, 0.22, 1);
+        for (let d = from + 14; d < to - 8; d += 95) {
+          const [x, z, dx, dz] = along(e.pts, d);
+          for (const [a, b, u, v] of OASA) line(x - dz * s * mid + s * (dx * b - dz * a), z + dx * s * mid + s * (dz * b + dx * a), x - dz * s * mid + s * (dx * v - dz * u), z + dx * s * mid + s * (dz * v + dx * u), 0.13, 1);
+        }
+      }
     }
     for (const [on, node, incoming] of [[zebraA, e.ta, !e.one], [zebraB, e.len - e.tb, true]]) {
       if (!on) continue;
@@ -367,9 +382,8 @@ function build(c) {
     // street trees: some streets are leafy, some bare
     if (e.walk >= 1.4 && e.cls <= 4) {
       const leafy = G.rnd(e.name || e.i, 11) * 0.6 + (e.cls <= 3 ? 0.35 : 0.12);
-      const kind = 0; // nerantzies, like most pavements in town
       for (const s of [-1, 1])
-        for (let d = Math.max(e.ta, 2) + 3, k = 0; d < e.len - Math.max(e.tb, 2) - 3; d += kind === 0 ? 7.5 : 10, k++) {
+        for (let d = Math.max(e.ta, 2) + 3, k = 0; d < e.len - Math.max(e.tb, 2) - 3; d += e.tree === ORANGE ? 7.5 : e.tree === PLANE ? 9.5 : 8.5, k++) {
           const r = G.rnd(e.i, k, s + 30);
           if (r > leafy) continue;
           const [x, z, dx, dz] = along(e.pts, d);
@@ -378,20 +392,23 @@ function build(c) {
           if (across > -0.6 && across < 3.4) (off += (s * (across - 0.7)) / 2), (px = x - dz * off), (pz = z + dx * off); // one row down the middle of an island
           if (!mine(px, pz) || inB(px, pz) || inB(px - dz * s * 0.9, pz + dx * s * 0.9) || kerbDist(px, pz) < 0.45 || roadDist(px, pz) < 0.42) continue;
           if (!plant(px, pz, across < 3.4 ? 5.5 : 3.2)) continue;
+          // a crown needs room before the balconies
+          const room = [2.4, 1.7].findIndex((r) => !inB(px - dz * s * r, pz + dx * s * r)), kind = e.tree === PLANE && room ? (room === 1 ? MULBERRY : ORANGE) : e.tree === MULBERRY && room === -1 ? ORANGE : e.tree;
           trees.push(rel(px, ox), rel(pz, oz), kind, Math.round((0.75 + 0.45 * G.rnd(e.i, k, 31)) * (e.gap < 5.5 ? 0.72 : 1) * 100));
         }
-      for (let d = Math.max(e.ta, 2) + 5, k = 0; d < e.len - 4; d += 27, k++) {
-        const s = k % 2 ? 1 : -1;
+      for (let d = Math.max(e.ta, 2) + 5, k = 0; d < e.len - 4; d += 27, k++) for (const s of e.wire ? [1, -1] : [k % 2 ? 1 : -1]) { // trolley wires hang between pairs of posts
         const [x, z, dx, dz] = along(e.pts, d);
         const off = s * (e.hw + 0.35);
         const px = x - dz * off, pz = z + dx * off;
         if (!mine(px, pz) || inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18) continue;
+        lampAt.add(rel(px, ox) + '_' + rel(pz, oz));
         lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
       }
     }
   }
-  for (const [x, z] of c.trees)
-    if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), 0, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
+  const open = c.parks.filter((p) => p.kind === 3 || p.kind === 4), bare = (x, z) => open.some((p) => G.pointInRing(x, z, p.ring)); // water, playing fields
+  for (const [x, z, kind] of c.trees)
+    if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && !bare(x, z) && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), kind, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
   // park and hillside trees on a jittered lattice
   const step = 7;
   const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2 || p.kind === 6).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
@@ -404,7 +421,7 @@ function build(c) {
         if (!p) continue;
         const r = G.rnd(gx, gz, 3);
         if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
-        if (inB(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
+        if (inB(x, z) || bare(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
         let onPath = false;
         for (const f of c.peds) {
           if (f.area) onPath = G.pointInRing(x, z, f.pts);
@@ -413,7 +430,7 @@ function build(c) {
         }
         if (onPath) continue;
         const t = G.rnd(gx, gz, 6);
-        const kind = p.kind === 2 ? (t < 0.8 ? 2 : t < 0.92 ? 3 : 1) : p.kind === 6 ? (t < 0.7 ? 3 : 2) : t < 0.26 ? 2 : t < 0.4 ? 3 : t < 0.8 ? 0 : 1;
+        const kind = p.kind === 2 ? (t < 0.8 ? 2 : t < 0.92 ? 3 : 1) : p.kind === 6 ? (t < 0.7 ? 3 : 2) : t < 0.24 ? 2 : t < 0.36 ? 3 : t < 0.42 ? PALM : t < 0.6 ? PLANE : t < 0.78 ? 0 : 1;
         trees.push(rel(x, ox), rel(z, oz), kind, Math.round((0.75 + 0.6 * G.rnd(gx, gz, 7)) * 100));
       }
 
@@ -506,6 +523,34 @@ function build(c) {
     bld.push(b.style, b.levels, Math.round(b.height * 10), b.seed, Math.min(Math.round(b.area), 32000), b.rings.length, ...recs);
   }
 
+  // ---- narrow pavements have no room for posts: there the lamps hang from the walls, where two houses meet and no balcony is in the way
+  const corners = new Map();
+  for (const w of walls) {
+    if (w.l < 2.5 || w.h < 7) continue;
+    for (const t of [0.06, w.l - 0.06]) {
+      const x = w.p[0] + w.dx * t, z = w.p[1] + w.dz * t;
+      let best = null;
+      for (const { e, a, b } of rh.query(x, z, x, z)) {
+        if (e.cls > 5 || e.walk >= 1.4) continue;
+        const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, u = ((x - a[0]) * dx + (z - a[1]) * dz) / l, side = ((z - a[1]) * dx - (x - a[0]) * dz) / l;
+        // it must look across this street, from close by
+        if (u < 0 || u > l || Math.abs(side) > e.hw + 3.2 || (w.nx * -dz + w.nz * dx) * side > -0.8 * l * Math.abs(side)) continue;
+        if (!best || Math.abs(side) < Math.abs(best.side)) best = { e, side, d: e.pts.slice(1, e.pts.indexOf(b)).reduce((s, p, k) => s + Math.hypot(p[0] - e.pts[k][0], p[1] - e.pts[k][1]), u), x, z, w };
+      }
+      if (best) corners.has(best.e) ? corners.get(best.e).push(best) : corners.set(best.e, [best]);
+    }
+  }
+  for (const [e, list] of corners) {
+    list.sort((a, b) => a.d - b.d || a.side - b.side);
+    for (let last = -9, s = 0, k = 0; k < list.length; k++) {
+      if (list[k].d < last + 19) continue;
+      // the other side of the street next, if it has a place not much further on
+      const c = list.slice(k).find((o) => o.d < list[k].d + 9 && Math.sign(o.side) === -s) || list[k];
+      (last = c.d), (s = Math.sign(c.side));
+      if (mine(c.x, c.z) && !inB(c.x + c.w.nx * 1.6, c.z + c.w.nz * 1.6)) lamps.push(rel(c.x, ox), rel(c.z, oz), q3(Math.atan2(c.w.nz, c.w.nx)), 2);
+    }
+  }
+
   // ---- shop signs
   const shops = [], kiosks = [];
   for (const p of c.pois) {
@@ -595,19 +640,26 @@ function build(c) {
       const [x, z, dx, dz] = along(e.pts, e.len * 0.5);
       put(x - dz * (e.hw + 1.7), z + dx * (e.hw + 1.7), Math.atan2(dz, dx), 4, 1.9, 0.7);
     }
-    // trolleybus wires over the avenues
-    if (e.cls <= 2 && e.hw > 4) {
-      const rows = e.one ? [-0.25, 0.25] : [e.hw * 0.45 - 0.25, e.hw * 0.45 + 0.25, -e.hw * 0.45 - 0.25, -e.hw * 0.45 + 0.25];
-      const n = Math.max(1, Math.round(e.len / 13));
-      for (let k = 0; k < n; k++) {
-        const a = along(e.pts, (e.len * k) / n), b = along(e.pts, (e.len * (k + 1)) / n);
-        if (!mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
-        for (const o of rows) wires.push(rel(a[0] - a[3] * o, ox), rel(a[1] + a[2] * o, oz), 56, rel(b[0] - b[3] * o, ox), rel(b[1] + b[2] * o, oz), 56);
-        if (k % 2) {
-          const w = e.hw + 0.35;
-          wires.push(rel(a[0] - a[3] * w, ox), rel(a[1] + a[2] * w, oz), 66, rel(a[0], ox), rel(a[1], oz), 58, rel(a[0], ox), rel(a[1], oz), 58, rel(a[0] + a[3] * w, ox), rel(a[1] - a[2] * w, oz), 66);
-        }
-      }
+  }
+  // trolleybus wires, where the trolleys really run, hung between lamp posts or from the walls
+  for (const e of c.edges) {
+    if (!e.wire) continue;
+    const rows = e.one ? [e.hw * 0.3 - 0.25, e.hw * 0.3 + 0.25] : [e.hw * 0.45 - 0.25, e.hw * 0.45 + 0.25, -e.hw * 0.45 - 0.25, -e.hw * 0.45 + 0.25];
+    const n = Math.max(1, Math.round(e.len / 13));
+    for (let k = 0; k < n; k++) {
+      const a = along(e.pts, (e.len * k) / n), b = along(e.pts, (e.len * (k + 1)) / n);
+      if (!mine((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
+      for (const o of rows) wires.push(rel(a[0] - a[3] * o, ox), rel(a[1] + a[2] * o, oz), 56, rel(b[0] - b[3] * o, ox), rel(b[1] + b[2] * o, oz), 56);
+    }
+    for (let d = Math.max(e.ta, 2) + 5; d < e.len - 4; d += 27) {
+      const [x, z, dx, dz] = along(e.pts, d);
+      if (!mine(x, z)) continue;
+      const ends = [1, -1].map((s) => {
+        const at = (o) => [x - dz * s * o, z + dx * s * o], post = at(e.hw + 0.35);
+        if (lampAt.has(rel(post[0], ox) + '_' + rel(post[1], oz))) return post;
+        for (let o = e.hw + 0.4; o < e.hw + 5; o += 0.2) if (inB(...at(o))) return at(o);
+      });
+      if (ends[0] && ends[1]) for (const p of ends) wires.push(rel(p[0], ox), rel(p[1], oz), 66, rel(x, ox), rel(z, oz), 58);
     }
   }
   // benches and planters along the paths of squares and parks

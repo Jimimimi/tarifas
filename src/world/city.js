@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, NCX, NCZ, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
-import { treeKinds, lampGeometry, signalGeometry, scooterGeometry, distantScooter } from './props.js';
+import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, scooterGeometry, distantScooter } from './props.js';
 import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
@@ -24,6 +24,7 @@ export class City {
     this.ready = [];
     this.trees = treeKinds();
     this.lamp = lampGeometry();
+    this.bracket = bracketGeometry();
     this.signal = signalGeometry();
     this.scooter = distantScooter();
     this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, this.q.close || 62, 420]], this.m.leaves[t.leaf]));
@@ -392,12 +393,13 @@ export class City {
       d.own.push(g);
     }
     if (this.parked) d.own.push(...this.parked(d, r.cars, ox, oz));
-    if (r.lamps.length) {
-      const im = new THREE.InstancedBufferAttribute(r.lamps, 16);
-      for (const [geo, mat, cast] of [[this.lamp.metal, this.m.metal, true], [this.lamp.head, this.lampHead, false]]) {
+    for (const [at, lamp] of [[r.lamps, this.lamp], [r.brackets, this.bracket]]) {
+      if (!at.length) continue;
+      const im = new THREE.InstancedBufferAttribute(at, 16);
+      for (const [geo, mat, cast] of [[lamp.metal, this.m.metal, true], [lamp.head, this.lampHead, false]]) {
         const mesh = new THREE.InstancedMesh(geo, mat, 0);
         mesh.instanceMatrix = im;
-        mesh.count = r.lamps.length / 16;
+        mesh.count = at.length / 16;
         mesh.computeBoundingSphere();
         if (cast) casts(mesh, CLOSE | MIDDLE);
         d.group.add(mesh);
