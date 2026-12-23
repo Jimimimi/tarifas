@@ -1,7 +1,7 @@
 // The city: who holds a licence, who waits for one, and where the cabs are. All in memory, and with no sockets or clocks of its own, so that
 // a test can run a whole evening in a moment. server/index.ts connects it to the world.
 import type { Driver } from '../lib/city';
-import { DEFAULTS, EXTRA, LAST, MOST, type Settings } from '../lib/settings';
+import { DEFAULTS, EXTRA, FREE, LAST, type Settings } from '../lib/settings';
 import { type Eta, etas } from './eta';
 import { type Spawn, spawn } from './spawns';
 import type { Driver as AtWheel } from './traffic';
@@ -153,10 +153,14 @@ export class City {
   private wanted(p: Person, waiting: Person[]) {
     return !this.vip(p) && waiting.some(this.ready);
   }
-  /** Whether somebody who pays now would get in at once: not if there are EXTRA of them, with some of those who are at the till. */
+  /** How many can drive with a code: the numbers that the free ones leave. */
+  private get places() {
+    return Math.min(EXTRA, LAST - Math.max(this.settings.licences, this.usual.length));
+  }
+  /** Whether somebody who pays now would get in at once: not if all those places are taken, with some of those who are at the till. */
   get room() {
     for (const [id, since] of this.tills) if (this.io.now() - since > T.till) this.tills.delete(id);
-    return [...this.people.values()].filter(this.vip).length + this.tills.size / 5 < EXTRA; // most of those who look at the till go away again, and one too many is first in line
+    return [...this.people.values()].filter(this.vip).length + this.tills.size / 5 < this.places; // most of those who look at the till go away again, and one too many is first in line
   }
   /** Somebody wants to pay: keeps a place for them meanwhile. False if there is none. */
   reserve(id: string) {
@@ -295,7 +299,7 @@ export class City {
         if (p.hope) this.io.waited?.(p.hope.place, p.hope.eta, (now - p.hope.at) / 60_000), (p.hope = null);
         return true;
       };
-      for (let room = EXTRA - (held.size - usual); room > 0 && hand((p) => this.ready(p) && this.vip(p), MOST + 1); room--); // they take nothing from those who wait
+      for (let room = this.places - (held.size - usual); room > 0 && hand((p) => this.ready(p) && this.vip(p), Math.max(FREE, this.settings.licences) + 1); room--); // they take nothing from those who wait
       for (let free = this.settings.licences - usual; free > 0 && hand((p) => this.ready(p) && !this.vip(p), 1); free--);
     }
     const line = queue.filter(this.near);

@@ -44,7 +44,7 @@ export async function count(entries: Record<string, number>) {
 // per day: one player, one address (a family, a café, and on mobile networks a few hundred strangers), everybody together
 export const EVERYBODY = () => {
   const n = key('DAILY_ANSWERS').trim();
-  return n && +n >= 0 ? +n : 3000; // 0 closes the conversations
+  return n && +n >= 0 ? +n : 5000; // 0 closes the conversations
 };
 /** An admin has closed the game until OPENS. For everybody else it is as if the day's conversations were used up: friends and passes go on, and it opens by itself. */
 const isShut = sql`exists (select from usage where day = ${round} and key = 'shut')`;

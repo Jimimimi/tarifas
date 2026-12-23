@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { City, FLAG, T, type ToPlayer } from './city';
-import { EXTRA } from '../lib/settings';
+import { EXTRA, LAST } from '../lib/settings';
 import { SPAWNS, spawn } from './spawns';
 
 /** A city with a clock we turn by hand. got: everything it told each player. */
@@ -270,6 +270,17 @@ test('there is an end to them too, because of the machine: then whoever has paid
   c.city.leave('p7');
   assert.equal(c.last('late', 'offer')?.licence, 28);
   assert.equal(new Set([...c.city.people.values()].map((p) => p.licence)).size, EXTRA + 1);
+});
+test('with fifty free licences the numbers still go to 119 and no further', () => {
+  const c = open(50), pass = (which: string) => ({ until: c.t + DAY, which });
+  for (let i = 0; i < 60; i++) c.city.join(`f${i}`), c.city.take(`f${i}`);
+  assert.deepEqual([c.city.counts.driving, c.city.counts.waiting], [50, 10]);
+  for (let i = 0; i < LAST - 50; i++) assert.ok(c.city.room, `${i}`), c.city.join(`p${i}`, undefined, false, pass(`x${i}`)), c.city.take(`p${i}`);
+  assert.equal(c.city.room, false);
+  assert.deepEqual([...c.city.people.values()].filter((p) => p.state === 'drive').map((p) => p.licence).sort((a, b) => a - b), [...Array(LAST).keys()].map((i) => i + 1));
+  c.city.change({ licences: 20, radio: 0, quiet: {} }); // throws nobody out, and those who are still there keep their numbers
+  c.city.leave('f0');
+  assert.deepEqual([c.city.counts.driving, c.city.room], [LAST - 1, true]);
 });
 test('nobody pays for a place that others are about to pay for, of whom one in five does', () => {
   const c = open(1), pass = (which: string) => ({ until: c.t + DAY, which });
