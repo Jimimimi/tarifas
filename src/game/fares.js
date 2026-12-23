@@ -505,7 +505,7 @@ export class Fares {
     const h = this.ways.here(car.x, car.z, car.h);
     if (!h) return false;
     const [, , dx, dz] = nav.at(h.e, h.s, 1), dir = dx * c + dz * s >= 0 ? 1 : -1, left = dir > 0 ? h.e.len - h.s : h.s;
-    return left < 45 && nav.signal(dir > 0 ? h.e.b : h.e.a, dx * dir, dz * dir, traffic.time) > 0;
+    return left < 45 && nav.signal(h.e, dir, traffic.time) > 0;
   }
 
   /** A guided turn is close: no time to start a conversation. */

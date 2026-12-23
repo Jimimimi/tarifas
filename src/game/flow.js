@@ -1,5 +1,7 @@
 // How the traffic of Athens drives. Every car follows a lane, then a curve through the junction, then the next lane.
 // No picture in here: the city server runs one of these for everybody (server/traffic.ts), and a page its own one while it has no city.
+import { lightState } from './nav.js';
+
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 // How full the streets are over the day, as a share of the level's usual number of cars: [hour, share].
 const DAY = [[0, 0.6], [2, 0.32], [5, 0.32], [6.5, 0.9], [8, 1.6], [9.5, 1.5], [11.5, 1.2], [14, 1.35], [16, 1.55], [18.5, 1.6], [20.5, 1.2], [22.5, 0.85], [24, 0.6]];
@@ -8,7 +10,6 @@ const busy = (h) => {
   const k = Math.max(1, DAY.findIndex((d) => d[0] >= h)), [a, u] = DAY[k - 1], [b, v] = DAY[k];
   return u + ((v - u) * (h - a)) / (b - a);
 };
-const SIGNAL_BACK = 6.4; // painted stop line, metres before the junction's edge
 
 /** A stretch of path with arc length: a lane of a street, or a curve joining two lanes. */
 class Piece {
@@ -109,13 +110,8 @@ export class Flow {
     });
     pts = this.round(this.cut(pts, this.trim(e, from), this.trim(e, to)));
     p = new Piece(pts, { key, e, dir, k, node: to, lane: true, v: e.speed / 3.6 });
-    const N = this.nav.nodes[to];
-    const [, , dx, dz] = this.nav.at(e, e.len - 0.1, dir);
-    p.sig = null;
-    if (N.cl && !(this.nav.nodes[from].cl === N.cl && e.len < 34)) {
-      const s = p.len + this.trim(e, to) - N.hw - SIGNAL_BACK;
-      if (s > 5) p.sig = { s, dx, dz };
-    }
+    const stop = e.stop?.[dir];
+    p.sig = stop ? { s: p.len + this.trim(e, to) - (e.len - stop.s), cl: stop.cl, ph: stop.ph } : null;
     this.pieces.set(key, p);
     return p;
   }
@@ -412,7 +408,7 @@ export class Flow {
     });
   }
   state(L) {
-    return this.nav.signal(L.node, L.sig.dx, L.sig.dz, this.time);
+    return lightState(L.sig.cl, L.sig.ph, this.time);
   }
 
   /** Moves into a neighbouring lane when the own one is slow. */
@@ -490,7 +486,7 @@ export class Flow {
         const w = 1.9 * (1 - (c.v / Math.max(wish, 0.5)) ** 4 - (star / Math.max(gap, 0.15)) ** 2);
         if (w < a) (a = w), (c.why = why);
       };
-      let run = -c.s, lead = null, gapTo = 1e9;
+      let run = -c.s, lead = null, gapTo = 1e9, bar = null, held = false; // bar: how far to the last stop line on the way, held: the light there is red
       for (let i = c.i; i < c.route.length && run < reach + 25; i++) {
         const Q = c.route[i];
         if (i > c.i) wish = Math.min(wish, Math.sqrt(Q.v * Q.v * c.eager ** 2 + 2 * brakes * Math.max(0, run - 1)));
@@ -507,9 +503,9 @@ export class Flow {
         if (Q.lane) {
           const left = run + Q.len;
           if (Q.sig) {
-            const d = run + Q.sig.s - c.len / 2;
+            const d = run + Q.sig.s - c.len / 2, st = this.state(Q);
+            if (d > -1.2) (bar = d), (held ||= st === 2);
             if (d > -1.2 && d < reach + 12) {
-              const st = this.state(Q);
               if (st === 2 || (st === 1 && d > (c.v * c.v) / 7)) follow(Math.max(d, 0.05) + 0.6, 0, 0.7, 'light'), (c.atLight = d < 40);
             }
           }
@@ -517,10 +513,10 @@ export class Flow {
           if (!T && !c.end) break; // simply not planned that far yet
           if (!T) follow(Math.max(left - c.len / 2 - 3, 0.05), 0, 0.8, 'end'), (c.done = true);
           else if (left - c.len / 2 < reach) {
-            const N = this.nav.nodes[T.node], line = Q.sig ? run + Q.sig.s - c.len / 2 : left - c.len / 2 - 0.6;
-            const red = Q.sig && line > -1.2 && this.state(Q) === 2;
-            if ((N.deg > 2 || T.merge) && !red && left < c.len / 2 + Math.max(7, (c.v * c.v) / 4.4 + 5) && !this.mayEnter(c, T, left - c.len / 2)) follow(Math.max(line > 0 ? line : left - c.len / 2 - 0.3, 0.05) + 0.4, 0, 0.6, 'junction ' + c.no);
+            const N = this.nav.nodes[T.node], line = bar ?? left - c.len / 2 - 0.6;
+            if ((N.deg > 2 || T.merge) && !held && left < c.len / 2 + Math.max(7, (c.v * c.v) / 4.4 + 5) && !this.mayEnter(c, T, left - c.len / 2)) follow(Math.max(line > 0 ? line : left - c.len / 2 - 0.3, 0.05) + 0.4, 0, 0.6, 'junction ' + c.no);
           }
+          if (T && this.nav.nodes[T.node].deg > 2) bar = null; // that line was for this junction
         }
         run += Q.len;
       }

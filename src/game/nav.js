@@ -2,6 +2,10 @@
 import { Hash, rnd } from '../../tools/geo.mjs';
 import { file } from '../files.js';
 
+export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
+// metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
+const BACK = { zebra: 6.4, plain: 2.9, cross: 5.2 };
+
 export class Nav {
   async load() {
     const [g, p] = await Promise.all(['graph', 'places'].map((f) => fetch(file(`map/${f}.json`)).then((r) => {
@@ -35,6 +39,7 @@ export class Nav {
       if (cls < 6) for (const n of [a, b]) (this.nodes[n].deg = (this.nodes[n].deg || 0) + 1), (this.nodes[n].hw = Math.max(this.nodes[n].hw, e.hw));
       return e;
     });
+    this.lights();
     this.places = p;
     this.boundary = [];
     for (let k = 0; k < g.boundary.length; k += 2) this.boundary.push([g.boundary[k] / 10, g.boundary[k + 1] / 10]);
@@ -62,6 +67,47 @@ export class Nav {
       e.fwd = side(1);
       e.bwd = side(-1);
     }
+  }
+
+  /** Where cars wait for the lights: stops, and on every edge `stop` by direction. Traffic, people and the map builder all go by this one
+      list, so nobody waits for a light that is not there. s: metres from where one enters the street to the front of the first car.
+      tight: junctions so close before the lights that nobody can wait in between; the map builder gives those lights as well. */
+  lights() {
+    this.stops = [];
+    this.tight = new Set();
+    const junctions = new Set(this.nodes.map((n) => (n.deg > 2 ? n.cl : 0)));
+    this.nodes.forEach((N, node) => {
+      if (!N.cl) return;
+      N.cross = !junctions.has(N.cl); // only people cross here
+      for (const last of N.all) for (const dir of [1, -1]) {
+        if (last.cls > 5 || last.a === last.b || (dir > 0 ? last.b : last.a) !== node || (dir < 0 && last.one)) continue;
+        let m = 0;
+        if (N.deg > 2) for (const o of N.all) if (o !== last) m = Math.max(m, o.hw);
+        const zebra = N.deg < 3 || last.len > ZEBRA, back = N.deg < 3 ? BACK.cross : m + (zebra ? BACK.zebra : BACK.plain), way = [];
+        // a street may come in several bits: the line can be on an earlier one
+        for (let e = last, d = dir, gone = 0; way.length < 6; ) {
+          const from = d > 0 ? e.a : e.b, F = this.nodes[from], trim = F.deg > 2 ? Math.min(F.hw + 1.4, e.len * 0.36) : 0, s = e.len + gone - back;
+          if (F.cl === N.cl && gone + e.len < (N.deg > 2 && F.deg > 2 ? 34 : 20)) break; // between the two sides of an avenue
+          way.unshift([e, d]);
+          if (s - trim > (F.deg > 2 ? 4.8 : 1)) {
+            // which light: by where they come from, for a turning lane may bend round until it runs along the other road
+            const [x0, z0] = this.at(e, Math.max(0, s - 20), d), [x1, z1] = this.at(e, s, d), l = Math.hypot(x1 - x0, z1 - z0) || 1;
+            const stop = { e, dir: d, s: Math.min(s, e.len), node, m, zebra, way, cl: N.cl, ph: this.phase(N, (x1 - x0) / l, (z1 - z0) / l) };
+            (e.stop ??= {})[d] = stop;
+            this.stops.push(stop);
+            break;
+          }
+          if (F.deg > 2 && !F.cl) this.tight.add(from);
+          const before = F.deg === 2 && !F.cl && F.all.find((o) => o !== e && o.cls < 6);
+          if (!before || (before.one && before.b !== from)) break;
+          (gone += e.len), (d = before.b === from ? 1 : -1), (e = before);
+        }
+      }
+    });
+  }
+  /** Which of the lights of a junction somebody driving that way has to obey: 0 the main road, 1 the others, 2 a crossing for people only. */
+  phase(n, dx, dz) {
+    return n.cross ? 2 : Math.abs(dx * Math.cos(n.axis) + dz * Math.sin(n.axis)) > 0.7 ? 0 : 1;
   }
 
   /** Point at distance s along an edge in direction dir: [x, z, dx, dz]. */
@@ -170,16 +216,18 @@ export class Nav {
     return null;
   }
 
-  signal(node, dirx, dirz, t) {
-    const n = this.nodes[node];
+  /** What the lights at the end of a street show to those who drive towards it. */
+  signal(e, dir, t) {
+    const stop = e.stop?.[dir], n = this.nodes[dir > 0 ? e.b : e.a];
+    if (stop) return lightState(stop.cl, stop.ph, t);
     if (!n.cl) return 0;
-    const ph = Math.abs(dirx * Math.cos(n.axis) + dirz * Math.sin(n.axis)) > 0.7 ? 0 : 1;
-    return lightState(n.cl, ph, t);
+    const [, , dx, dz] = this.at(e, e.len - 0.1, dir);
+    return lightState(n.cl, this.phase(n, dx, dz), t);
   }
 }
 
 /** 0 green, 1 amber, 2 red */
 export function lightState(cluster, phase, t) {
-  const c = 46, u = (t + rnd(cluster, 77) * c + phase * (c / 2)) % c;
-  return u < 18 ? 0 : u < 21 ? 1 : 2;
+  const c = 46, u = (t + rnd(cluster, 77) * c + phase * (c / 2)) % c, green = phase === 2 ? 26 : 18; // cars wait less for people than for cars
+  return u < green ? 0 : u < green + 3 ? 1 : 2;
 }

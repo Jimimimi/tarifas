@@ -12,6 +12,7 @@ import * as G from './geo.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
+import { lights } from './lights.mjs';
 
 const RAW = path.resolve('data/raw');
 const OUT = path.resolve('public/map');
@@ -389,12 +390,16 @@ for (let s = 0; s < gNodes.length && bestN < gNodes.length * 0.4; s += 97) {
 for (const e of edges) e.main = !e.priv && best[e.a] && best[e.b] ? 1 : 0;
 log('connected nodes', bestN, 'of', gNodes.length);
 
-const eHash = new G.Hash(50);
-for (const e of edges)
-  for (let k = 1; k < e.pts.length; k++) {
-    const [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k];
-    eHash.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), { e, k });
-  }
+let eHash;
+const hashEdges = () => {
+  eHash = new G.Hash(50);
+  for (const e of edges)
+    for (let k = 1; k < e.pts.length; k++) {
+      const [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k];
+      eHash.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), { e, k });
+    }
+};
+hashEdges();
 function nearestEdge(x, z, R, ok) {
   let bd = R, hit = null;
   for (const s of eHash.query(x - R, z - R, x + R, z + R)) {
@@ -410,37 +415,16 @@ function nearestEdge(x, z, R, ok) {
 
 // ---------------------------------------------------------------- traffic signals
 for (const n of gNodes) n.deg = n.e.filter((e) => e.cls < 6).length;
-for (const el of els.values()) {
-  if (el.type !== 'node' || el.tags?.highway !== 'traffic_signals') continue;
-  const [x, z] = P(el);
-  let bd = 32, hit = null;
-  const near = nearestEdge(x, z, 6);
-  if (!near) continue;
-  for (const id of [near.e.a, near.e.b]) {
-    const n = gNodes[id];
-    const d = Math.hypot(n.x - x, n.z - z);
-    if (n.deg >= 3 && d < bd) (bd = d), (hit = n);
-  }
-  if (hit) hit.sig = 1;
-}
-const sigNodes = gNodes.filter((n) => n.sig);
-let cluster = 0;
-for (const n of sigNodes) {
-  if (n.cl) continue;
-  n.cl = ++cluster;
-  const st = [n], all = [n];
-  while (st.length) {
-    const a = st.pop();
-    for (const b of sigNodes) if (!b.cl && Math.hypot(a.x - b.x, a.z - b.z) < 38) (b.cl = cluster), st.push(b), all.push(b);
-  }
-  // Main axis = direction of the most important road through the cluster.
-  let top = null;
-  for (const a of all) for (const e of a.e) if (!top || e.cls < top.cls || (e.cls === top.cls && e.len > top.len)) top = e;
-  const p = top.pts;
-  const axis = Math.atan2(p[p.length - 1][1] - p[0][1], p[p.length - 1][0] - p[0][0]);
-  for (const a of all) a.axis = axis;
-}
-log('signal junctions', sigNodes.length, 'in', cluster, 'clusters');
+const dm = (v) => Math.round(v * 10);
+const graph = (sides) => ({
+  names,
+  nodes: gNodes.map((n) => (n.sig ? [dm(n.x), dm(n.z), n.cl, +n.axis.toFixed(2)] : [dm(n.x), dm(n.z)])),
+  // a, b, class, name, oneway, half-width dm, speed, main, lanes, [x,z,...], pavement dm, parked cars dm, where people walk (see sides)
+  edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), sides?.[e.i] || 0]),
+  boundary: boundary.flatMap((p) => [dm(p[0]), dm(p[1])]),
+});
+const nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
+hashEdges(); // some streets are in two now
 
 // ---------------------------------------------------------------- places
 const inTown = (x, z) => G.pointInRing(x, z, boundary);
@@ -584,7 +568,6 @@ const quick = process.argv.includes('--famous'); // only landmarks.json, while w
 if (!quick) fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'c'), { recursive: true });
 fs.writeFileSync(path.join(OUT, 'height.bin'), Buffer.from(Int16Array.from(heights, (h) => Math.round(h * 10)).buffer));
-const dm = (v) => Math.round(v * 10);
 if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(buildings.map((b) => [b.id, b.rings[0].flat().map((v) => +v.toFixed(1)), +b.height.toFixed(1), +H(b.cx, b.cz).toFixed(1)])));
 modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'), log });
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
@@ -670,7 +653,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
       if (i < 0 || j < 0 || i >= G.NCX || j >= G.NCZ) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [] }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [] }));
       c[field].push(v);
     }
 };
@@ -678,7 +661,7 @@ const bbOf = (pts) => pts.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1],
 for (const e of edges) {
   // Clear distance needed at each end so markings and parking stop before the junction.
   const trim = (n) => {
-    if (n.deg < 3) return 0;
+    if (n.deg < 3) return n.sig ? 6 : 0;
     let m = 0;
     for (const o of n.e) if (o !== e) m = Math.max(m, o.hw);
     return m + 1.6;
@@ -686,7 +669,7 @@ for (const e of edges) {
   const a = gNodes[e.a], b = gNodes[e.b];
   bin(...bbOf(e.pts), 'edges', {
     i: e.i, pts: e.pts, cls: e.cls, hw: e.hw, walk: e.walk, one: e.one, lanes: e.lanes, len: e.len, gap: e.gap, park: e.park,
-    ta: trim(a), tb: trim(b), sa: a.sig || 0, sb: b.sig || 0, name: e.name, da: a.deg, db: b.deg, bus: e.bus, wire: e.wire, tree: treeOf(names[e.name][0], e.cls, e.i),
+    ta: trim(a), tb: trim(b), sa: +(a.sig && a.deg > 2), sb: +(b.sig && b.deg > 2), name: e.name, da: a.deg, db: b.deg, bus: e.bus, wire: e.wire, tree: treeOf(names[e.name][0], e.cls, e.i),
   });
 }
 for (const b of buildings) bin(...b.bb, 'buildings', b);
@@ -699,31 +682,58 @@ gNodes.forEach((n, id) => {
   const arms = n.e.filter((e) => e.cls < 6).map((e) => {
     const p = e.a === id ? e.pts : e.pts.slice().reverse();
     const [x, z] = along(p, Math.min(8, e.len));
-    return { ang: Math.atan2(z - n.z, x - n.x), hw: e.hw, len: e.len, name: names[e.name], in: e.a !== id || !e.one, cls: e.cls };
+    return { ang: Math.atan2(z - n.z, x - n.x), hw: e.hw, len: e.len, name: names[e.name], cls: e.cls };
   });
-  bin(n.x, n.z, n.x, n.z, 'nodes', { id, x: n.x, z: n.z, arms, sig: n.sig || 0, cl: n.cl || 0, axis: n.axis || 0 });
+  bin(n.x, n.z, n.x, n.z, 'nodes', { id, x: n.x, z: n.z, arms });
 });
+gNodes.forEach((n) => {
+  if (!n.sig || n.deg > 2) return;
+  const e = n.e.find((e) => e.cls < 6), [, , dx, dz] = along(gNodes[e.a] === n ? e.pts : e.pts.slice().reverse(), 0.1);
+  bin(n.x, n.z, n.x, n.z, 'crossings', { x: n.x, z: n.z, dx, dz, hw: Math.min(...n.e.filter((e) => e.cls < 6).map((e) => e.hw)) });
+});
+
+const pool = Array.from({ length: Math.min(8, os.cpus().length - 1) }, () => new Worker(new URL('./chunk-worker.mjs', import.meta.url), { workerData: { heights, out: path.join(OUT, 'c') } }));
+/** Shares out the jobs; each is made only when somebody is free for it. */
+const share = (jobs, make, each) => Promise.all(pool.map((w) => new Promise((resolve, reject) => {
+  const next = () => (jobs.length ? w.postMessage(make(jobs.pop())) : resolve());
+  w.removeAllListeners();
+  w.on('message', (m) => (each(m), next()));
+  w.on('error', reject);
+  next();
+})));
+
+// the lights first, one junction at a time: they have to know the streets for some way around, and the trees have to know about them
+const byLight = new Map();
+nav.stops.forEach((s) => byLight.has(s.cl) ? byLight.get(s.cl).push(s) : byLight.set(s.cl, [s]));
+const placed = [];
+await share([...byLight.values()], (list) => {
+  const stops = list.map((s) => {
+    const e = edges[s.e.i], pts = s.way.flatMap(([q, d], k) => (d > 0 ? edges[q.i].pts : edges[q.i].pts.slice().reverse()).slice(k ? 1 : 0)), n = nav.nodes[s.node];
+    return { id: nav.stops.indexOf(s), pts, s: s.s, m: s.m, zebra: s.zebra, cross: n.deg < 3, cl: s.cl, ph: s.ph, hw: e.hw, one: e.one, cls: e.cls, lanes: s.dir > 0 ? s.e.fwd : s.e.bwd };
+  });
+  const [x0, z0, x1, z1] = bbOf(stops.flatMap((s) => [along(s.pts, s.s), s.pts.at(-1)])).map((v, i) => v + (i < 2 ? -60 : 60));
+  return { stops, edges: [...new Set([...eHash.query(x0, z0, x1, z1)].map((s) => s.e))], buildings: [...bHash.query(x0, z0, x1, z1)] };
+}, (m) => placed.push(...m.lights));
+for (const l of placed) bin(...bbOf([l.sight.slice(0, 2), l.sight.slice(2)]), 'lights', l);
+for (const s of nav.stops) {
+  // the line itself, across the half of the street that leads to the lights
+  const [x, z, dx, dz] = nav.at(s.e, s.s + 0.7, s.dir), l0 = s.e.one ? 0.3 - s.e.hw : 0.1, l1 = s.e.hw - 0.3;
+  bin(x, z, x, z, 'stopLines', [x - dz * l0, z + dx * l0, x - dz * l1, z + dx * l1]);
+}
+const kinds = {}, blind = new Set(nav.stops.map((_, i) => i));
+for (const l of placed) (kinds[l.kind] = (kinds[l.kind] || 0) + 1), blind.delete(l.stop);
+log('lights', placed.length, 'on', placed.filter((l) => !l.bare).length, 'posts,', placed.filter((l) => l.arm).length, 'with an arm', JSON.stringify(kinds), 'places that go by the light of another lane:', blind.size);
 
 const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
 const total = jobs.length;
 const index = [];
 const stats = {}, paths = edges.map(() => null);
-await Promise.all(
-  Array.from({ length: Math.min(8, os.cpus().length - 1) }, () =>
-    new Promise((resolve, reject) => {
-      const w = new Worker(new URL('./chunk-worker.mjs', import.meta.url), { workerData: { heights, out: path.join(OUT, 'c') } });
-      const next = () => (jobs.length ? w.postMessage(jobs.pop()) : (w.terminate(), resolve()));
-      w.on('message', (m) => {
-        index.push([m.i, m.j]);
-        for (const k in m.stats) stats[k] = (stats[k] || 0) + m.stats[k];
-        for (let q = 0; q < m.paths.length; q += 4) ((paths[m.paths[q]] ??= { 1: [], [-1]: [] })[m.paths[q + 1]][m.paths[q + 2]] = m.paths[q + 3]);
-        next();
-      });
-      w.on('error', reject);
-      next();
-    }),
-  ),
-);
+await share(jobs, (c) => c, (m) => {
+  index.push([m.i, m.j]);
+  for (const k in m.stats) stats[k] = (stats[k] || 0) + m.stats[k];
+  for (let q = 0; q < m.paths.length; q += 4) ((paths[m.paths[q]] ??= { 1: [], [-1]: [] })[m.paths[q + 1]][m.paths[q + 2]] = m.paths[q + 3]);
+});
+for (const w of pool) w.terminate();
 fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(index.sort((a, b) => a[0] - b[0] || a[1] - b[1])));
 log('chunks', total, JSON.stringify(stats));
 
@@ -754,14 +764,5 @@ const sides = paths.map((P, i) => {
   return out[1] || out[5] ? out : 0;
 });
 log('pavement for people', (walkable / wanted * 100).toFixed(1) + '% of street sides');
-fs.writeFileSync(
-  path.join(OUT, 'graph.json'),
-  JSON.stringify({
-    names,
-    nodes: gNodes.map((n) => (n.sig ? [dm(n.x), dm(n.z), n.cl, +n.axis.toFixed(2)] : [dm(n.x), dm(n.z)])),
-    // a, b, class, name, oneway, half-width dm, speed, main, lanes, [x,z,...], pavement dm, parked cars dm, where people walk (see sides)
-    edges: edges.map((e) => [e.a, e.b, e.cls, e.name, e.one, dm(e.hw), e.speed, e.main, e.lanes, e.pts.flatMap((p) => [dm(p[0]), dm(p[1])]), dm(e.walk), dm(e.park), sides[e.i] || 0]),
-    boundary: boundary.flatMap((p) => [dm(p[0]), dm(p[1])]),
-  }),
-);
+fs.writeFileSync(path.join(OUT, 'graph.json'), JSON.stringify(graph(sides)));
 

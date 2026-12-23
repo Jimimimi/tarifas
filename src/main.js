@@ -343,7 +343,7 @@ function tick(dt, now) {
   car.gaze = car.h - gaze.yaw;
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
-  signals.update(traffic.time);
+  signals.update(traffic.time, car.x, car.z);
   if (playing) fares.update(dt), first.update(dt), tips.update(dt), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();
