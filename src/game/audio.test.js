@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Sound } from './audio.js';
+
+/** A Sound without a loudspeaker. played: what has been started, each to be ended by hand. */
+function set() {
+  const s = new Sound(), played = [];
+  s.voice = {};
+  s.duck = () => {};
+  s.ctx = {
+    state: 'running', currentTime: 0,
+    createBuffer: (_, n, rate) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) }),
+    createBufferSource: () => { const b = { connect() {}, start: () => played.push(b), stop: () => (b.stopped = true), end: () => b.onended?.() }; return b; },
+  };
+  return { s, played };
+}
+const PIECE = btoa(String.fromCharCode(...new Uint8Array(480)));
+
+test('a live voice that begins while the one before still sounds is heard to its end', async () => {
+  const { s, played } = set(), one = s.stream(24000, 'anna');
+  one.push(PIECE), one.end(); // broken off by the conversation, which starts another
+  let started = 0;
+  const two = s.stream(24000, 'anna', () => started++);
+  two.push(PIECE);
+  played[0].end();
+  two.push(PIECE), two.end();
+  assert.deepEqual([started, played.length, played[0].stopped, played[1].stopped, one.lost], [1, 3, true, undefined, true]);
+  played[1].end(), played[2].end();
+  await two.done;
+  assert.equal(two.lost, false);
+});
+test('what cuts a live voice off is told apart from its end, and so is why nothing can be heard', async () => {
+  const { s } = set(), v = s.stream(24000, 'anna');
+  v.push(PIECE);
+  assert.deepEqual([v.lost, s.deaf], [false, null]);
+  s.quiet(true);
+  await v.done;
+  assert.deepEqual([v.lost, s.deaf], [true, 'mute']);
+  s.quiet(false), (s.ctx.state = 'interrupted');
+  assert.equal(s.deaf, 'interrupted');
+});

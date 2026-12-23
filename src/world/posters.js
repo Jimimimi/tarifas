@@ -357,13 +357,39 @@ export const MOST = 24;
 /** What an uploaded picture may weigh once it has the size of the panel. A server action takes 1 MB at most. */
 export const LIMIT = 400_000;
 
+/** The bus stops with a shelter, which is where the panels are. They are numbered street by street, from 0 (tools/stops.mjs). */
+export const SHELTERS = 913;
+/** Every shelter has a place among all of them, n * STEP % SHELTERS, far from those of its neighbours, so that a percentage is spread over the whole city. No common divisor, or two would have the same place. */
+export const STEP = 565;
+/** Those of them in a quarter with an advert of its own, as `quarter` has it: at Syntagma, round Exarchia, and round Exarchia with one side only. The test compares all this with the map. */
+const SYNTAGMA = [494, 516, 517, 518, 519, 520, 521, 522, 546, 547, 565, 566, 567, 572, 573], EXARCHIA = [385, 430, 431];
+const FRONT = [101, 299, 300, 301, 383, 384, 391, 394, 395, 396, 397, 398, 399, 400, 401, 432, 444, 445, 568, 569, 570, 578, 626, 627, 628, 631, 632, 633, 634, 636, 637];
+export const QUARTERS = new Map([...SYNTAGMA.map((n) => [n, [1, 1]]), ...EXARCHIA.map((n) => [n, [2, 2]]), ...FRONT.map((n) => [n, [2, 0]])]);
+
 /** Which layer holds which of the adverts that are on, how many of them take turns, and who has a quarter to themselves: Syntagma the government,
-    and only Syntagma, the streets round Exarchia their own soft drink. */
-export function hang(on) {
-  const list = on.slice(0, MOST), rest = list.filter((id) => id !== 'tzogo'), layers = rest.length && rest.length < list.length ? [...rest, 'tzogo'] : list;
-  return { layers: layers.length ? layers : [''], turns: rest.length || 1, syntagma: list.length ? layers.indexOf('tzogo') : -1, exarchia: layers.indexOf('exarchiada') };
+    and only Syntagma, the streets round Exarchia their own soft drink.
+    parts: the percentage of the shelters that some of them have, by name. Those hang on both sides of theirs, and nowhere else. The others take turns at what is left; if there are no others, those with a percentage share it.
+    cut: up to which place each layer reaches (see `shown`). */
+export function hang(on, parts = {}) {
+  const list = on.slice(0, MOST), some = list.filter((id) => parts[id] > 0), free = list.filter((id) => !some.includes(id)), rest = free.filter((id) => id !== 'tzogo');
+  const layers = [...(rest.length ? rest : free), ...some, ...(rest.length < free.length && rest.length ? ['tzogo'] : [])], sum = some.reduce((n, id) => n + parts[id], 0), full = free.length ? 100 : sum;
+  let n = 0;
+  const cut = layers.map((id) => (some.includes(id) ? Math.round(((n += parts[id]) * SHELTERS) / full) : 0));
+  return { layers: layers.length ? layers : [''], turns: rest.length || free.length || 1, cut, syntagma: free.includes('tzogo') ? layers.indexOf('tzogo') : -1, exarchia: free.includes('exarchiada') ? layers.indexOf('exarchiada') : -1 };
 }
 /** The quarter of a panel: 1 Syntagma, 2 round Exarchia, 0 anywhere else. Every shelter has two panels, sides 0 and 1. */
 export const quarter = (x, z, side) => (Math.hypot(x - 76, z) < 300 ? 1 : Math.hypot(x - 60, z + 1160) < (side ? 350 : 650) ? 2 : 0);
-/** The layer that side `side` of shelter number `n` shows. Drivers see little but side 0, so each side has all of them in turn. The shader in materials.js does the same. */
-export const shown = (n, side, where, h) => { const own = [-1, h.syntagma, h.exarchia][where]; return own < 0 ? (n + side * ((h.turns + 1) >> 1)) % h.turns : own; };
+/** The layer that side `side` of shelter number `n` shows. The percentages are cut from the places. For the rest: drivers see little but side 0, so each side has all of them in turn. The shader in materials.js does the same. */
+export function shown(n, side, where, h) {
+  const place = (n * STEP) % SHELTERS, some = h.cut.findIndex((c) => place < c), own = [-1, h.syntagma, h.exarchia][where];
+  return some >= 0 ? some : own < 0 ? (n + side * ((h.turns + 1) >> 1)) % h.turns : own;
+}
+/** How many shelters each of them fills. One side is half of one: whoever takes turns with the others hangs on one side only, and like this all of them together are as many as there are. */
+export function spread(on, parts) {
+  const h = hang(on, parts), n = Object.fromEntries(on.map((id) => [id, 0]));
+  for (let s = 0; s < SHELTERS; s++) for (const side of [0, 1]) {
+    const id = h.layers[shown(s, side, QUARTERS.get(s)?.[side] || 0, h)];
+    if (id) n[id] += 0.5;
+  }
+  return n;
+}

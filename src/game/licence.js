@@ -9,6 +9,7 @@ const EVERY = 95; // milliseconds: how often the city hears where the cab is
 const ALIVE = 10_000; // and that somebody is at the wheel
 const PATIENCE = 4000; // before we admit that nobody answers
 const AWAY = 170_000; // without touching anything: a little sooner than the city's own three minutes
+const OLD = 60_000; // after this long we ask again whether the city is open, and what pass they have
 const STORE = 'tarifas-city'; // has read what the black screen says
 
 const read = () => {
@@ -28,6 +29,7 @@ export class Licence {
     this.line = new Line((m) => this.hear(m), (b) => this.bytes(b));
     game.traffic.tell = (m) => this.line.say(m);
     door.onGo = (also) => this.pressed(also);
+    door.onCode = (text) => this.code(text);
     door.onBack = () => (this.line.leave(), location.reload());
   }
   /** We have run into another cab, or it into us: its driver should feel it as well. */
@@ -55,7 +57,17 @@ export class Licence {
     this.waited = false;
     this.door.calling();
     this.late();
+    this.line.known = this.doubted = false; // a page can be open for days, and a code runs out or comes meanwhile
+    if (performance.now() - this.g.fares.talk.looked > OLD) this.g.fares.talk.look(true).then(() => this.queued());
     this.line.join();
+  }
+  /** We are kept waiting, and the page believes that we have a pass: either it is over, and they can buy another one, or the city has not heard of it. */
+  async doubt() {
+    if (this.doubted) return;
+    this.doubted = true;
+    const { can } = this.g.fares.talk, now = await this.g.fares.talk.look(true);
+    if (now !== can && now.paid) this.line.renew();
+    else this.queued();
   }
   /** also: the second of the two buttons. */
   pressed(also) {
@@ -79,6 +91,12 @@ export class Licence {
     if (!this.wrong) return; // on the way
     this.paying = false;
     this.queued();
+  }
+  /** They have a code: out of the queue and into the city. Says what is wrong with it, if anything is. */
+  async code(text) {
+    const wrong = await this.g.fares.talk.redeem(text);
+    if (!wrong) this.line.renew();
+    return wrong;
   }
   get sale() {
     const { cents } = this.g.fares.talk.can;
@@ -122,6 +140,8 @@ export class Licence {
     if (m.t === 'wait') {
       if (this.state === 'drive') this.stop();
       (this.state = 'wait'), (this.waited ||= !m.soon), (this.last = m);
+      if (g.fares.talk.can.paid && !m.soon) this.doubt();
+      this.still();
       return this.paint();
     }
     if (m.t === 'offer') return this.offer(m);
@@ -133,7 +153,7 @@ export class Licence {
       if (this.state === 'drive') this.stop();
       this.state = 'out';
       g.fares.talk.check(null);
-      return door.out(m.why);
+      return door.out(m.why === 'refund' && this.g.fares.talk.can.paid?.free ? 'code' : m.why);
     }
     if (m.t === 'tail') return g.street.wheels.hear(m);
     if (m.t === 'bump') return this.bumped(m);
@@ -150,18 +170,25 @@ export class Licence {
       if (!Extra || this.since !== since) return;
       this.extra = new Extra(this, since);
       if (this.started) this.extra.begin();
+      this.still();
     } else if (this.started) this.door.close(); // they may have been reading about it
     this.paint();
     if (this.state === 'offer' && this.loaded) this.ready();
+  }
+  /** Who was listening in the menu goes on listening in the queue. */
+  still() {
+    if (!this.hears || !this.extra || this.state !== 'wait') return;
+    this.hears = false;
+    this.extra.tune(true);
   }
   /** The black screen anew, with whatever there is to say now. */
   paint() {
     const { door, extra } = this, { talk } = this.g.fares, first = this.state === 'offer' && !(extra?.asked && (this.page2 ||= !!read()));
     talk.check(first ? door.ear : null); // time to see whether the microphone works
-    if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale), (door.go.disabled = !!this.paying);
+    if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale, !!talk.can.paid), (door.go.disabled = !!this.paying);
     if (this.state !== 'offer') return;
     if (!first) door.choice(extra.page);
-    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid);
+    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code);
     if (!this.loaded && !(extra?.asked && !this.page2)) door.progress(this.done || 0);
     door.hurry(this.left);
   }

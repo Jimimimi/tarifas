@@ -404,7 +404,7 @@ export class Fares {
     this.drop(p);
     people.setRider(p);
     if (!was) sound.door();
-    if (sound.mute) hud.toast('Οι φωνές είναι κλειστές. Με το V ανοίγουν.');
+    if (sound.mute) hud.toast('Οι φωνές είναι κλειστές. Με το K ανοίγουν.');
     this.state = 'ride';
     const plan = this.ways.plan(car, dest), dist = plan ? plan.dist : Math.hypot(dest.x - car.x, dest.z - car.z) * 1.4;
     this.ride = {

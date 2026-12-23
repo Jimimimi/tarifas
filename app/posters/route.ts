@@ -5,7 +5,7 @@ import { maybeDb } from '@/lib/db';
 export async function GET(req: Request) {
   void req.headers; // at every request: the list changes
   try {
-    if (await maybeDb()) return Response.json({ on: await showing() }, { headers: { 'cache-control': 'public, max-age=0, s-maxage=60' } });
+    if (await maybeDb()) return Response.json(await showing(), { headers: { 'cache-control': 'public, max-age=0, s-maxage=60' } });
   } catch (e) {
     console.warn('[posters]', (e as Error).message);
   }

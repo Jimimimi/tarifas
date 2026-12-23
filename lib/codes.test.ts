@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+
+Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '', DAILY_ANSWERS: '3' });
+const { db } = await import('./db'), { allow, drop, everyCode, give, make, read, shown } = await import('./codes');
+const { claim, grant, held, sales } = await import('./pay'), { PAYING, closed, limited } = await import('./guard');
+
+before(async () => {
+  const { migrate } = await import('drizzle-orm/pglite/migrator');
+  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+});
+const [A, B, C, D] = ['a', 'b', 'c', 'd'].map((x) => `00000000-0000-4000-8000-00000000000${x}`), HOUR = 3600_000;
+const left = async (who: string) => Math.round((((await held(who))?.until || Date.now()) - Date.now()) / HOUR);
+
+test('a code is read however it is typed, and nothing else is one', () => {
+  for (let i = 0; i < 200; i++) { const c = make(); assert.equal(read(shown(c)), c); }
+  assert.equal(shown('AEHK3479'), 'AEHK-3479');
+  for (const s of ['AEHK-3479', ' aehk 3479 ', 'ΑΕΗΚ-3479', 'αεηκ3479', 'άέήκ–3479']) assert.equal(read(s), 'AEHK3479', s);
+  assert.equal(read('ΡΤΧΥ-ΖΜΝ7'), 'PTXYZMN7');
+  assert.equal(read('πτχυζμν7'), 'PTXYZMN7'); // the key with the P on it, on a Greek keyboard
+  for (const s of ['', 'AEHK-347', 'AEHK-34799', 'BCDF-0000', "' or 1=1 --"]) assert.equal(read(s), null, s);
+});
+test('a free code works without Stripe, and its hours begin with the first who types it in', async () => {
+  const [code] = await give({ kind: 'friend', name: 'Μαρία', hours: 72 });
+  assert.equal((await everyCode())[0].is, 'new');
+  assert.deepEqual([await left(A), await claim(shown(code).toLowerCase(), A), await left(A)], [0, 'ok', 72]);
+  const { until } = (await held(A))!;
+  assert.equal(await claim(code, B), 'ok');
+  assert.deepEqual([await held(A), (await held(B))!.until], [null, until]); // it moves, and does not begin anew
+  assert.equal(await claim('AAAA-AAAA', B), 'unknown');
+  assert.equal((await sales()).n, 0); // nobody has paid for it
+});
+test('one that is taken back is good for nothing, until it is given again', async () => {
+  const [code] = await give({ kind: 'gift', name: 'Κλήρωση', hours: 24 }), id = async () => (await everyCode()).find((c) => c.code === code)!;
+  await claim(code, C);
+  await drop((await id()).id);
+  assert.equal((await id()).is, 'good', 'nobody deletes one that is in use');
+  await allow((await id()).id, false);
+  assert.deepEqual([await held(C), await claim(code, C), (await id()).is], [null, 'over', 'gone']);
+  await allow((await id()).id, true);
+  assert.equal(await left(C), 24);
+  await allow((await id()).id, false);
+  await drop((await id()).id);
+  assert.equal((await id()).is, 'gone', 'a browser may still hold it, and the city has to know');
+  const [never] = await give({ kind: 'gift', name: 'Κλήρωση', hours: 24 }), other = async () => (await everyCode()).find((c) => c.code === never);
+  await drop((await other())!.id);
+  assert.equal(await other(), undefined);
+});
+test('several at once are all different', async () => {
+  const codes = await give({ kind: 'press', name: 'Εφημερίδα', hours: 168, n: 50 });
+  assert.equal(new Set(codes).size, 50);
+});
+test('whoever pays gets a code as well, and only Stripe ends it', async () => {
+  await grant({ id: 'cs_test_somepayment1', payment_status: 'paid', client_reference_id: A, metadata: { what: 'tarifas-24h' }, amount_total: 200, payment_intent: 'pi_1' } as never);
+  const pass = (await held(A))!, row = async () => (await everyCode()).find((c) => c.id === pass.id)!;
+  assert.deepEqual([(await row()).kind, (await row()).cents, pass.free, read(pass.code!)], ['paid', 200, false, pass.code]);
+  await allow(pass.id, false), await drop(pass.id);
+  assert.equal((await row()).is, 'good');
+  assert.equal(await claim(pass.code!, D), 'ok');
+  assert.deepEqual([await held(A), await left(D)], [null, 24]);
+});
+test("with a free code one talks on when everybody's conversations are used up, with a share for each day", async () => {
+  const from = (n: number) => new Headers({ 'x-forwarded-for': `1.2.3.${n}` }), pass = (await held(B))!;
+  for (let i = 0; i < 3; i++) await limited('turn', A, from(1), {});
+  assert.deepEqual([await closed(A, null), await closed(B, null, pass)], ['all', null]);
+  for (let i = 0; i < 5; i++) assert.equal(await limited('turn', B, from(2), { paid: pass }), null);
+  assert.equal((await everyCode()).find((c) => c.id === pass.id)!.said, 5);
+  let n = 5; // one after the other, two players use up what the code is good for in a day
+  for (const who of [B, C, D]) while (n < PAYING + 9 && (await limited('turn', who, from(3), { paid: pass })) === null) n++;
+  assert.equal(n, PAYING);
+});

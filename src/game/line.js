@@ -6,8 +6,9 @@ const RINGS = 10_000; // how long a call may ring
 const REFUSED = 3; // tries without ever getting through, and we ask who we are once more
 
 export class Line {
-  /** hear(m): everything the city says, and { t: 'up' } and { t: 'down' }. bytes(b): what it sends that is not words. */
-  constructor(hear, bytes) {
+  /** hear(m): everything the city says, and { t: 'up' } and { t: 'down' }. bytes(b): what it sends that is not words. what: 'join', or 'listen' for somebody who stays outside. */
+  constructor(hear, bytes, what = 'join') {
+    this.what = what;
     this.hear = hear;
     this.bytes = bytes;
     this.on = this.up = false;
@@ -28,6 +29,11 @@ export class Line {
     this.on = true;
     this.tries = 0;
     this.call();
+  }
+  /** Something about us has changed, like a code: calls again, and asks the web first who we are. The city keeps the place meanwhile. */
+  renew() {
+    this.known = false;
+    if (this.ws) this.ended(this.ws);
   }
   /** Hangs up for good. */
   leave() {
@@ -71,7 +77,7 @@ export class Line {
       this.up = true;
       this.heard = performance.now();
       this.tries = 0;
-      this.say({ t: 'join', ticket: this.ticket, pass: this.pass, paid: this.paid });
+      this.say({ t: this.what, ticket: this.ticket, pass: this.pass, paid: this.paid });
       this.hear({ t: 'up' });
     };
     ws.onmessage = ({ data }) => {

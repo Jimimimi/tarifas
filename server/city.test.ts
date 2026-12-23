@@ -7,15 +7,15 @@ import { SPAWNS, spawn } from './spawns';
 /** A city with a clock we turn by hand. got: everything it told each player. */
 function open(licences = 2, from = 0, ready = true) {
   let t = from;
-  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [];
+  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [], out: (ToPlayer | Uint8Array)[] = [];
   const city = new City({
-    now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close: (id) => void hung.push(id), chance: () => 0, sound: (ids) => void heard.push(ids.join('')),
+    now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close: (id) => void hung.push(id), chance: () => 0, sound: (ids) => void heard.push(ids.join('')), outside: (m) => void out.push(m),
     seal: (what, id) => `${what}|${id}`, open: (k, id) => (k.endsWith(`|${id}`) ? k.slice(0, k.lastIndexOf('|')) : null),
   }, { licences, radio: 0, quiet: {} });
   const wait = (secs: number) => { for (let i = 0; i < secs; i++) (t += 1000), city.tick(); };
   if (ready) wait(T.grace / 1000);
   const last = <K extends ToPlayer['t']>(id: string, k: K) => got[id]?.findLast((m) => m.t === k) as Extract<ToPlayer, { t: K }> | undefined;
-  return { city, got, hung, heard, wait, last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
+  return { city, got, hung, heard, out, wait, last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
 }
 
 test('whoever comes to a full city waits, and gets the first licence that comes free', () => {
@@ -240,17 +240,25 @@ test('whoever has paid is never put out for being away, also when the conversati
   c.city.join('p', undefined, false, paid);
   assert.equal(c.last('p', 'back')?.licence, 21);
 });
-test('after the 24 hours they drive on, like everybody else', () => {
+test('after the 24 hours they drive on, in one of the free places', () => {
   const c = open(1);
   c.city.join('p', undefined, false, { until: c.t + 60_000, which: 'x' }), c.city.take('p');
-  c.wait(600);
+  c.wait(100);
   assert.equal(c.state('p'), 'drive');
-  c.drive('b'), c.city.join('d'), c.wait(100);
-  assert.deepEqual([c.state('p'), c.state('b'), c.state('d')], ['drive', 'drive', 'wait']); // still nobody's loss
-  c.city.leave('p'), c.city.join('p');
-  assert.deepEqual([c.state('p'), c.last('p', 'wait')?.place], ['wait', 2]); // b has the only licence, d is first
+  c.city.join('b'), c.city.join('d'), c.wait(1);
+  assert.deepEqual([c.state('b'), c.last('b', 'wait')?.place], ['wait', 1]);
+  c.wait(112); // away for three and a half minutes in all while others wait, like anybody
+  assert.deepEqual([c.last('p', 'out')?.why, c.state('b'), c.state('d')], ['idle', 'offer', 'wait']);
 });
-test('when all the numbers for them are taken, whoever has paid is first in the queue', () => {
+test('whoever types in a code while driving leaves the free place to the next one', () => {
+  const c = open(1);
+  c.drive('a');
+  c.city.join('b'), c.city.join('a', undefined, false, { until: c.t + DAY, which: 'x' });
+  assert.deepEqual([c.last('a', 'back')?.licence, c.last('b', 'offer')?.licence], [1, 2]); // the number stays on the roof
+  c.city.take('b'), c.city.join('d');
+  assert.equal(c.state('d'), 'wait');
+});
+test('there is an end to them too, because of the machine: then whoever has paid is first in the queue', () => {
   const c = open(1);
   c.drive('a');
   for (let i = 0; i < EXTRA; i++) assert.ok(c.city.room), c.city.join(`p${i}`, undefined, false, { until: c.t + DAY, which: `x${i}` }), c.city.take(`p${i}`);
@@ -258,18 +266,23 @@ test('when all the numbers for them are taken, whoever has paid is first in the 
   c.city.join('b'), c.city.join('late', undefined, false, { until: c.t + DAY, which: 'z' });
   assert.deepEqual([c.last('late', 'wait')?.place, c.last('b', 'wait')?.place], [1, 2]);
   c.city.leave('a');
-  assert.equal(c.last('late', 'offer')?.licence, 1);
-  assert.equal(new Set([...c.city.people.values()].filter((p) => p.state !== 'wait').map((p) => p.licence)).size, EXTRA + 1);
+  assert.deepEqual([c.state('late'), c.last('b', 'offer')?.licence], ['wait', 1]); // the free places stay free
+  c.city.leave('p7');
+  assert.equal(c.last('late', 'offer')?.licence, 28);
+  assert.equal(new Set([...c.city.people.values()].map((p) => p.licence)).size, EXTRA + 1);
 });
-test('nobody pays for a number that somebody else is about to pay for, or already waits for', () => {
+test('nobody pays for a place that others are about to pay for, of whom one in five does', () => {
   const c = open(1), pass = (which: string) => ({ until: c.t + DAY, which });
   for (let i = 2; i < EXTRA; i++) c.city.join(`p${i}`, undefined, false, pass(`x${i}`)), c.city.take(`p${i}`);
-  assert.deepEqual(['a', 'b', 'c', 'a'].map((id) => c.city.reserve(id)), [true, true, false, true]);
-  c.city.join('a', undefined, false, pass('a')); // has paid
-  assert.deepEqual([c.state('a'), c.city.reserve('c')], ['offer', false]);
-  c.wait(601); // b has thought better of it
+  const at = [...Array(10).keys()].map((i) => `a${i}`);
+  assert.deepEqual([...at, 'c', 'a0'].map((id) => c.city.reserve(id)), [...at.map(() => true), false, true]);
+  c.city.join('a0', undefined, false, pass('a')); // has paid
+  assert.deepEqual([c.state('a0'), c.city.reserve('c')], ['offer', false]);
+  c.city.take('a0');
+  c.wait(601); // the others have thought better of it
+  assert.equal(c.city.reserve('c'), true);
   c.city.join('d', undefined, false, pass('d')), c.city.take('d');
-  assert.deepEqual([c.state('d'), c.city.reserve('c')], ['drive', true]);
+  assert.deepEqual([c.state('d'), c.city.reserve('e')], ['drive', false]);
 });
 test('when the money goes back, so does the licence that came with it', () => {
   const c = open(1), pass = (which: string) => ({ until: c.t + DAY, which });
@@ -279,6 +292,19 @@ test('when the money goes back, so does the licence that came with it', () => {
   assert.deepEqual([c.last('p', 'out')?.why, c.state('q'), c.state('a')], ['refund', 'drive', 'drive']);
   c.city.join('p', undefined, false, pass('x')); // the page still has what it was given
   assert.equal(c.last('p', 'wait')?.place, 2);
+});
+test('a page that was opened before they had a pass does not take it away', () => {
+  const c = open(1), paid = { until: c.t + DAY, which: 'x' };
+  c.drive('a');
+  c.city.join('p', undefined, false, paid), c.city.take('p');
+  c.city.join('p'); // the other tab
+  c.city.join('q', undefined, false, paid); // and the code is still in one cab only
+  assert.deepEqual([c.last('p', 'out')?.why, c.state('q'), c.city.people.size], ['elsewhere', 'offer', 2]);
+  c.city.change(c.city.settings, true);
+  c.city.take('q'), c.city.join('q');
+  c.city.lost('q'), c.wait(120);
+  c.city.join('q');
+  assert.notEqual(c.state('q'), 'wait');
 });
 test('one pass is not in two cabs', () => {
   const c = open(1), paid = { until: c.t + DAY, which: 'x' };
@@ -409,6 +435,17 @@ test('one speaks at a time, to those who want to hear it, the queue included', (
   assert.equal(c.air('a'), 2);
   c.city.radio('b', false);
   assert.equal(c.air('a'), null); // switched it off in the middle of a sentence
+});
+test('those who only listen, from the menu, hear all of it, and are not in the city', () => {
+  const c = radio(), n = c.city.people.size;
+  assert.equal(c.city.speaker, null);
+  c.city.talk('a');
+  assert.deepEqual(c.city.speaker, { t: 'air', licence: 1 });
+  c.city.sound('a', SOME), c.city.over('a');
+  assert.deepEqual([c.out, c.city.speaker, c.city.people.size], [[{ t: 'air', licence: 1 }, SOME, { t: 'air', licence: null }], null, n]);
+  c.city.change({ licences: 3, radio: 0, quiet: {} });
+  c.city.talk('a'), c.city.sound('a', SOME);
+  assert.equal(c.out.length, 3);
 });
 test('nobody keeps the radio: not by speaking on, by letting go without a word, or by leaving', () => {
   const c = radio();

@@ -1,4 +1,4 @@
-// Keys for friends: a link each, that lets them talk to passengers also when everybody's conversations are used up.
+// Links for friends from before there were codes (lib/codes.ts): each lets them talk to passengers also when everybody's conversations are used up. They still work, but no new ones are made.
 // The link carries the key's id and our signature. Whether it is still good is looked up every time, so taking it back works at once.
 import { eq, sql } from 'drizzle-orm';
 import type { cookies } from 'next/headers';

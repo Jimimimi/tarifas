@@ -88,14 +88,25 @@ It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9
 
 ## Paying to be in at once
 
-Two euros: in at once, and 24 hours without a queue and without being put out. Nothing on the page mentions it unless both keys of Stripe are there.
+The rules:
 
-- **Nobody in the queue loses by it.** Whoever has paid gets one of 20 extra licences, 21 to 40. If those are all taken they are first in the queue, and `/pay/start` sells nothing while there is no room.
-- **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. When the conversations of the day are used up theirs go on, up to 450 answers for a pass.
-- **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds who has paid and until when, and nothing else.
-- **There are no accounts**, so a pass belongs to a browser. Its link (`/?pay=…`, in the menu) takes it to another one, and it is in one cab at a time.
+- Whoever has a code that is still good can always play: before 19:00, when the free conversations are used up, and however many wait.
+- A code can be bought at any time, for €3 (`CENTS` in `lib/pay.ts`). It is good for 24 hours.
+- Every day at 19:00 there are new conversations for everybody else, until `DAILY_ANSWERS` are used up.
+- At most 20 play for nothing at the same time (`/admin/city`). Whoever has a code does not count, bought or given.
+
+Nothing on the page mentions it unless both keys of Stripe are there.
+
+**Whoever pays gets a code**, like `AEHK-3479`, and so does whoever an admin gives one to in `/admin/codes`, for nothing: friends, journalists, presents, tests. All codes are alike for the city. They are in the table `passes`, with their kind, and `lib/codes.ts` makes and reads them. A free one can be good for up to a year, from when it is first typed in, and works without Stripe. «Έχω κωδικό» is in the menu and in the queue.
+
+- **Closing the game:** `/admin/city` closes it until 19:00, when it opens by itself. For everybody without a code it is the same as when the day's conversations are used up: the closed page with the countdown.
+- **Nobody in the queue loses by it.** What counts is who has a code, not the number on the roof: the 20 are those without one. So whoever types in a code while driving leaves a free place to the queue, and whoever's 24 hours end while driving takes one. There is room for 99 with a code (`EXTRA`), because of the machine and of the numbers on the roofs. Beyond that `/pay/start` sells nothing, and they are first in the queue.
+- **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. Their conversations are their own, up to 1500 answers for 24 hours (`PAYING`), or a day for a code that was given: more than ten hours of talking without a break, so only a program or a code that is passed around gets there.
+- **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.
+- **Stripe is also the seller** («Sold through Link», its Managed Payments): it charges and pays the VAT, sends the receipt, and may give money back by itself. That costs 3.5% on top of the usual fee. The price has the VAT in it. Stripe accepts no words of ours next to the button there, so what one agrees to is in the description of the product and in `/oroi`.
+- **There are no accounts**, so a pass belongs to a browser. Its code, or the link with it (`/?code=…`), takes it to another one, and it is in one cab at a time.
 - Whoever goes to pay from the queue keeps their place for ten minutes.
-- Money back is given on Stripe's page. The pass then ends by itself.
+- Money back is given on Stripe's page. The pass then ends by itself. A free code is taken back in `/admin/codes`, and whoever drives with it loses the licence at once.
 
 ## Seeing each other
 
@@ -134,6 +145,7 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 - Hold `C`, or a button on a phone; `X` closes and opens it. **One speaks at a time**, for at most 15 seconds, like a real one. The server gives out the channel.
 - **Sound goes over the same WebSocket.** The microphone code already delivers 16 kHz in pieces of 100 ms. `src/game/adpcm.js` brings it down to 8 kHz and 4 bits (ADPCM): 4 KB a second for each listener, the same in every browser, and it sounds like a cab radio. No WebRTC, no extra server. Delay about 0.4 seconds.
 - While somebody transmits, the game's own voices are silent, as they already are when talking to a passenger.
+- **From the menu one can listen too** (`Ear` in `src/game/wireless.js`): a button, only there while the radio is on. It cannot speak, needs no microphone and takes no place in the queue: `listen` instead of `join`, at most 500 at a time (`EARS` in `server/index.ts`). Who then starts playing goes on listening in the queue. The page before the first shift and the privacy page say so.
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
 - **Nothing is recorded.** If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
 
@@ -155,7 +167,7 @@ Only when the radio is on, a second page, and the shift does not begin without a
 >
 > **Στον ασύρματο σας ακούνε αληθινοί άνθρωποι.**
 >
-> Όσο κρατάτε το C, **η φωνή σας μεταδίδεται ζωντανά** σε όλους τους οδηγούς της πόλης και σε όσους περιμένουν στην ουρά.
+> Όσο κρατάτε το C, **η φωνή σας μεταδίδεται ζωντανά** σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.
 >
 > Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.
 >
@@ -173,32 +185,19 @@ A tab «Πόλη»: licences (1 to 20; fewer than are driving throws nobody out)
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 
-## Moving off Vercel
+## Off Vercel
 
-What depends on Vercel today:
+On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Vercel keeps only the DNS, with two A records. It deploys nothing that is pushed any more (`git.deploymentEnabled` in `vercel.json`), so its last copy of the game stays as it was on the 22nd.
 
-| | |
-|---|---|
-| `lib/guard.ts` | secure cookies are decided by `VERCEL` |
-| `lib/guard.ts`, `where()` | trusts the first `x-forwarded-for`. On our own server anybody could fake that and get around the limits: Caddy must overwrite it |
-| `lib/keys.ts`, `lib/db.ts`, `tools/db.mjs` | `VERCEL` means "in production" |
-| `lib/site.ts` | the address comes from Vercel |
-| `app/play` | the country comes from `x-vercel-ip-country`; we need a small table of our own |
-
-The address stays **www.tarifas.cab**. It is live on Vercel already, and its DNS is at Vercel too. Money, stars and rank live in the browser, tied to the exact address, and the player's cookie is signed with `SESSION_SECRET`. With the same address and the same secret nobody who plays there loses anything. So `www` stays the main one: moving to the bare `tarifas.cab` would lose it all.
-
-1. **The old address, now.** `tarifas-theta.vercel.app` still runs the game, so progress is being made in two places. It becomes a page that sends people to www.tarifas.cab and carries their money, stars, rank and cookie along. This needs no droplet, and the sooner the better.
-2. The droplet runs next to Vercel at `new.tarifas.cab`, with its own empty database. Try it for real: voice, microphone, admin, phones.
-3. **The switch, in an afternoon while the game is closed**, before it opens at 7: `pg_dump` from Neon, restore, compare the row counts, point `www` and `tarifas.cab` at the droplet. The day before, the DNS time to live goes from 30 minutes to one.
-
-- **Going back** means pointing the DNS at Vercel again. Vercel and Neon stay as they are for two weeks. What was played on the droplet in between would be missing there.
-- **Backups:** `pg_dump` every night to somewhere other than the droplet, and one restore tried before the switch.
-- **Deploying** stays "push": every minute the droplet asks GitHub for the newest commit of its branch and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server. `city` restarts only when its files changed.
-- **No Cloudflare at first.** It would need other name servers, which can take a day, and 4 TB is plenty. It can come later, in front of everything.
+- **The address stays www.tarifas.cab.** Money, stars and rank live in the browser, tied to the exact address, so nobody lost any. The bare name leads to www. `new.tarifas.cab` is out of use.
+- **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here, and old friends' links do not open.
+- **Going back** means deleting the two A records: Vercel then answers again, with the game of the 22nd. What was played on the droplet in between would be missing there.
+- **Still to do:** a `pg_dump` every night to somewhere other than the droplet, and one restore tried. `tarifas-theta.vercel.app` still runs the old game.
+- **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch` and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server. `city` restarts only when its files changed.
 
 ## Order of work
 
-Vercel puts online whatever is pushed to `main`, and there it could not work. So all of this stays on its branch and runs on `new.tarifas.cab` until the switch. `main` stays the game of today, and can still be fixed.
+`main` and the droplet's branch are the same since the switch.
 
 1. **The old address** sends people on. Goes to `main` at once.
 2. **City server and robots. Done.** `npm run city`, and `npm run robots -- --n 120`: pretend drivers who follow the roads, so that one person can test a full city. With 20 driving and 100 waiting, a restart lost nobody and moved nobody back in the queue; the server used 4% of one processor and 90 MB. Without a `DATABASE_URL` the city runs with 20 licences and no radio.

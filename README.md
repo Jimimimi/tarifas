@@ -12,24 +12,20 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 
 The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells everybody where the others are. `npm run robots -- --n 120` fills it with pretend drivers, `CITY_LICENCES=1 npm run city` lets one person with two browsers try the queue, and `http://localhost:5180/?alone` plays without it (only at home, for tests and screenshots). `npm test` runs the tests of the city and of how the other cabs move.
 
-`deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`). Keys and passwords are in `/srv/env` there; after changing them: `rm /srv/tried && systemctl start follow`. For payments put `STRIPE_SECRET_KEY` there (first a test key): `up.sh` then tells Stripe where to send word of them, and adds `STRIPE_WEBHOOK_SECRET` itself.
+`deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`). The game is at www.tarifas.cab. Vercel has only its DNS. Keys and passwords are in `/srv/env` on the server (`ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD`); after changing them: `rm /srv/tried && systemctl start follow`. For payments put `STRIPE_SECRET_KEY` there (first a test key): `up.sh` then tells Stripe where to send word of them, and adds `STRIPE_WEBHOOK_SECRET` itself.
 
 ## Where things are
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
-- `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics, keys for friends and the adverts in the bus shelters, `app/(text)/aporrito` what is kept and how to delete it, `app/(text)/oroi` what one gets for two euros.
+- `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics, keys for friends and the adverts in the bus shelters, `app/(text)/aporrito` what is kept and how to delete it, `app/(text)/oroi` what one gets for their money.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up. `app/posters` which adverts hang, and the uploaded pictures.
-- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `ads.ts` the adverts, `pay.ts` the two euros for getting in at once, `talk/` the voices and Claude, `news.ts` what passengers say about today's news, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
+- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `ads.ts` the adverts, `pay.ts` buying a code for 24 hours, `talk/` the voices and Claude, `news.ts` what passengers say about today's news, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
 - `public/map`, `public/photo`, `public/voices` and `public/icons/athens.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 - The bus stops are the ones of OpenStreetMap (`data/raw/stops.json`, from `npm run fetch`). `tools/stops.mjs` finds each its place on the pavement, `src/world/stops.js` draws it, `src/world/posters.js` has the game's adverts and the rules for which hangs where.
 
-## Putting it on Vercel
+## What it costs
 
-1. Make a project from this folder. `vercel.json` has the settings. The three folders in `public/` are about 185 MB, more than the 100 MB that `vercel deploy` uploads on the Hobby plan, so deploy from a Git repository or use Pro.
-2. Add a Postgres database: Storage, then Neon. It must end up in `DATABASE_URL`. The tables are made during the build.
-3. Set `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD` and `SESSION_SECRET` (`openssl rand -hex 32`).
+Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/codes` are all access codes: those people get for paying, and those you make for friends, journalists or as a present. Whoever types one in needs no queue and can go on after that, up to 1500 answers (with a free one: a day), and you can take it back. Set spending limits at Anthropic and ElevenLabs as well.
 
-Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/friends` you make links for friends, who can go on after that, up to 300 answers a day with each, and take them back. Set spending limits at Anthropic and ElevenLabs as well.
-
-One conversation in three opens with today's news. Every three hours the web server reads the headlines of nine Greek sites, and Claude writes ten lines about what several of them write about. They go into the game by themselves: `/admin/news` shows each one with its headlines, takes it out, or has new ones written at once.
+One conversation in three opens with today's news. Every three hours the web server reads the headlines of nine Greek sites, and Claude writes a line about each of the major events, three at most: at least three of the sites have to write about it. They go into the game by themselves: `/admin/news` shows each one with its headlines, takes it out, or has new ones written at once.

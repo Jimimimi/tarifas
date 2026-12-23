@@ -3,13 +3,26 @@ const WRONG = {
   full: 'Αυτή τη στιγμή δεν χωράει κανέναν άλλο η πόλη, ούτε όποιον πληρώνει. Δοκιμάστε σε λίγο.',
   enough: 'Πολλές προσπάθειες για σήμερα. Ξαναδοκιμάστε αύριο.',
 };
-/** Somebody has come back from Stripe, or with the link of a pass, and it did not go well. */
-export const BACK = {
+/** Somebody has come back from Stripe, and it did not go well. */
+const BACK = {
   wait: 'Η πληρωμή σας δεν έχει ολοκληρωθεί ακόμη. Ανανεώστε τη σελίδα σε λίγο.',
   over: 'Οι 24 ώρες που είχατε πληρώσει πέρασαν.',
   unknown: 'Δεν βρήκαμε αυτή την πληρωμή.',
   failed: 'Δεν μπορέσαμε να δούμε την πληρωμή σας. Ανανεώστε τη σελίδα σε λίγο.',
 };
+/** The same for a code that somebody has typed in, or whose link they have opened. */
+const CODE = {
+  over: 'Αυτός ο κωδικός δεν ισχύει πια.',
+  unknown: 'Δεν υπάρχει τέτοιος κωδικός. Δείτε τον ξανά, γράμμα γράμμα.',
+  enough: WRONG.enough,
+  failed: 'Δεν μπορέσαμε να δούμε τον κωδικό. Δοκιμάστε ξανά σε λίγο.',
+};
+/** Brings a pass to this browser, by the payment or by its code. is: how it went. says: what is wrong, or nothing. */
+export async function fetchPass(what, code) {
+  const r = await fetch('pay/back', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: what }) }).catch(() => null), v = (await r?.json().catch(() => null)) || {};
+  const is = r?.ok && v.is ? v.is : v.error === 'enough' ? 'enough' : 'failed';
+  return { is, says: is === 'ok' ? '' : (code ? CODE : BACK)[is] || BACK.failed };
+}
 
 export const euros = (cents) => `${cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : cents / 100} €`;
 /** «σήμερα στις 23:10», «αύριο στις 9:05». Never further away than that, or almost. */

@@ -12,6 +12,7 @@ import { SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
 const CROWD = 3000, EACH = 6; // connections, and those of one player
+const EARS = 500; // of those connections, for people on the menu who only listen to the radio: the others are for players
 const SHY = 10_000; // milliseconds: who has not said what they want by then may go
 const RATE = 30, BURST = 60; // messages a second from one page: ten places, ten pieces of sound, and whatever is pressed
 const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
@@ -23,6 +24,7 @@ if (!secret()) throw new Error('SESSION_SECRET is not set: the city could not te
 type Line = { ws: WebSocket; player: string; joined: boolean; tokens: number; heard: boolean };
 let closing = false;
 const lines = new Map<WebSocket, Line>(), here = new Map<string, Line>(); // every connection, and the one each player is in the city with
+const ears = new Set<Line>(); // who only listens to the radio: no place in the queue, no licence, and nobody in the city knows of them
 const post = (l: Line | undefined, text: string) => void (l?.ws.readyState === 1 && l.ws.send(text));
 
 const city = new City({
@@ -34,6 +36,10 @@ const city = new City({
       const ws = here.get(id)?.ws;
       if (ws?.readyState === 1 && ws.bufferedAmount < SLOW) ws.send(what);
     }
+  },
+  outside: (m) => {
+    const what = m instanceof Uint8Array ? Buffer.concat([VOICE, m]) : JSON.stringify(m);
+    for (const { ws } of ears) if (ws.readyState === 1 && ws.bufferedAmount < SLOW) ws.send(what);
   },
   close: (id) => {
     const l = here.get(id);
@@ -109,6 +115,7 @@ function connected(ws: WebSocket, id: string) {
   ws.on('error', () => {});
   ws.on('close', () => {
     lines.delete(ws);
+    ears.delete(l);
     if (here.get(id) !== l) return; // they are in from another page by now, or not at all
     here.delete(id);
     city.lost(id);
@@ -130,6 +137,13 @@ function connected(ws: WebSocket, id: string) {
       traffic.forget(id);
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
       return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id), bought(paid, id));
+    }
+    if (t === 'listen' && !l.joined) {
+      l.joined = true;
+      if (!city.settings.radio || ears.size >= EARS) return post(l, JSON.stringify(city.settings.radio ? { t: 'out', why: 'crowd' } : city.set())), ws.close(1000);
+      ears.add(l);
+      for (const m of [city.set(), city.speaker]) if (m) post(l, JSON.stringify(m));
+      return;
     }
     if (here.get(id) !== l) return;
     if (t === 'take') city.take(id);
@@ -162,6 +176,10 @@ setInterval(() => {
   }
 }, 100);
 setInterval(() => city.tick(), 1000);
+setInterval(() => { // a word now and then, so that they know the line is good, and whether there still is a radio
+  const text = JSON.stringify(city.set());
+  for (const l of ears) if (post(l, text), !city.settings.radio) ears.delete(l), l.ws.close(1000);
+}, 3000);
 setInterval(() => {
   for (const l of lines.values()) {
     if (!l.heard) l.ws.terminate();
@@ -181,7 +199,7 @@ if (key('DATABASE_URL')) {
   const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));
   void past();
   setInterval(past, 600_000);
-  setInterval(look, 30_000); // the day's conversations run out, and come back, without anybody telling us
+  setInterval(look, 3000); // the day's conversations run out, and come back at 19:00, without anybody telling us. The menus open by the same clock: whoever presses the button must not hear that it is closed
   postgres(key('DATABASE_URL'), { max: 1 }).listen('city', look, look).catch((e) => console.warn('[city] listen:', (e as Error).message));
 }
 

@@ -9,8 +9,10 @@ import { OPENS, PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranD
 import { key, secret } from '@/lib/keys';
 import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
-import { CENTS, held, link, seat, sells, testing } from '@/lib/pay';
+import { link, shown } from '@/lib/codes';
+import { CENTS, held, seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
+import { settled } from '@/lib/settings';
 import { Again } from '@/lib/talk/again';
 import { answer, late } from '@/lib/talk/answer';
 import { DRY, services, type Quick } from '@/lib/talk/services';
@@ -61,13 +63,14 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
   try {
     if (!secret() || !(await maybeDb())) return json(OFF);
     const jar = await cookies(), S = own(jar), player = signed(jar.get(PLAYER)?.value, 'player'), paid = await held(player);
-    const pass = paid && { until: paid.until, link: link(paid.id) };
-    if (S) return json({ ...S.can(), own: true, opens: OPENS, paid: pass, cents: !paid && sells() ? CENTS : undefined });
+    const { radio } = await settled(), air = radio ? { air: radio } : {}; // off: not a word about it
+    const pass = paid && { until: paid.until, free: paid.free, ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
+    if (S) return json({ ...S.can(), ...air, own: true, opens: OPENS, paid: pass, cents: !paid && sells() ? CENTS : undefined });
     const pal = await friend(jar), full = await closed(player, pal, paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money
     const cents = !paid && sells() && ((can.think && full !== 'dry') || testing()) ? CENTS : undefined;
-    if (full && paid) return json({ ...OFF, opens: OPENS, paid: pass }); // they have paid to drive, with conversations or without
-    return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait(pal) } : can), friend: !!pal, opens: OPENS, paid: pass, cents });
+    if (full && paid) return json({ ...OFF, ...air, opens: OPENS, paid: pass }); // they have paid to drive, with conversations or without
+    return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait(pal) } : can), ...air, friend: !!pal, opens: OPENS, paid: pass, cents });
   } catch (e) {
     console.warn('[talk] database:', (e as Error).message);
     return json(OFF);
@@ -114,7 +117,8 @@ async function join(req: Request, jar: Awaited<ReturnType<typeof cookies>>) {
       paid = await held(id);
     }
   } catch (e) {
-    console.warn('[talk] join:', (e as Error).message); // the city can be entered without
+    console.warn('[talk] join:', (e as Error).message);
+    if (id) return json({ error: 'failed' }, 503); // they may have a pass: the page asks again. Somebody new has none, and gets in
   }
   if (!id) jar.set(PLAYER, seal((id = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
   return json({ ...(free && { pass: seal(String(Date.now() + PASS), `pass ${id} `) }), ...(paid && { paid: seat(id, paid) }) });

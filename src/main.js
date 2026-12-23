@@ -100,7 +100,7 @@ if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
 city.parked = (...a) => vehicles.parked(...a);
 city.lods.push(...vehicles.parkedLods(scene, Q.near));
-const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 40, camera);
+const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 120, camera);
 const others = new Others(clock, { len: vehicles.len[0], paint: TAXI });
 const people = new People(scene, mats, city, nav, Q.people);
 people.traffic = traffic; // they look before they cross ...
@@ -134,14 +134,29 @@ const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the dri
 const cross = (cabin.crosser = new Cross(game, smoke.fingers));
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
+let ear; // for something an admin can switch on, and only then
+hud.onAir = async (since, m) => {
+  if (!since || ear) return;
+  ear = {};
+  const { Ear } = await import('./game/wireless.js').catch((e) => (console.warn('[city]', e.message), {}));
+  ear = Ear && m.isConnected && !m.classList.contains('off') ? new Ear(m, record, () => (ear = null)) : null;
+};
 hud.onOpen = () => fares.talk.look();
 hud.onKeys = async (keys) => {
   const wrong = await fares.talk.keys(keys);
   if (!wrong) hud.talks(fares.talk.can);
   return wrong;
 };
+hud.onCode = async (text) => {
+  const wrong = await fares.talk.redeem(text);
+  if (!wrong) hud.talks(fares.talk.can);
+  return wrong;
+};
+hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
 hud.onQuiet = () => fares.talk.without();
+const voices = () => (record.use('voices'), sound.quiet(!sound.mute), hud.voices(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές'));
+hud.onVoices = voices;
 hud.onArrow = () => fares.arrow();
 hud.onAnswer = (i) => fares.answer(i);
 {
@@ -207,7 +222,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') fares.repeat();
   if (e.code === 'KeyT') fares.arrow();
   if (e.code === 'Digit1' || e.code === 'Digit2') fares.answer(+e.code[5] - 1);
-  if (e.code === 'KeyV') record.use('voices'), sound.quiet(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές');
+  if (e.code === 'KeyK') voices(); // far from the keys one drives with: on V, next to the space bar, people switched them off without noticing
   if (e.code === 'KeyM') map.toggle();
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
@@ -294,6 +309,8 @@ function enter(again) {
   if (touch) Touch.settle(); // while the tap is fresh
   picked = again;
   if (ALONE) return begin(again);
+  licence.hears = !!ear?.on;
+  ear?.close?.();
   licence.open(again ? was.spot : undefined);
 }
 /** Another place, which has to load first. */
