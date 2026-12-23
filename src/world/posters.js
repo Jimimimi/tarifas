@@ -384,9 +384,12 @@ export function shown(n, side, where, h) {
   const place = (n * STEP) % SHELTERS, some = h.cut.findIndex((c) => place < c), own = [-1, h.syntagma, h.exarchia][where];
   return some >= 0 ? some : own < 0 ? (n + side * ((h.turns + 1) >> 1)) % h.turns : own;
 }
-/** At how many shelters each of them can be seen, on one side or on both. */
+/** How many shelters each of them fills. One side is half of one: whoever takes turns with the others hangs on one side only, and like this all of them together are as many as there are. */
 export function spread(on, parts) {
   const h = hang(on, parts), n = Object.fromEntries(on.map((id) => [id, 0]));
-  for (let s = 0; s < SHELTERS; s++) for (const l of new Set([0, 1].map((side) => shown(s, side, QUARTERS.get(s)?.[side] || 0, h)))) if (h.layers[l]) n[h.layers[l]]++;
+  for (let s = 0; s < SHELTERS; s++) for (const side of [0, 1]) {
+    const id = h.layers[shown(s, side, QUARTERS.get(s)?.[side] || 0, h)];
+    if (id) n[id] += 0.5;
+  }
   return n;
 }

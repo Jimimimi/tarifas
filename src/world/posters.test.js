@@ -37,6 +37,7 @@ test('a percentage of the shelters is that many of them, on both sides, all over
   const others = on.filter((id) => !parts[id] && id !== 'exarchiada').map((id) => n[id]);
   assert.ok(Math.max(...others) - Math.min(...others) < 25, String(others));
   assert.deepEqual([h.syntagma, spread(on, { a1: 100 }).sheep], [-1, 0]);
+  for (const p of [{}, parts, { a1: 100 }]) assert.equal(Object.values(spread(on, p)).reduce((x, y) => x + y), SHELTERS); // together as many as there are
 });
 test('without anybody to take the rest, those with a percentage share it', () => {
   const n = spread(['a1', 'a2'], { a1: 10, a2: 30 });

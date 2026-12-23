@@ -23,28 +23,40 @@ export function Switch({ id, name, on }: { id: string; name: string; on: boolean
   );
 }
 
-/** Who hangs at how many of the shelters. The numbers are counted here by the rule the street goes by, while one types. */
+/** Whole numbers in the proportion of these that together make exactly `whole`: what rounding leaves over goes to those who lost most by it. */
+function round(at: [string, number][], whole: number): Record<string, number> {
+  const all = at.reduce((n, [, x]) => n + x, 0) || 1, l = at.map(([id, x]) => ({ id, x: (x / all) * whole, n: Math.floor((x / all) * whole) }));
+  let left = whole - l.reduce((n, a) => n + a.n, 0);
+  for (const a of [...l].sort((a, b) => b.x - b.n - (a.x - a.n))) if (left-- > 0) a.n++;
+  return Object.fromEntries(l.map((a) => [a.id, a.n]));
+}
+/** Who hangs at how many of the shelters. Every field says what is so: a number somebody has set, or what the others leave for this one. The numbers are counted here by the rule the street goes by, while one types. */
 export function Shares({ ads }: { ads: { id: string; name: string; share: number | null }[] }) {
-  const [told, act, busy] = useActionState(share, null), [now, set] = useState<Record<string, string>>(Object.fromEntries(ads.map((a) => [a.id, a.share ? String(a.share) : ''])));
-  const parts = Object.fromEntries(ads.flatMap((a) => (+now[a.id] > 0 ? [[a.id, +now[a.id]]] : []))), sum = Object.values(parts).reduce((a, b) => a + b, 0), free = ads.length - Object.keys(parts).length;
-  const at: Record<string, number> = spread(ads.map((a) => a.id), parts), given = free ? Object.keys(parts).reduce((n, id) => n + at[id], 0) : SHELTERS, left = SHELTERS - given;
+  const [told, act, busy] = useActionState(share, null), [now, set] = useState<Record<string, string>>(Object.fromEntries(ads.flatMap((a) => (a.share ? [[a.id, String(a.share)]] : [])))); // only those that are set
+  const parts = Object.fromEntries(Object.entries(now).flatMap(([id, n]) => (+n > 0 ? [[id, +n]] : []))), sum = Object.values(parts).reduce((a, b) => a + b, 0), free = ads.filter((a) => !(a.id in now)), much = sum > 100;
+  const at: Record<string, number> = spread(ads.map((a) => a.id), parts), rest = round(free.map((a) => [a.id, at[a.id]]), much ? 0 : 100 - sum), stops = round(Object.entries(at), SHELTERS);
+  const loose = (id: string) => set(({ [id]: _, ...others }) => others);
   return (
-    <form className="form shares" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); startTransition(() => act(f)); }}>
+    <form className="form shares" onSubmit={(e) => { e.preventDefault(); const f = new FormData(); for (const a of ads) f.set(`share ${a.id}`, now[a.id] || ''); startTransition(() => act(f)); }}>
       <h2>Μοιρασιά στάσεων</h2>
-      <p className="soft">Όποια έχει ποσοστό παίζει σε τόσες στάσεις, και στις δύο όψεις τους. Όσες δεν έχουν μοιράζονται τις υπόλοιπες, με άλλη διαφήμιση σε κάθε όψη.</p>
+      <p className="soft">Γράψτε ποσοστό σε όποια θέλετε. Όσες είναι στο «αυτόματα» μοιράζονται ό,τι μένει, μία σε κάθε όψη της στάσης: δύο όψεις μετράνε εδώ για μία στάση.</p>
       <ul>
-        {ads.map((a) => (
-          <li key={a.id}>
-            <label htmlFor={`share-${a.id}`}>{a.name}</label>
-            <span className="pct"><input id={`share-${a.id}`} name={`share ${a.id}`} type="number" min={1} max={100} step={1} inputMode="numeric" placeholder="–" value={now[a.id]} onChange={(e) => set({ ...now, [a.id]: e.target.value })} /> %</span>
-            <span className={parts[a.id] ? '' : 'soft'}>{sum > 100 ? '' : `${at[a.id]} στάσεις`}</span>
-          </li>
-        ))}
+        {ads.map((a) => {
+          const own = a.id in now;
+          return (
+            <li key={a.id}>
+              <label htmlFor={`share-${a.id}`}>{a.name}</label>
+              <label className="auto"><input type="checkbox" checked={!own} onChange={() => (own ? loose(a.id) : set({ ...now, [a.id]: String(rest[a.id] || 1) }))} aria-label={`Αυτόματα: ${a.name}`} /> αυτόματα</label>
+              <span className={own ? 'pct' : 'pct soft'}><input id={`share-${a.id}`} type="number" min={own ? 1 : 0} max={100} step={1} inputMode="numeric" value={own ? now[a.id] : rest[a.id]} onFocus={(e) => e.target.select()} onChange={(e) => set({ ...now, [a.id]: e.target.value })} onBlur={() => now[a.id] === '' && loose(a.id)} /> %</span>
+              <span className={own ? '' : 'soft'}>{much ? '' : `${stops[a.id]} ${stops[a.id] === 1 ? 'στάση' : 'στάσεις'}`}</span>
+            </li>
+          );
+        })}
       </ul>
-      <p className={'total' + (sum > 100 ? ' bad' : '')}>{sum > 100 ? `Μαζί κάνουν ${sum}%. Το πολύ 100%.` : !sum ? `Σύνολο: ${SHELTERS} στάσεις, όλες χωρίς ποσοστό.`
-        : free ? `Σύνολο: ${sum}%, ${given} από τις ${SHELTERS} στάσεις. ${left ? `Οι άλλες ${left} μοιράζονται ίσα σε ${free === 1 ? 'μία διαφήμιση' : `${free} διαφημίσεις`} χωρίς ποσοστό.` : 'Για όσες δεν έχουν ποσοστό δεν μένει καμία.'}`
-        : `Σύνολο: ${sum}%. ${sum < 100 ? `Καμία δεν είναι χωρίς ποσοστό, οπότε μοιράζονται και οι ${SHELTERS} στάσεις με αυτή την αναλογία.` : `Και οι ${SHELTERS} στάσεις.`}`}</p>
-      <button className="go" disabled={busy || sum > 100}>{busy ? 'Αποθηκεύεται…' : 'Αποθήκευση'}</button>
+      <p className={'total' + (much ? ' bad' : '')}>{much ? `Όσα έχετε γράψει κάνουν ${sum}%. Το πολύ 100%.`
+        : free.length || sum === 100 ? `Σύνολο: 100%, ${SHELTERS} στάσεις.${sum && free.length ? (sum < 100 ? ` Έχετε ορίσει ${sum}%, και ${100 - sum}% μένει για ${free.length === 1 ? 'τη μία' : `τις ${free.length}`} στο «αυτόματα».` : ' Για όσες είναι στο «αυτόματα» δεν μένει καμία.') : ''}`
+        : `Έχετε ορίσει ${sum}% και καμία δεν είναι στο «αυτόματα», οπότε και οι ${SHELTERS} στάσεις μοιράζονται με αυτή την αναλογία.`}</p>
+      <button className="go" disabled={busy || much}>{busy ? 'Αποθηκεύεται…' : 'Αποθήκευση'}</button>
       <Says told={told} />
     </form>
   );
