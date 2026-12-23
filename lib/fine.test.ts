@@ -1,0 +1,151 @@
+// Two passes, a plain one and a finer one: what somebody has who buys both, gives one back, or is told twice.
+import assert from 'node:assert/strict';
+import { before, test } from 'node:test';
+import { eq } from 'drizzle-orm';
+import type Stripe from 'stripe';
+
+Object.assign(process.env, { LOCAL_DB: 'memory://', DATABASE_URL: '', SESSION_SECRET: 'x'.repeat(40), STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: 'whsec_none' });
+const { db } = await import('./db'), { passes } = await import('../db/schema'), { checkout, claim, grant, hear, held, revoke, sales, seat } = await import('./pay'), { everyCode, give } = await import('./codes'), { signed } = await import('./guard');
+const { DEFAULTS, settle, settled } = await import('./settings'), { default: S } = await import('stripe'), { CENTS, NAME } = await import('../src/game/fine.js');
+
+before(async () => {
+  const { migrate } = await import('drizzle-orm/pglite/migrator');
+  await migrate((await db()) as never, { migrationsFolder: 'db/migrations' });
+});
+let who = 0, n = 0;
+const player = () => `00000000-0000-4000-8000-${String(++who).padStart(12, '0')}`, HOUR = 3600e3;
+/** What Stripe tells us of a payment. more: what the session says besides. */
+const session = (id: string, by: string, fine: boolean, more = {}) => ({ id: `cs_test_something${id}`, payment_status: 'paid', client_reference_id: by, metadata: { what: 'tarifas-24h', ...(fine && { pass: 'excellence' }) }, amount_total: fine ? 550 : 300, payment_intent: `pi_${id}`, ...more }) as unknown as Stripe.Checkout.Session;
+const buy = async (by: string, fine: boolean, id = `x${++n}`) => (await grant(session(id, by, fine)), id);
+const code = async (id: string) => (await (await db()).select().from(passes).where(eq(passes.id, `cs_test_something${id}`)))[0].code!;
+/** Hours until everything is over, and until the extras are. */
+const left = async (by: string) => { const p = await held(by); return [p?.until, p?.fine].map((t) => (t ? Math.round((t - Date.now()) / HOUR) : 0)); };
+/** That many hours go by for this player. */
+const later = async (by: string, hours: number) => void (await (await db()).execute(`update passes set until = until - interval '${hours} hours', created_at = created_at - interval '${hours} hours' where player_id = '${by}'`));
+
+test('it is for sale until an admin says otherwise', async () => {
+  assert.equal(DEFAULTS.fine, true);
+  await settle({ fine: false });
+  assert.equal((await settled()).fine, false);
+  await settle({ fine: true });
+  assert.equal((await settled()).fine, true);
+});
+test('the finer one alone: 24 hours of everything, and each kind is known by its name afterwards', async () => {
+  const A = player();
+  await buy(A, true);
+  assert.deepEqual(await left(A), [24, 24]);
+  await later(A, 25);
+  assert.equal(await held(A), null);
+  const B = player();
+  await buy(B, false);
+  assert.deepEqual(await left(B), [24, 0]);
+  assert.deepEqual((await sales()).last.slice(0, 2).map((s) => [s.fine, s.cents]).sort(), [[false, 300], [true, 550]]);
+});
+test('on top of a plain one: the extras at once, and 24 hours more', async () => {
+  const A = player();
+  await buy(A, false);
+  await later(A, 4);
+  await buy(A, true);
+  assert.deepEqual(await left(A), [44, 44]);
+});
+test('a plain one on top of it: the extras stay until its own hours are over', async () => {
+  const A = player();
+  await buy(A, true);
+  await later(A, 4);
+  await buy(A, false);
+  assert.deepEqual(await left(A), [44, 20]);
+  await later(A, 21);
+  assert.deepEqual(await left(A), [23, 0]);
+});
+test('Stripe tells us twice, by itself and by way of the page: it is one pass', async () => {
+  const A = player(), say = JSON.stringify({ id: 'evt_1', object: 'event', type: 'checkout.session.completed', data: { object: session('twice', A, true) } });
+  const sign = () => new S('sk_test_none').webhooks.generateTestHeaderString({ payload: say, secret: 'whsec_none' });
+  await Promise.all([hear(say, sign()), hear(say, sign()), buy(A, true, 'twice')]);
+  await hear(say, sign());
+  assert.equal(await claim('cs_test_somethingtwice', A), 'ok');
+  assert.deepEqual(await left(A), [24, 24]);
+});
+test('money that goes back takes with it what it was paid for, and nothing else', async () => {
+  // plain and then finer, and the finer one goes back
+  const A = player();
+  await buy(A, false);
+  const fine = await buy(A, true);
+  await revoke(`pi_${fine}`);
+  await revoke(`pi_${fine}`);
+  assert.deepEqual(await left(A), [24, 0]);
+  // the plain one goes back after ten hours: the fourteen that were left are gone, and the finer one has all of its own
+  const B = player(), plain = await buy(B, false);
+  await buy(B, true);
+  await later(B, 10);
+  await revoke(`pi_${plain}`);
+  await revoke(`pi_${plain}`);
+  assert.deepEqual(await left(B), [24, 24]);
+  // finer and then plain, and the finer one goes back
+  const C = player(), first = await buy(C, true);
+  await buy(C, false);
+  await later(C, 6);
+  await revoke(`pi_${first}`);
+  assert.deepEqual(await left(C), [24, 0]);
+  // the one that comes later goes back: the first is as it was
+  const D = player();
+  await buy(D, true);
+  const second = await buy(D, false);
+  await revoke(`pi_${second}`);
+  assert.deepEqual(await left(D), [24, 24]);
+  // one that is over takes nothing from the next
+  const E = player(), old = await buy(E, false);
+  await buy(E, true);
+  await later(E, 30);
+  await revoke(`pi_${old}`);
+  assert.deepEqual(await left(E), [18, 18]);
+});
+test('the code takes the extras to another device, also that of a plain one bought on top', async () => {
+  const A = player(), B = player(), C = player(), fine = await buy(A, true);
+  assert.equal(await claim(await code(fine), B), 'ok');
+  assert.deepEqual([await left(A), await left(B)], [[0, 0], [24, 24]]);
+  await buy(B, false);
+  assert.equal(await claim((await held(B))!.code!, C), 'ok');
+  assert.deepEqual([await left(B), await left(C)], [[0, 0], [48, 24]]);
+});
+test("an admin's code of this kind works also while it is not for sale, and one that is good for a year does not make the extras last a year", async () => {
+  await settle({ fine: false });
+  const A = player(), [mine] = await give({ kind: 'test', name: 'εγώ', hours: 24, fine: true }), [year] = await give({ kind: 'friend', name: 'κάποιος', hours: 8760 });
+  assert.deepEqual([await claim(mine, A), await left(A)], ['ok', [24, 24]]);
+  const B = player();
+  assert.deepEqual([await claim(year, B), await left(B)], ['ok', [8760, 0]]);
+  await buy(B, true);
+  assert.deepEqual(await left(B), [8760, 24]);
+  const kinds = Object.fromEntries((await everyCode()).map((c) => [c.code, c.fine]));
+  assert.deepEqual([kinds[mine], kinds[year]], [true, false]);
+  await settle({ fine: true });
+});
+test('a web from before there were two has written it down: a plain pass there, and here what it was', async () => {
+  const A = player(), id = await buy(A, true);
+  await (await db()).update(passes).set({ fine: false }).where(eq(passes.id, `cs_test_something${id}`)); // it leaves that out
+  assert.deepEqual(await left(A), [24, 24]);
+  assert.equal((await sales()).last.find((s) => s.id.endsWith(id))?.fine, true);
+});
+test('the city is told until when, after what an older one reads', async () => {
+  const A = player();
+  await buy(A, true);
+  await buy(A, false);
+  const p = (await held(A))!, [until, which, fine, ...rest] = signed(seat(A, p), `paid ${A} `)!.split(' ');
+  assert.deepEqual([+until, which, +fine, rest.length], [p.until, p.id, p.fine, 0]);
+});
+test('what Stripe is asked for: the price, our own name, and which of the two it is', async () => {
+  const asked: URLSearchParams[] = [], { createServer } = await import('node:http');
+  // the library talks to a stand-in of ours instead
+  const till = createServer((q, r) => { let s = ''; q.on('data', (d) => (s += d)).on('end', () => (asked.push(new URLSearchParams(s)), r.setHeader('content-type', 'application/json'), r.end(JSON.stringify({ id: 'cs_test_1', url: 'https://example.invalid/' })))); });
+  await new Promise<void>((ok) => till.listen(0, '127.0.0.1', ok));
+  const { port } = till.address() as { port: number };
+  try {
+    const at = new S('sk_test_none', { host: '127.0.0.1', port, protocol: 'http' });
+    await checkout(player(), true, at), await checkout(player(), false, at);
+  } finally {
+    till.close();
+  }
+  const [fine, plain] = asked, what = (q: URLSearchParams) => ['line_items[0][price_data][unit_amount]', 'metadata[what]', 'metadata[pass]', 'payment_intent_data[metadata][pass]'].map((k) => q.get(k));
+  assert.deepEqual([what(fine), what(plain)], [[String(CENTS), 'tarifas-24h', 'excellence', 'excellence'], ['300', 'tarifas-24h', null, null]]);
+  assert.ok(fine.get('line_items[0][price_data][product_data][name]')!.startsWith(NAME));
+  assert.doesNotMatch(decodeURIComponent(fine.toString()), /kar[ei]lia|καρέλια/i);
+});

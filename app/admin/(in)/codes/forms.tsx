@@ -1,5 +1,6 @@
 'use client';
 import { useActionState, useState } from 'react';
+import { NAME } from '@/src/game/fine.js';
 import { giveCodes } from '../../actions';
 
 // lib/codes.ts has the same lists and checks what comes. It cannot be imported here: it brings the database along
@@ -14,6 +15,7 @@ export function Give() {
       <div className="row">
         <label style={{ flexBasis: 220 }}>Για ποιον είναι<input name="name" maxLength={60} required autoComplete="off" /></label>
         <label>Είδος<select name="kind">{KINDS.map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select></label>
+        <label>Τι παίρνει<select name="fine"><option value="">Απλό πάσο</option><option value="on">{NAME}</option></select></label>
       </div>
       <div className="row">
         <label>Ισχύει, από την πρώτη χρήση<select name="hours">{SPANS.map(([h, name]) => <option key={h} value={h}>{name}</option>)}</select></label>

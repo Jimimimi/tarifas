@@ -197,6 +197,8 @@ section > .upload { margin-top: 30px; }
 .codes .off .key { text-decoration: line-through; }
 .kind { border: 1px solid currentColor; border-radius: 3px; padding: 2px 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .kind.paid { background: var(--ink); color: #ffc400; border-color: var(--ink); }
+.kind.fine { background: #10246b; color: #f3d27a; border-color: #10246b; }
+.kind + .kind { margin-left: 6px; }
 .made { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 8px; }
 .sift { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 10px; }
 .sift a { padding: 6px 0; font-weight: 600; text-decoration: none; }

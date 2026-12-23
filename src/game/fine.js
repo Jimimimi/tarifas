@@ -1,0 +1,6 @@
+// The finer of the two passes: its name, its price, what comes with it, and the picture on the packet that lies on its dash. All of it stands here and nowhere else.
+// Only lib/ reads this, and the part of the cab that comes with the pass (src/cab/fine.js): a browser without one receives neither the words nor the picture.
+export const NAME = 'Ταρίφας Excellence';
+export const CENTS = 550;
+export const MORE = 'Καλύτερο και πιο γρήγορο ταξί, χρυσό κομπολόι στον καθρέφτη, και στο ταμπλό ένα πακέτο τσιγάρα που δεν ανοίγει.'; // what the other one does not have
+export const PICTURE = '/cab/box.webp';

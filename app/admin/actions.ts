@@ -97,10 +97,10 @@ export async function erase(f: FormData) {
 /** Codes that let somebody in at once, for nothing. */
 export async function giveCodes(_: Told, f: FormData): Promise<Told & { codes?: string[] }> {
   await requireAdmin();
-  const name = text(f, 'name', 60), kind = text(f, 'kind'), hours = +text(f, 'hours'), n = Math.floor(+text(f, 'n') || 1);
+  const name = text(f, 'name', 60), kind = text(f, 'kind'), hours = +text(f, 'hours'), n = Math.floor(+text(f, 'n') || 1), fine = text(f, 'fine') === 'on';
   if (!name) return { error: 'Γράψτε για ποιον είναι.' };
   if (!(kind in KINDS) || kind === 'paid' || !(hours in SPANS) || n < 1 || n > 50) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
-  const codes = await give({ kind: kind as 'friend', name, hours, n });
+  const codes = await give({ kind: kind as 'friend', name, hours, fine, n });
   revalidatePath('/admin/codes');
   return { ok: n === 1 ? `Έτοιμο, για: ${name}.` : `Έτοιμοι ${n}, για: ${name}.`, codes: codes.map(shown) };
 }
@@ -151,6 +151,12 @@ export async function doors(f: FormData) {
 export async function talkers(f: FormData) {
   await requireAdmin();
   await settle({ talk: text(f, 'to') === 'all' });
+  revalidatePath('/admin/city');
+}
+/** Whether the finer of the two passes is for sale. Those that are out there stay good. */
+export async function finer(f: FormData) {
+  await requireAdmin();
+  await settle({ fine: text(f, 'to') === 'on' });
   revalidatePath('/admin/city');
 }
 /** The radio between drivers, for the whole city. */

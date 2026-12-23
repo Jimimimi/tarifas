@@ -121,10 +121,10 @@ function ours(req: IncomingMessage) {
 
 /** The web knows who is a friend or has keys of their own, and gives them a pass that says until when. */
 const passes = (pass: unknown, id: string) => typeof pass === 'string' && +(signed(pass, `pass ${id} `) || 0) > Date.now();
-/** And who has paid (lib/pay.ts), with which payment. */
+/** And who has paid (lib/pay.ts), with which payment, and until when their cab is a finer one. */
 function bought(paid: unknown, id: string): Bought | null {
-  const [until, which] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
-  return +until > Date.now() && which ? { until: +until, which } : null;
+  const [until, which, fine] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
+  return +until > Date.now() && which ? { until: +until, which, ...(+fine > Date.now() && { fine: +fine }) } : null;
 }
 
 /** /admin, by way of the web. */
