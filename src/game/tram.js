@@ -7,6 +7,7 @@ export const PARTS = [7.2, 5.6, 6.4, 5.6, 7.2]; // metres: five parts, joined so
 export const LONG = PARTS.reduce((a, b) => a + b);
 const TOP = 11.5, GAIN = 0.95, SLOW = 1.05, SWAY = 0.95; // m/s, m/s² getting faster, getting slower, and sideways in a bend
 const DWELL = 19, REST = 75; // seconds at a stop, and at the end of the line
+const CLEAR = 2.35, CELL = 24; // metres from the middle of the track to the middle of a car that it just misses, and the size of the squares in which we look for tracks
 const LEAD = 9, AMBER = 3; // seconds before a tram that the cars at a crossing get red, and amber first
 
 /** A line on the ground by its length. */
@@ -107,6 +108,40 @@ export class Trams {
     }
     return out;
   }
+  /** Where somebody's way runs over the rails: from, to in metres along it, and when a tram is there. pts and cum as in Rail. Two tracks close together count as one place: nobody waits in between. */
+  across({ pts, cum, len }) {
+    if (!this.cells) {
+      this.cells = new Map();
+      this.lines.forEach(({ rail }, l) => { for (let k = 1; k < rail.pts.length; k++) {
+        const [a, b] = [rail.pts[k - 1], rail.pts[k]], [x0, x1, z0, z1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])].map((v, i) => Math.floor((v + (i % 2 ? CLEAR : -CLEAR)) / CELL));
+        for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const key = i * 100003 + j; this.cells.has(key) ? this.cells.get(key).push([l, k]) : this.cells.set(key, [[l, k]]); }
+      } });
+    }
+    const spans = [];
+    for (let s = 0, i = 1; s <= len; s += 0.5) {
+      while (i < pts.length - 1 && cum[i] < s) i++;
+      const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1), x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, z = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t;
+      for (const [l, k] of this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) || []) {
+        const { rail } = this.lines[l], a = rail.pts[k - 1], b = rail.pts[k], dx = b[0] - a[0], dz = b[1] - a[1], u = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+        if (Math.hypot(a[0] + dx * u - x, a[1] + dz * u - z) > CLEAR) continue;
+        const at = rail.cum[k - 1] + (rail.cum[k] - rail.cum[k - 1]) * u, o = spans.find((o) => o.l === l && s - o.to < 1.1);
+        if (o) (o.to = s), (o.s0 = Math.min(o.s0, at)), (o.s1 = Math.max(o.s1, at));
+        else spans.push({ l, from: s, to: s, s0: at, s1: at });
+      }
+    }
+    const out = [];
+    for (const { l, from, to, s0, s1 } of spans.sort((a, b) => a.from - b.from)) {
+      const { run, from: leaves, rail } = this.lines[l], t0 = leaves + run.when(Math.max(LONG, s0)), when = [t0, leaves + run.when(Math.min(rail.len, s1 + LONG)) - t0], last = out.at(-1);
+      if (last && from - last.to < 6) (last.to = Math.max(last.to, to)), last.when.push(when);
+      else out.push({ from, to, when: [when] });
+    }
+    return out.length ? out : null;
+  }
+  /** Is a tram there, or will be within so many seconds? */
+  due({ when }, t, secs) {
+    for (const [from, long] of when) { const u = (((t - from) % EVERY) + EVERY) % EVERY; if (u < long || u > EVERY - secs) return true; }
+    return false;
+  }
   /** Every tram there is at a moment: { id, line, s (its front), v, stop: where it stands, since: for how long, left: until it goes }. */
   at(t) {
     const out = [], [a, b] = this.lines;
@@ -139,16 +174,16 @@ let all = null;
 const LONE = 5000; // the crossings that have no traffic lights of their own are numbered from here
 /** The street network has been read: here are its tracks, if it has any, and what they change for the cars. */
 export function lay(data, nav) {
-  all = data ? new Trams(data) : null;
+  nav.trams = all = data ? new Trams(data) : null;
   if (!all) return;
   const { nodes, edges } = nav, wait = (e, dir, s, cl) => nav.stops.push(((e.stop ??= {})[dir] = { e, dir, s, node: dir > 0 ? e.b : e.a, m: 0, zebra: false, way: [[e, dir]], cl, ph: 0 }));
   // [street, line, from, to, and the same for the street]: every spot where the track runs over a street, all in dm
   data.over.forEach(([i, l, s0, s1, e0, e1], k) => {
-    const e = edges[i], own = new Set(); // the lights of its own that this spot has
+    const e = edges[i], own = new Set(); // the lights that wait for a tram at this spot
     for (const dir of e.one ? [1] : [1, -1]) {
       const here = dir > 0 ? e0 / 10 : e.len - e1 / 10, n = dir > 0 ? e.a : e.b, from = nodes[n], to = nodes[dir > 0 ? e.b : e.a], s = Math.min(here - 2.6, to.deg > 2 ? e.len - to.hw - 2.9 : 1e9), room = s > (from.deg > 2 ? Math.min(from.hw + 1.4, e.len * 0.36) : 0) + 1, stop = e.stop?.[dir];
       if (stop && stop.s > here - 1.5 && room && here > stop.s - 45) stop.s = s; // nobody waits for the lights on the tracks
-      else if (!stop && from.cl && here < 30) continue; // nor between the lights of a junction and the tracks
+      else if (from.cl && here < 30) own.add(from.cl); // nor between the lights of a junction and the tracks: those are red until its tail is off this street as well
       else if (!stop && room) wait(e, dir, s, LONE + k);
       else if (!stop) // the tracks lie right behind the corner: those who may turn in there wait before it
         for (const f of from.all) for (const d of f.one ? [1] : [1, -1]) {

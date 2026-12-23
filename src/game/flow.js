@@ -143,7 +143,8 @@ export class Flow {
     const stop = e.stop?.[dir];
     p.sig = stop ? { s: p.len + this.trim(e, to) - (e.len - stop.s), cl: stop.cl, ph: stop.ph } : null;
     const N = this.nav.nodes[to];
-    if (against && N.cl) p.sig = { s: Math.max(p.len - (N.deg > 2 ? 5 : 1.6), 0.5), cl: N.cl, ph: this.nav.phase(N, ...p.at(p.len, [0, 0, 0, 0]).slice(2)) }; // the map knows no lights for those who come the other way
+    if (against && N.cl && p.len > 14) p.sig = { s: Math.max(p.len - (N.deg > 2 ? 5 : 1.6), 0.5), cl: N.cl, ph: this.nav.phase(N, ...p.at(p.len, [0, 0, 0, 0]).slice(2)) }; // the map knows no lights for those who come the other way. On a short bit nobody can wait: whoever cannot get across both ends of it stays before it
+    p.tracks = this.nav.trams?.across(p) ?? null;
     this.pieces.set(key, p);
     return p;
   }
@@ -194,6 +195,7 @@ export class Flow {
     p.wide = d / (2 * Math.sin(Math.max(Math.abs(ang), 0.02) / 2)); // the radius
     p.hits = new Map();
     const a1 = this.lanes(A.e, A.dir), b1 = this.lanes(B.e, B.dir);
+    p.tracks = this.nav.trams?.across(p) ?? null;
     p.merge = this.nav.nodes[A.node].deg <= 2 && (a1.n - a1.lo > b1.n - b1.lo || a1.hi - a1.lo > b1.hi - b1.lo); // fewer lanes from here on
     this.pieces.set(key, p);
     return p;
@@ -224,7 +226,7 @@ export class Flow {
     const room = e.free[1] - e.free[0] + 2;
     return e.one ? room > 3.5 : room > 6.3;
   }
-  /** How far a bus that is in this street can still go, up to 700 metres, and the same for a trolley under its wires. */
+  /** How far a bus that is in this street can still go, up to 700 metres, and the same for a trolley under its wires. 0 where it would sooner or later come to a street with no way out for it. */
   reach(e, dir, wired) {
     const far = (this.far ??= [this.measure(0), this.measure(1)])[wired ? 1 : 0];
     return far.get(id(e, dir)) || 0;
@@ -237,9 +239,13 @@ export class Flow {
       const [, , dx, dz] = nav.at(w.e, w.e.len - 0.1, w.dir);
       w.on = this.onward(w.e, w.dir).filter((o) => o.e !== w.e && this.fits(o.e, o.dir, wired) && (([, , x, z]) => dx * x + dz * z)(nav.at(o.e, 0.1, o.dir)) > -0.4).map((o) => id(o.e, o.dir));
     }
+    for (let more = true; more; ) {
+      more = false;
+      for (const w of all) if (far.get(w.key) && !w.on.some((o) => far.get(o))) far.set(w.key, 0), (more = true);
+    }
     for (let k = 0, more = true; more && k < 80; k++) {
       more = false;
-      for (const w of all) {
+      for (const w of all) if (far.get(w.key)) {
         let best = 0;
         for (const o of w.on) best = Math.max(best, far.get(o));
         const d = Math.min(700, w.e.len + best);
@@ -259,7 +265,7 @@ export class Flow {
     let best = null, bw = 0;
     for (const w of wired ? [true, false] : [false]) {
       for (const o of this.onward(L.e, L.dir)) {
-        if (o.e === L.e || !this.fits(o.e, o.dir, w)) continue;
+        if (o.e === L.e || !this.reach(o.e, o.dir, w)) continue;
         const [, , ox, oz] = this.nav.at(o.e, 0.1, o.dir), dot = dx * ox + dz * oz, { n, own, lo } = this.lanes(o.e, o.dir);
         if (dot < -0.4) continue;
         let M = this.lane(o.e, o.dir, own < 0 ? n - 1 : own), t = this.turn(L, M);
@@ -273,7 +279,8 @@ export class Flow {
   }
   /** Picks the next street from a lane: right turns from the right lane, left turns from the left one. */
   after(L, c) {
-    if (long(c.kind)) return this.line(L, c);
+    const line = long(c.kind) && this.line(L, c);
+    if (line) return line; // else it goes on like a car: a page that takes over a bus in the middle of nowhere has to get it out of there
     const { nav } = this, { n, lo, hi } = this.lanes(L.e, L.dir), top = c.free ? n - 1 : hi;
     const [, , dx, dz] = nav.at(L.e, L.e.len - 0.1, L.dir);
     let best = null, bw = 0;
@@ -285,7 +292,7 @@ export class Flow {
       const [, , ox, oz] = nav.at(o.e, 0.1, o.dir), dot = dx * ox + dz * oz, cross = dx * oz - dz * ox;
       if (!last && dot < -0.8) continue;
       const m = this.lanes(o.e, o.dir);
-      if (!m.n || (!last && !nav.nodes[o.to].out.some((q) => q.e !== o.e && q.e.main && q.e.cls <= 4))) continue;
+      if (!m.n || (!last && !this.leads(o.e, o.dir))) continue;
       const turn = dot > 0.75 || bend ? 0 : Math.sign(cross); // 1 right, -1 left
       let w = [2.4, 2.2, 1.7, 1.1, 0.45, 0.2][o.e.cls] * (o.e.name === L.e.name ? 2.6 : 1) * (turn ? 1 : 2);
       // as many lanes may turn as there are for them on the other side, though half of them stay for those who go on
@@ -313,6 +320,22 @@ export class Flow {
     }
     return best && this.lane(best.o.e, best.o.dir, best.k);
   }
+  /** Can a car that is in this street drive on for ever, or does it only lead to the end of a dead end? */
+  leads(e, dir) {
+    if (!this.open) {
+      const { nav } = this, on = new Map(), open = (this.open = new Set());
+      for (const e of nav.edges) if (e.main && e.cls <= 4) for (const dir of e.one ? [1] : [1, -1]) {
+        const [, , dx, dz] = nav.at(e, e.len - 0.1, dir), out = nav.nodes[dir > 0 ? e.b : e.a].out;
+        open.add(id(e, dir));
+        on.set(id(e, dir), out.filter((o) => o.e !== e && o.e.main && o.e.cls <= 4 && (([, , x, z]) => dx * x + dz * z)(nav.at(o.e, 0.1, o.dir)) >= -0.8).map((o) => id(o.e, o.dir)));
+      }
+      for (let more = true; more; ) {
+        more = false;
+        for (const [k, out] of on) if (open.has(k) && !out.some((o) => open.has(o))) open.delete(k), (more = true);
+      }
+    }
+    return this.open.has(id(e, dir));
+  }
   /** Which ways there are at the end of a street: -1 left, 0 straight on, 1 right, -2 back. In `fork` those that lead straight on, if there are several: how many lanes are to the left of each, and how many it has. */
   ways(L) {
     const { nav } = this, all = (L.e.ends ??= {});
@@ -339,8 +362,20 @@ export class Flow {
     for (const c of p.cars) sum += c.len + 2;
     return Math.min(1, sum / Math.max(p.len, 14));
   }
-  /** Keeps at least two streets planned ahead. */
+  /** Keeps at least two streets planned ahead, and notes where the way runs over the tracks of the tram. */
   plan(c) {
+    this.extend(c);
+    c.rails = null;
+    let at = 0;
+    for (let i = 0; i < c.i; i++) at -= c.route[i].len;
+    for (let i = 0; i < c.route.length; at += c.route[i++].len) if (c.route[i].tracks) for (const { from, to, when } of c.route[i].tracks) {
+      // from, to: metres from where the piece begins on which c is. Tracks between which c does not fit are one place
+      const last = c.rails?.at(-1);
+      if (last && at + from - last.to < c.len + 1.5) (last.to = Math.max(last.to, at + to)), last.when.push(...when);
+      else (c.rails ??= []).push({ from: at + from, to: at + to, when: [...when] });
+    }
+  }
+  extend(c) {
     let last = c.route[c.route.length - 1], far = -c.s;
     c.end = false;
     for (let i = c.i; i < c.route.length; i++) far += c.route[i].len;
@@ -433,7 +468,9 @@ export class Flow {
       const r = Math.random() * sum;
       let a = 0, b = cum.length - 1;
       while (a < b) cum[(a + b) >> 1] < r ? (a = ((a + b) >> 1) + 1) : (b = (a + b) >> 1);
-      const { e, dir } = list[a], l = Math.random() * e.len, [x, z, ex, ez] = nav.at(e, l, dir), dx = player.x - x, dz = player.z - z, d2 = dx * dx + dz * dz;
+      const { e, dir } = list[a];
+      if (!this.leads(e, dir) && !(dir < 0 && e.one)) continue;
+      const l = Math.random() * e.len, [x, z, ex, ez] = nav.at(e, l, dir), dx = player.x - x, dz = player.z - z, d2 = dx * dx + dz * dz;
       if (d2 > FAR * FAR || d2 < (start ? 484 : 4900)) continue;
       // rather on its way towards the cab than leaving, and rather not where they queue already
       if (!start && ex * dx + ez * dz < 0 && Math.random() < 0.5) continue;
@@ -461,7 +498,7 @@ export class Flow {
   make(L, s, o) {
     const kind = o.kind || 0, c = {
       route: [L], i: 0, s, v: 0, kind, look: 0, taxi: o.look === TAXI, len: LENS[kind], hw: HALF[kind], eager: 1, n: this.born++, late: 0,
-      halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, side: 0, pass: null, slip: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, struck: 0, fed: 0, think: 0, x: 0, z: 0, h: 0, way: 0, lean: 0, roll: 0, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0,
+      halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, rails: null, side: 0, pass: null, slip: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, struck: 0, fed: 0, think: 0, x: 0, z: 0, h: 0, way: 0, lean: 0, roll: 0, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0,
       boxes: null, slipOn: null, pass0: 0, round: null, why: '', no: '', done: false, atLight: false, honked: false, free: false, end: false, ...o, // all of them from the start: the same kind of object is what makes this fast
     };
     this.pose(c);
@@ -590,7 +627,15 @@ export class Flow {
       }
       if (P.sig && this.state(P) && s + P.sig.s < wall) wall = s + P.sig.s;
     }
-    let space = wall - T.len - c.len - 1.5;
+    // and the same for tracks so close behind the junction that nobody can wait before them
+    let clear = T.len;
+    if (c.rails) for (const g of c.rails) {
+      const start = c.s + c.len / 2 + dist, end = g.to - start;
+      if (end < 0 || g.from < c.s + c.len / 2 || g.from - start > T.len + c.len + 1) continue; // whoever is on them has to get off them
+      if (this.nav.trams.due(g, this.time, this.across(c, dist + end))) return (c.no = 'tram'), false;
+      clear = Math.max(clear, end);
+    }
+    let space = wall - clear - c.len - 1.5;
     if (space < 60) for (let k = 0; k < m; k += 2) if (rears[k] < wall) space -= rears[k + 1];
     if (space < 0) return (c.no = 'exit'), false;
     // give way: side street to avenue, left turn to oncoming
@@ -618,6 +663,29 @@ export class Flow {
     c.since = undefined;
     (c.boxes ??= []).push([node, T]);
     return true;
+  }
+  /** How many seconds until the whole of c is so many metres on. */
+  across(c, way) {
+    return (way + c.len) / Math.max(c.v, 4, way / 9) + (c.v < 2 ? 2.5 : 1);
+  }
+  /** How much room there is on c's way behind the tracks g: up to the last one who stands, or to a red light. Less than none if somebody stands on them, or before them. */
+  beyond(c, g) {
+    let wall = 1e9, taken = 0;
+    for (const o of this.cabs) if (Math.abs(o.v) < 2.5 && Math.hypot(o.x - c.x, o.z - c.z) < 60) for (let u = g.from - g.to; u < c.len + 4 && u < wall; u += 2) {
+      const [x, z] = this.along(c, g.to - c.s + u, (this.p3 ??= [0, 0, 0, 0]));
+      if (Math.hypot(o.x - x, o.z - z) < 2.3) wall = u - 2.3;
+    }
+    for (let i = c.i, at = -g.to; i < c.route.length && at < 40 && at < wall; at += c.route[i++].len) {
+      const P = c.route[i];
+      for (let q = 0; q < P.cars.length; q++) {
+        const o = P.cars[q], rear = at + P.on[q] - o.len / 2;
+        if (o === c || o.kind === MOTO || (i === c.i && P.on[q] < c.s)) continue;
+        if (o.v < 2.5) wall = Math.min(wall, rear);
+        else if (rear < 40) taken += o.len + 2;
+      }
+      if (P.sig && at + P.sig.s > 0 && this.state(P)) wall = Math.min(wall, at + P.sig.s);
+    }
+    return wall - taken;
   }
   /** Is it in a junction, or not quite out of one? */
   within(c) {
@@ -701,6 +769,7 @@ export class Flow {
     const { n, own } = this.lanes(P.e, P.dir), spot = c.s + Math.max(22, (c.v * c.v) / 3 + 8);
     if (own >= 0 || P.k !== n - 1 || spot < 18 || (P.sig ? P.sig.s : P.len) - spot < 28) return false;
     if (P.cars.some((o, q) => o !== c && P.on[q] > c.s && P.on[q] < spot + 12 && o.v < 5) || this.cabs.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < 20)) return false;
+    if (P.tracks?.some((z) => spot > z.from - 12 && spot < z.to + 12)) return false;
     // whoever is on the way here has to fit in behind it, and not wait in the junction
     let room = spot - c.len / 2 - 2;
     P.cars.forEach((o, q) => o !== c && P.on[q] < c.s && (room -= o.len + 2));
@@ -827,7 +896,16 @@ export class Flow {
       const w = pull * (1 - r * r * r * r - q * q);
       if (w < a) (a = w), (c.why = why);
     };
-    let run = -c.s, lead = null, gapTo = 1e9, bar = null, held = false, ahead = null, room = 1e9; // bar: how far to the last stop line on the way, held: the light there is red, ahead: the next in this lane, for whom rides past them
+    let run = -c.s, lead = null, gapTo = 1e9, bar = null, held = false, ahead = null, room = 1e9, over = -1e9; // over: how far to the end of the tracks that it is just crossing, bar: how far to the last stop line on the way, held: the light there is red, ahead: the next in this lane, for whom rides past them
+    // the tram does not stop: nobody waits on its tracks, or crosses them when it is near
+    const gap = c.hw + 0.5; // before tracks: the corner of a wide one gets there first
+    if (c.rails) for (const g of c.rails) {
+      const d = g.from - c.s - half - gap;
+      if (d > reach || g.to < c.s - half) continue;
+      if (d < -gap || c.v * c.v > 10 * (d + gap)) { over = g.to - c.s; continue; } // on them already, or too fast to stop before them
+      const due = this.nav.trams.due(g, this.time, this.across(c, d + g.to - g.from));
+      if (due || this.beyond(c, g) < c.len + 1) follow(Math.max(d, 0.05) + 0.5, 0, 0.7, 'tracks'), (c.atLight ||= due);
+    }
     for (let i = c.i; i < c.route.length && run < reach + 25; i++) {
       const Q = c.route[i];
       if (i > c.i) wish = Math.min(wish, Math.sqrt(Q.v * Q.v * c.eager ** 2 + 2 * brakes * Math.max(0, run - 1)));
@@ -848,7 +926,7 @@ export class Flow {
         if (Q.sig) {
           const d = run + Q.sig.s - half + (c.slip ? 1.5 : 0), st = this.state(Q);
           if (d > -1.2) (bar = d), (held ||= st === 2);
-          if (d > -1.2 && d < reach + 12) {
+          if (d > -1.2 && d < reach + 12 && d + half - c.len > over) { // rather over the line than on the tracks
             if (st === 2 || (st === 1 && d > (c.v * c.v) / 7)) follow(Math.max(d, 0.05) + 0.6, 0, 0.7, 'light'), (c.atLight = d < 40);
           }
         }
@@ -856,8 +934,9 @@ export class Flow {
         if (!T && !c.end) break; // simply not planned that far yet
         if (!T) follow(Math.max(left - half - 3, 0.05), 0, 0.8, 'end'), (c.done = true);
         else if (left - half < reach) {
-          const N = this.nav.nodes[T.node], line = bar ?? left - half - 0.6;
-          if ((N.deg > 2 || T.merge) && !held && left < half + Math.max(7, (c.v * c.v) / 4.4 + 5) && !this.mayEnter(c, T, left - half, 0, this.within(c) ? 2 : 0)) follow(Math.max(line > 0 ? line : left - half - 0.3, 0.05) + 0.4, 0, 0.6, 'junction ' + c.no);
+          const N = this.nav.nodes[T.node], g = c.rails?.find((g) => g.from - c.s < left && g.to - c.s > left - c.len - 1), rail = g && g.from - c.s - half > 0 ? g.from - c.s - half - gap : 1e9; // tracks right before it: one waits before those
+          const line = Math.min(bar ?? left - half - 0.6, rail);
+          if ((N.deg > 2 || T.merge) && !held && Math.min(left - half, rail) < Math.max(7, (c.v * c.v) / 4.4 + 5) && !this.mayEnter(c, T, left - half, 0, this.within(c) || over > 0 ? 2 : 0)) follow(Math.max(line > 0 ? line : left - half - 0.3, 0.05) + 0.4, 0, 0.6, 'junction ' + c.no);
         }
         if (T && this.nav.nodes[T.node].deg > 2) bar = null; // that line was for this junction
       }

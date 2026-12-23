@@ -84,3 +84,72 @@ test('cars wait for it at a crossing', { skip }, () => {
   }
   assert.ok(passed > 40 && waited > 10, `${passed} passed, waited ${waited / 10} s`);
 });
+test('there is a light before every spot where it crosses a street, whichever way one comes', { skip }, () => {
+  // when it is over that spot, in whole seconds
+  const over = new Map(data.tram.over.map((o) => [o, []]));
+  for (let t = 0; t < EVERY; t++) for (const o of T.at(t)) for (const [k, list] of over) if (o.line === k[1] && o.s > k[2] / 10 + 0.5 && o.s < k[3] / 10 + LONG - 0.5) list.push(t);
+  let ways = 0;
+  for (const [[i, , , , e0, e1], when] of over) {
+    const e = nav.edges[i];
+    if (!e.main || e.cls > 4) continue;
+    for (const dir of e.one ? [1] : [1, -1]) {
+      // back from the tracks, street by street, until there is a light everywhere
+      const todo = [[e, dir, dir > 0 ? e0 / 10 : e.len - e1 / 10, 0]], done = new Set();
+      while (todo.length) {
+        const [f, d, end, gone] = todo.sort((a, b) => b[3] - a[3]).pop(), stop = f.stop?.[d];
+        if (stop && stop.s <= end + 0.01) {
+          ways++;
+          for (const t of when) assert.equal(lightState(stop.cl, stop.ph, t), 2, `${nav.names[f.name][0]} #${f.i}, ${(gone + end - stop.s).toFixed(0)} m before the tracks in #${i}, is open at ${t}`);
+          continue;
+        }
+        assert.ok(gone + end < 110, `no light for ${(gone + end).toFixed(0)} m before the tracks in ${nav.names[e.name][0]} #${i}, from ${nav.names[f.name][0]} #${f.i}`);
+        const n = d > 0 ? f.a : f.b, [, , dx, dz] = nav.at(f, 0.1, d);
+        for (const g of nav.nodes[n].all) for (const b of g.one ? [1] : [1, -1]) {
+          if (g === f || !g.main || g.cls > 4 || (b > 0 ? g.b : g.a) !== n || done.has(g.i * b)) continue;
+          const [, , x, z] = nav.at(g, g.len - 0.1, b);
+          if (x * dx + z * dz > -0.8) done.add(g.i * b), todo.push([g, b, g.len, gone + end]);
+        }
+      }
+    }
+  }
+  assert.ok(ways > 60, `${ways}`);
+});
+test('a queue behind the tracks: nobody waits on them', { skip }, () => {
+  const f = new Flow(nav, 0);
+  let tried = 0;
+  for (const [i] of data.tram.over) for (const dir of [1, -1]) {
+    const e = nav.edges[i], { n, lo } = f.lanes(e, dir);
+    if (!e.main || e.cls > 4 || n <= lo) continue;
+    const lanes = Array.from({ length: n - lo }, (_, k) => f.lane(e, dir, lo + k)), L = lanes[0], from = L.tracks?.[0].from;
+    if (!lanes.every((l) => l.tracks?.length === 1 && l.tracks[0].from > 10 && l.len - l.tracks[0].to > 4)) continue;
+    tried++, f.clear(), (f.time = now);
+    // in every lane somebody stands so close behind them that no car fits in between
+    const cabs = lanes.map((l) => { const [x, z, tx, tz] = l.at(l.tracks[0].to + 3.5, [0, 0, 0, 0]); return { x, z, h: Math.atan2(tz, tx), v: 0 }; });
+    const c = f.make(L, 3, { think: 0 });
+    f.plan(c), f.add(c), (f.cabs = cabs);
+    for (let k = 0; k < 500; k++) (f.time += 0.1), f.step(0.1, cabs, 0), assert.ok(c.route[c.i].e === e && c.s + c.len / 2 < c.route[c.i].tracks[0].from, `it is on the tracks in ${nav.names[e.name][0]}`);
+    assert.ok(c.s + c.len / 2 > from - 8, 'it does not come up to them');
+    // and as soon as there is room it goes, unless a tram is due
+    f.cabs = [];
+    for (let k = 0; k < 900 && c.route[c.i].e === e && c.s - c.len / 2 < c.route[c.i].tracks[0].to; k++) (f.time += 0.1), f.step(0.1, cabs, 0);
+    assert.ok(c.route[c.i].e !== e || c.s - c.len / 2 >= c.route[c.i].tracks[0].to, `it still waits in ${nav.names[e.name][0]}`);
+  }
+  assert.ok(tried > 2, `${tried}`);
+});
+test('it hits nobody in the busiest hour, but for a scratch', { skip, timeout: 120_000 }, () => {
+  const random = Math.random, places = [];
+  let seed = 3, hit = 0;
+  Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (const [, l, s0, s1] of data.tram.over) { const [x, z] = T.lines[l].rail.at((s0 + s1) / 20); if (!places.some((p) => Math.hypot(p[0] - x, p[1] - z) < 160)) places.push([x, z]); }
+  for (const [x, z] of places) {
+    const f = new Flow(nav, 90), at = nav.nearest(x, z, 200, (e) => e.main && e.cls < 5), me = { x: at.x, z: at.z, h: 0, v: 0, fresh: true }, under = new Set();
+    for (let k = 1; k <= 1500; k++) {
+      (f.time = now + 60 + k / 10), f.fill([me], 18), f.step(0.1, [me], 0);
+      if (k % 2) continue;
+      for (const o of T.at(f.time)) for (const [px, pz] of T.parts(o)) if (Math.hypot(px - x, pz - z) < 190) for (const c of f.around(px, pz)) if (Math.hypot(c.x - px, c.z - pz) < 1.8) under.add(c); // the middle of a car within the tram
+    }
+    hit += under.size;
+  }
+  Math.random = random;
+  assert.ok(hit < 2, `${hit} cars were run over at ${places.length} crossings`);
+});
