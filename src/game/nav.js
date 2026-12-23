@@ -13,6 +13,19 @@ export class Nav {
     return this.read(g, p);
   }
 
+  /** Where the buses stop. A page is in no hurry for that. */
+  loadStops() {
+    return load('map/stops.json', 'json').then((l) => this.serve(l), () => {});
+  }
+  /** stops.json, already read: the stops of buses and trolleys by street and direction, as in `id` of flow.js. Without it they drive past them. */
+  serve(list) {
+    this.halts = new Map();
+    for (const [i, side, d, x, z, , , said] of list) {
+      const e = this.edges[i], key = side > 0 ? i : -1 - i, lines = said.split(' '), all = this.halts.get(key) || this.halts.set(key, []).get(key);
+      all.push({ s: side > 0 ? d / 10 : e.len - d / 10, x: x / 10, z: z / 10, bus: lines.some((l) => !l.endsWith('*')), wired: !said || lines.some((l) => l.endsWith('*')) });
+    }
+    return this;
+  }
   /** graph.json and places.json, already read: tools/robots.mts has no page to fetch them from. */
   read(g, p) {
     this.names = g.names;
@@ -40,7 +53,7 @@ export class Nav {
       return e;
     });
     this.lights();
-    this.trams = null;
+    this.trams = this.halts = null;
     lay(g.tram, this);
     this.places = p;
     this.boundary = [];

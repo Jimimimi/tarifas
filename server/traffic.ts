@@ -23,7 +23,7 @@ const RUSH = 60; // tries at once to put a car around somebody who has just got 
 
 export function streets() {
   const read = (f: string) => JSON.parse(readFileSync(new URL(`../public/map/${f}.json`, import.meta.url), 'utf8'));
-  return new Nav().read(read('graph'), read('places'));
+  return new Nav().read(read('graph'), read('places')).serve(read('stops'));
 }
 
 export class Streets {

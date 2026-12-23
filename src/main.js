@@ -362,6 +362,7 @@ function tick(dt, now) {
       wasReady = true;
       if (!door.open) hud.ready(), record.note('ready');
       licence.ready();
+      void nav.loadStops();
     }
   }
   car.gaze = car.h - gaze.yaw;
