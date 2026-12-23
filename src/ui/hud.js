@@ -487,7 +487,7 @@ export class PaperMap {
     this.c = el('canvas', 'map');
     this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
     this.spot.setAttribute('role', 'dialog');
-    this.shut = el('button', 'shut', '✕ Κλείσιμο<kbd class="for-keys">M</kbd>');
+    this.shut = el('button', 'fold', '✕ Κλείσιμο<kbd class="for-keys">M</kbd>');
     // at the touch: with another finger on the pedals phones never make a click of it
     for (const b of [this.spot.lastChild, this.shut]) b.onclick = b.onpointerdown = () => this.toggle(false);
     root.append(this.c, this.spot, this.shut);
