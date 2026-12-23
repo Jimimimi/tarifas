@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUS, Flow, LENS } from '../src/game/flow.js';
-import { pack, unpack } from '../src/game/wire.js';
+import { LIT, pack, unpack } from '../src/game/wire.js';
 import { type Driver, Streets, streets } from './traffic';
 
 const nav = streets();
@@ -9,7 +9,7 @@ const at = (x: number, z: number) => nav.nearest(x, z, 400, (e: { main: boolean;
 const driver = (id: string, x: number, z: number, o: Partial<Driver> = {}): Driver => ({ id, ...(({ x, z }) => ({ x, z }))(at(x, z)), h: 0, v: 0, here: true, ...o });
 /** A page that only listens. */
 function page() {
-  const cars = new Map<number, { x: number; z: number; v: number; kind: number; look: number }>();
+  const cars = new Map<number, { x: number; z: number; v: number; kind: number; look: number; lit?: number }>();
   let bytes = 0;
   return {
     cars,
@@ -70,6 +70,68 @@ test('a cab that stands in a lane is in the way for everybody', () => {
     if (d < 15) near++;
   });
   assert.ok(near > 50 && inside < 30, `somebody near for ${near / 10} s, in the middle of it for ${inside / 10} s`); // going round it they may brush it
+});
+const HAZARD = LIT.left | LIT.right;
+/** Somebody has stopped at the kerb near this driver, and no other car honks at them. */
+function halted(d: Driver) {
+  const r = run([d], 5, (s) => s.flow.cars.forEach((c: any) => (c.temper = 1e9))), flow = r.s.flow as any;
+  for (let k = 0; k < 90 && !flow.halts.some((c: any) => c.halt === 2); k++) (r.s.pages.get(d.id) as any).rest = Math.min((r.s.pages.get(d.id) as any).rest, flow.halts.length ? 99 : 0), (d.h = k / 4), r.go(1); // looks around, it is always somebody ahead
+  const c = flow.halts.find((c: any) => c.halt === 2);
+  assert.ok(c, 'nobody has stopped');
+  return { ...r, c, flow };
+}
+test('who stands at the kerb blinks for everybody, and goes when somebody behind honks three times', () => {
+  const d = driver('a', 73, 40, { horn: false }), { c, go, pages: [page] } = halted(d), lit = () => page.cars.get(c.id)?.lit;
+  const honk = (secs = 0.2) => ((d.horn = true), go(secs), (d.horn = false), go(0.6)), behind = (m: number) => Object.assign(d, { x: c.x - Math.cos(c.h) * m, z: c.z - Math.sin(c.h) * m, h: c.h, v: 0 });
+  behind(45), (c.left = 80), go(1);
+  assert.ok(lit() === HAZARD && c.v === 0);
+  honk(), honk(), honk(), honk();
+  assert.equal(lit(), HAZARD, 'that was too far away');
+  behind(11), go(1), honk(), go(2);
+  assert.equal(lit(), HAZARD, 'once is not enough');
+  go(8), honk(9), go(8);
+  assert.equal(lit(), HAZARD, 'nor is once for a long time');
+  honk(), honk(), honk();
+  assert.equal(lit(), LIT.left);
+  go(8);
+  assert.ok(c.halt === 0 && c.v > 1 && lit() !== HAZARD, `${c.v.toFixed(1)} m/s`);
+});
+test('two drivers can honk somebody away together', () => {
+  const d = driver('a', 73, 40, { horn: false }), { s, c, go } = halted(d);
+  Object.assign(d, { x: c.x - Math.cos(c.h) * 11, z: c.z - Math.sin(c.h) * 11, h: c.h }), (c.left = 80), go(1);
+  s.flow.honk({ x: c.x - Math.cos(c.h) * 20, z: c.z - Math.sin(c.h) * 20, h: c.h });
+  for (let k = 0; k < 2; k++) (d.horn = true), go(0.2), (d.horn = false), go(0.4);
+  assert.equal(c.halt, 3);
+});
+test('they stop only where they may, never two together, leave by themselves, and nobody waits behind them for ever', { timeout: 120_000 }, () => {
+  let stops = 0, passed = 0;
+  for (const [x, z] of [[73, 40], [1160, -1387], [600, -2300], [-114, -483]]) {
+    const since = new Map<any, number>(), round = new Set();
+    let k = 0;
+    const d = driver('a', x, z);
+    run([d], 260, (s) => {
+      const flow = s.flow as any, p = s.pages.get('a') as any;
+      d.h = ++k / 40;
+      if (k % 400 === 0) p.rest = 0;
+      const now = flow.halts.filter((c: any) => c.halt === 2);
+      for (const c of since.keys()) if (!now.includes(c)) since.delete(c);
+      now.forEach((c: any, i: number) => {
+        if (!since.has(c)) {
+          const P = c.route[c.i], { own, n } = flow.lanes(P.e, P.dir);
+          since.set(c, k), stops++;
+          assert.ok(P.lane && c.s > 14 && (P.sig?.s ?? P.len) - c.s > 24 && own < 0 && P.k === n - 1 && (c.kind < 3 || c.kind === 5), `stops at ${c.s.toFixed(0)} of ${P.len.toFixed(0)} m`);
+        }
+        assert.ok(k - since.get(c)! < 920, `has been there for ${(k - since.get(c)!) / 10} s`);
+        for (let q = 0; q < i; q++) assert.ok(Math.hypot(c.x - now[q].x, c.z - now[q].z) > 180, 'two of them close together');
+      });
+      for (const c of flow.cars) {
+        if (c.round?.halt && c.pass !== null) round.add(c);
+        if (c.why === 'cab' && c.stuck > 60) assert.ok(Math.hypot(c.x - p.x, c.z - p.z) < 25, 'has waited for a minute');
+      }
+    });
+    passed += round.size;
+  }
+  assert.ok(stops > 5 && passed > 1, `${stops} stops, ${passed} went round`);
 });
 test('nobody stands inside a cab that has just been given out', () => {
   const d = driver('a', 73, 40, { here: false }), { s, go } = run([d], 15);
