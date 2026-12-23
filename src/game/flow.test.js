@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
-import { BUS, COACH, Flow, HALF, LENS, MOTO, TROLLEY, USUAL } from './flow.js';
+import { BUS, COACH, Flow, HALF, LENS, MOTO, POLICE, TROLLEY, USUAL } from './flow.js';
 import { Nav, lightState } from './nav.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../public/map/${f}.json`, import.meta.url), 'utf8'));
@@ -135,6 +135,13 @@ test('two lights in a row: the longest bus finds a moment at which both let it g
     }
   }
   assert.ok(pairs > 50, `${pairs}`);
+});
+
+test('no taxis drive by: every one in town is a player', () => {
+  const flow = new Flow(nav, 0), e = nav.edges.find((e) => e.main && e.cls === 2 && !e.one), p = { x: 0, z: 0, long: 0, want: 80 }, looks = new Map();
+  for (const hour of [1, 8, 13, 21]) for (let k = 0; k < 2000; k++) { const { look, taxi } = flow.kind(e, 1, hour, p); assert.ok(!taxi); looks.set(look, (looks.get(look) || 0) + 1); }
+  assert.deepEqual([...looks.keys()].sort(), [POLICE, undefined]);
+  assert.ok(looks.get(POLICE) < 160, 'and they are not all police instead');
 });
 
 test('every kind has a length and a width', () => {

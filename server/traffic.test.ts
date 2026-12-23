@@ -93,8 +93,16 @@ test('who stands at the kerb blinks for everybody, and goes when somebody behind
   assert.equal(lit(), HAZARD, 'nor is once for a long time');
   honk(), honk(), honk();
   assert.equal(lit(), LIT.left);
-  go(8);
-  assert.ok(c.halt === 0 && c.v > 1 && lit() !== HAZARD, `${c.v.toFixed(1)} m/s`);
+  const { x, z } = c;
+  go(10);
+  assert.ok(c.halt === 0 && Math.hypot(c.x - x, c.z - z) > 5 && lit() !== HAZARD, `${Math.hypot(c.x - x, c.z - z).toFixed(1)} m away`);
+});
+test('it goes for somebody who honks right at its bumper too', () => {
+  const d = driver('a', 73, 40, { horn: false }), { c, go } = halted(d), { x, z } = c, far = c.len / 2 + 2.3 + 0.1;
+  Object.assign(d, { x: x - Math.cos(c.h) * far, z: z - Math.sin(c.h) * far, h: c.h, v: 0 }), (c.left = 80), go(1);
+  for (let k = 0; k < 3; k++) (d.horn = true), go(0.2), (d.horn = false), go(0.6);
+  go(12);
+  assert.ok(Math.hypot(c.x - x, c.z - z) > 5, `${Math.hypot(c.x - x, c.z - z).toFixed(1)} m away`);
 });
 test('two drivers can honk somebody away together', () => {
   const d = driver('a', 73, 40, { horn: false }), { s, c, go } = halted(d);

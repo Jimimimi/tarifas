@@ -1,15 +1,15 @@
 // The other cars: in the city they are the same for everybody and the city says where they are, in the menu and without a connection they are our own.
 import * as THREE from 'three';
-import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TAXI, TROLLEY, VAN } from '../game/flow.js';
+import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TROLLEY, VAN } from '../game/flow.js';
 import { LIT } from '../game/wire.js';
 import { Hazards } from './hazard.js';
 import { POLES, says } from './heavy.js';
 import { delay, easing, heard, settle, turn, where } from './track.js';
-import { paintOf, TAXI as YELLOW } from './vehicles.js';
+import { paintOf } from './vehicles.js';
 
 const _m = new THREE.Matrix4(), _t = new THREE.Matrix4(), _s = new THREE.Matrix4(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _d = new THREE.Vector3();
 const SALOON = new THREE.Color(0x060607), WHITE = new THREE.Color(0xf0f0ec), PLAIN = [VAN, LORRY, REFUSE]; // those that are white as a rule
-const paint = ({ look, kind }) => (look === TAXI ? YELLOW : look === BLACK ? SALOON : look === POLICE || (PLAIN.includes(kind) && look % 9) ? WHITE : paintOf(look));
+const paint = ({ look, kind }) => (look === BLACK ? SALOON : look === POLICE || (PLAIN.includes(kind) && look % 9) ? WHITE : paintOf(look));
 const FORCE = 63; // what a police car has in place of a licence
 const STYLE = { [TROLLEY]: 1, [COACH]: 2, [LORRY]: 3, [REFUSE]: 4 };
 const HERE = 45; // metres: whoever is as near as that is drawn even behind one's back, for their shadow and for a quick look round
@@ -41,7 +41,7 @@ export class Traffic extends Flow {
     this.late = Math.max(late, this.late - 1.5);
     for (const id of gone) this.byId.delete(id);
     for (const { id, kind, look } of fresh) this.byId.set(id, {
-      id, kind, look, taxi: look === TAXI, len: LENS[kind], hw: HALF[kind], track: [], ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, spin: 0, roll: 0, brake: 0, blink: 0, struck: 0, said: 0,
+      id, kind, look, len: LENS[kind], hw: HALF[kind], track: [], ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, spin: 0, roll: 0, brake: 0, blink: 0, struck: 0, said: 0,
     });
     for (const { id, x, z, h, v, lit } of moved) {
       const c = this.byId.get(id), last = c?.track.at(-1), place = { t: now, x, z, h, v };
@@ -93,7 +93,7 @@ export class Traffic extends Flow {
     if (!hit) return;
     const { e, s } = hit, [cx, cz, dx, dz] = nav.at(e, s, 1), dir = dx * Math.cos(h) + dz * Math.sin(h) > 0 ? 1 : -1, all = dir > 0 || !e.one ? (dir > 0 ? e.fwd : e.bwd) : e.contra === null ? [] : [e.contra], off = dir * ((z - cz) * dx - (x - cx) * dz);
     if (!all.length) return;
-    const k = all.reduce((b, l, i) => (Math.abs(l - off) < Math.abs(all[b] - off) ? i : b), 0), L = this.lane(e, dir, k), free = kind >= VAN || kind === MOTO || look >= TAXI;
+    const k = all.reduce((b, l, i) => (Math.abs(l - off) < Math.abs(all[b] - off) ? i : b), 0), L = this.lane(e, dir, k), free = kind >= VAN || kind === MOTO || look >= BLACK;
     const c = this.make(L, Math.max(0, Math.min(L.len, (dir > 0 ? s : e.len - s) - this.trim(e, dir > 0 ? e.a : e.b))), { kind, look, v, free, side: Math.max(-2, Math.min(2, off - all[k])) });
     if (this.around(c.x, c.z).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < (o.route[o.i] === L ? (o.len + c.len) / 2 : 2))) return;
     this.plan(c);
@@ -208,7 +208,7 @@ export class Traffic extends Flow {
       p.mesh.setMatrixAt(i, _m);
       if (on && c.blink === BOTH) this.hazards.add(c, _m);
       this.shade.setMatrixAt(shades++, c.len > 5 ? _t.copy(_m).multiply(_s.makeScale((c.len + 0.5) / 5.1, 1, (c.hw * 2 + 0.7) / 2.5)) : _m);
-      // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
+      // last number: 1 for a taxi, which is always another player's, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
       const own = c.look === POLICE ? 1 + 32 * FORCE : (c.taxi ? 1 : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0);
       p.state.array.set([c.lights, c.brake, c.spin % 6.2832, own + (on ? (c.blink === BOTH ? 6 : c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
       if (p.more) {

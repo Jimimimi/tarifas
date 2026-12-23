@@ -47,7 +47,7 @@ const CELL = 80; // metres: nobody looks further than this for whoever may be in
 const NEAR = 380; // metres from a driver: the cars that count as theirs
 const FAR = 345; // metres: none comes into being further away
 const CLOSE = 160; // metres: beyond that nobody sees whether somebody moves ten times a second or five
-export const TAXI = 1000, BLACK = 1001, POLICE = 1002; // looks besides the thousand ordinary ones
+export const BLACK = 1001, POLICE = 1002; // looks besides the thousand ordinary ones. None of them is a taxi: every one in town is driven by a player
 // Kinds. 0 to 2 are the cars of actors/vehicles.js. TRUCK is the scrap collector's, VAN brings parcels, LORRY has a box behind the cab, REFUSE takes the rubbish away at night.
 export const MOTO = 3, TRUCK = 4, VAN = 5, LORRY = 6, REFUSE = 7, BUS = 8, TROLLEY = 9, COACH = 10;
 export const LENS = [4.68, 4.1, 4.7, 1.9, 4.5, 5.7, 7.2, 8.2, 12, 12, 12]; // metres, by kind
@@ -443,7 +443,7 @@ export class Flow {
   watched(x, z, drivers, but) {
     return drivers.some((p) => p !== but && this.seen(x, z, p) && !this.behind(x, z, p));
   }
-  /** What drives by at this hour: parcels and goods by day, the refuse lorry and more taxis at night. Buses where they fit and can go on, most of them where they have a lane of their own. */
+  /** What drives by at this hour: parcels and goods by day, the refuse lorry at night. Buses where they fit and can go on, most of them where they have a lane of their own. */
   kind(e, dir, hour, p) {
     const night = hour < 5.5 || hour > 22.5, day = hour > 7 && hour < 20, r = Math.random();
     if (e.cls < 4 && p.long < p.want * BUSES && r < (this.lanes(e, dir).own < 0 ? 0.09 : 0.2) * (night ? 0.25 : 1)) {
@@ -455,8 +455,7 @@ export class Flow {
     if (day && v < 0.31) return { kind: VAN };
     if (day && e.cls < 4 && v < 0.345) return { kind: LORRY };
     if (night && v < 0.15) return { kind: REFUSE, eager: 0.5 };
-    if (v > (night ? 0.7 : 0.84)) return { kind: 0, look: TAXI };
-    if (v > (night ? 0.69 : 0.833)) return { kind: 0, look: POLICE };
+    if (v > (night ? 0.99 : 0.993)) return { kind: 0, look: POLICE };
     const u = Math.random();
     return { kind: u < 0.45 ? 0 : u < 0.78 ? 1 : 2 };
   }
@@ -475,7 +474,7 @@ export class Flow {
       // rather on its way towards the cab than leaving, and rather not where they queue already
       if (!start && ex * dx + ez * dz < 0 && Math.random() < 0.5) continue;
       const o = this.kind(e, dir, hour, player), v = Math.floor(Math.random() * 1000), len = LENS[o.kind], m = this.lanes(e, dir);
-      const free = long(o.kind) || o.kind === MOTO || o.look === TAXI || o.look === POLICE || Math.random() < 0.1; // who may use the lane of the buses, and who does it all the same
+      const free = long(o.kind) || o.kind === MOTO || o.look === POLICE || Math.random() < 0.1; // who may use the lane of the buses, and who does it all the same
       const k = long(o.kind) ? m.n - 1 : m.lo + Math.floor(Math.random() * ((free ? m.n - 1 : m.hi) - m.lo + 1));
       if (this.full(e, dir, k) > 0.5) continue;
       const L = this.lane(e, dir, k), s = clamp(l, len / 2 + 1, L.len - len / 2 - 1);
@@ -497,7 +496,7 @@ export class Flow {
   /** A car in a lane, not in the street yet. */
   make(L, s, o) {
     const kind = o.kind || 0, c = {
-      route: [L], i: 0, s, v: 0, kind, look: 0, taxi: o.look === TAXI, len: LENS[kind], hw: HALF[kind], eager: 1, n: this.born++, late: 0,
+      route: [L], i: 0, s, v: 0, kind, look: 0, len: LENS[kind], hw: HALF[kind], eager: 1, n: this.born++, late: 0,
       halt: 0, spot: 0, berth: 0, left: 0, heard: -99, before: -99, reply: 0, temper: 0, got: 0, rails: null, side: 0, pass: null, slip: null, wait: 0, spin: 0, brake: 0, blink: 0, stuck: 0, struck: 0, fed: 0, think: 0, x: 0, z: 0, h: 0, way: 0, lean: 0, roll: 0, ahead: 0, beat: 0, queued: 0, since: undefined, pd: undefined, id: undefined, honk: 0,
       boxes: null, slipOn: null, pass0: 0, round: null, why: '', no: '', done: false, atLight: false, honked: false, free: false, end: false, ...o, // all of them from the start: the same kind of object is what makes this fast
     };
@@ -794,13 +793,13 @@ export class Flow {
     else if (this.free(c)) c.halt = 0;
     else c.left = 0.3;
   }
-  /** Can it get back into the middle of its lane, or is somebody just coming past? */
+  /** Can it get back into the middle of its lane, or is somebody just coming past? Whoever stands behind it, at its bumper even, is not in the way: it leaves forwards. */
   free(c) {
     const cs = Math.cos(c.way), sn = Math.sin(c.way);
     const clear = (o) => {
       const dx = o.x - c.x, dz = o.z - c.z, u = dx * cs + dz * sn, half = (c.len + (o.len || 4.6)) / 2;
       if (o === c || Math.abs(dz * cs - dx * sn + c.side) > c.hw + (o.hw ?? 0.9) + 0.15 || u > half + 0.5) return true;
-      return -u - half > (o.v > 0.7 ? 3 + o.v * 1.8 : 0.3);
+      return -u - half > (o.v > 0.7 ? 3 + o.v * 1.8 : -0.4);
     };
     return this.around(c.x, c.z).every(clear) && this.cabs.every(clear);
   }
