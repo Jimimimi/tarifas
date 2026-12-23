@@ -67,14 +67,14 @@ renderer.toneMapping = THREE.AgXToneMapping;
   record.note('picture', { level: LEVEL, card: String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 90) });
 }
 // The graphics card can take everything back, and what it held cannot be sent to it twice: the page starts over, and the shift goes on from the menu.
-let front = 0; // since when the page is in sight
+let front = 0, began = Infinity; // since when the page is in sight, and the game ready
 document.addEventListener('visibilitychange', () => (front = performance.now()));
 canvas.addEventListener('webglcontextlost', () => {
   const now = performance.now();
   record.fault('picture', 'context lost');
   // phones take it from a page left in the background. Otherwise this was too much for the machine.
   if (document.hidden) document.addEventListener('visibilitychange', restart, { once: true });
-  else if ((front && now - front < 5000) || lower() || now > 30_000) restart();
+  else if ((front && now - front < 5000) || lower() || now - began > 30_000) restart();
   else hud.broken();
 });
 renderer.shadowMap.enabled = true;
@@ -374,8 +374,9 @@ function tick(dt, now) {
     const near = [...city.chunks.values()].filter((c) => c.detail === 'on').length;
     city.most = Math.max(city.most || 1, city.pending);
     for (const o of [hud, licence]) o.progress(Math.min(0.99, 1 - city.pending / city.most));
-    if (warm && near > Q.detail / 80 && city.pending < 3) {
+    if (warm && near >= Math.max(1, Math.floor(Q.detail / 80)) && city.pending < 3) { // in the middle of a block a phone needs no other
       wasReady = true;
+      began = now;
       if (!door.open) hud.ready(), record.note('ready');
       licence.ready();
       void nav.loadStops();

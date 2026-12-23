@@ -417,7 +417,8 @@ export class View {
 
   resize() {
     // the canvas has every pixel of the screen; the street may be drawn smaller and enlarged at the end
-    const w = innerWidth, h = innerHeight, full = Math.min(devicePixelRatio, 2), pr = Math.min(full, Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h)))) * this.scale;
+    const w = innerWidth, h = innerHeight, upTo = (n) => Math.sqrt((n || Infinity) / (w * h)), full = Math.min(devicePixelRatio, 2, upTo(this.q.screen));
+    const pr = Math.min(full, upTo(this.q.most), Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h)))) * this.scale;
     const out = this.scale < 0.79 ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
     this.renderer.setPixelRatio(out);
     this.renderer.setSize(w, h, false);
