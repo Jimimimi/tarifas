@@ -50,6 +50,13 @@
       "when": 1798011362514,
       "tag": "0006_passes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798019681689,
+      "tag": "0007_news",
+      "breakpoints": true
     }
   ]
 }

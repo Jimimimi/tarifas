@@ -8,6 +8,7 @@ import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } 
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
+const NEWS = 1 / 3, FRESH = 3600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
 const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const all = (o) => Object.values(o).flat();
@@ -201,11 +202,16 @@ export class Talk {
     this.opened = JSON.parse(localStorage.getItem('tarifas-opened') || '[]'); // what was asked lately, on earlier shifts too
     this.tales = JSON.parse(localStorage.getItem('tarifas-tales') || '[]');
     this.log = []; // how long each step took, for tuning
-    this.openers = { greek: OPENERS, tourist: OPENERS_EN };
+    this.openers = { greek: OPENERS, tourist: OPENERS_EN, news: [] };
     ready = fares.g.record.ready;
-    fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k].length) this.openers[k] = v[k]; }).catch(() => {}); // else the ones the game came with
+    this.learn();
     this.ready = this.friend().then(() => this.bought()).then(() => this.look());
     ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
+  }
+  /** What passengers may bring up. If nobody answers, what the game came with. */
+  learn() {
+    this.learnt = performance.now();
+    fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k]?.length) this.openers[k] = v[k]; }).catch(() => {});
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
   async friend() {
@@ -407,11 +413,13 @@ export class Talk {
   }
   /** The passenger brings something up. */
   open(R) {
-    const c = this.f.scene(), pool = this.openers[R.tourist ? 'tourist' : 'greek'], suits = (o) => MOMENTS[o.when]?.ok;
+    if (performance.now() - this.learnt > FRESH) this.learn(); // for the next one
+    const c = this.f.scene(), all = this.openers[R.tourist ? 'tourist' : 'greek'], lately = this.opened.filter((id) => all.some((o) => o.id === id)).slice(-Math.max(1, Math.min(26, all.length - 2)));
+    const news = !R.tourist && Math.random() < NEWS ? this.openers.news.filter((o) => !this.opened.includes(o.id) && (!o.old || c.old)) : [], pool = news.length ? news : all, suits = (o) => MOMENTS[o.when]?.ok;
     // the shift always starts at the same place, next to Parliament: the first question does not go by the place
-    const fits = pool.filter((o) => !this.opened.includes(o.id) && (this.begun || o.when !== 'parliament') && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
+    const fits = pool.filter((o) => !lately.includes(o.id) && (this.begun || o.when !== 'parliament') && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
     const now = this.begun ? fits.filter(suits) : [], o = pick(now.length && Math.random() < 0.4 ? now : fits.length ? fits : pool);
-    this.opened = [...this.opened, o.id].slice(-Math.max(1, Math.min(26, pool.length - 2)));
+    this.opened = [...this.opened, o.id].slice(-KEEP);
     this.begun = true;
     this.g.record.note('asks', o.id);
     localStorage.setItem('tarifas-opened', JSON.stringify(this.opened));

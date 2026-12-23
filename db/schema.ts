@@ -64,6 +64,9 @@ export const rides = pgTable('rides', {
   remark: text(),
 }, (t) => [index('rides_player').on(t.playerId), index('rides_started').on(t.startedAt), index('rides_score').on(t.score)]);
 
+/** Where a line about the news comes from. about: what the passenger knows about it. See lib/news.ts. */
+export type News = { about: string; from: { title: string; link: string; outlet: string }[] };
+
 /** What a passenger may bring up. The ones the game came with are in here too, so that they can be changed. */
 export const prompts = pgTable('prompts', {
   id: text().primaryKey(),
@@ -75,7 +78,8 @@ export const prompts = pgTable('prompts', {
   old: boolean().notNull().default(false), // only from people who are not young
   tourist: boolean().notNull().default(false),
   status: text({ enum: ['on', 'off', 'draft'] }).notNull().default('on'),
-  source: text({ enum: ['game', 'ai', 'own'] }).notNull().default('own'),
+  source: text({ enum: ['game', 'ai', 'own', 'news'] }).notNull().default('own'),
+  news: jsonb().$type<News>(),
   createdAt: now('created_at'),
   updatedAt: now('updated_at'),
 });

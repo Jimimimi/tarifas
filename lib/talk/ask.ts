@@ -3,7 +3,7 @@
 export type Said = { who: 'd' | 'p'; text: string };
 export type Question = {
   who: string; english: boolean; person: { name: string; about: string; woman?: boolean }; ride: string; talk: Said[]; asked: string[];
-  rumour?: string; map?: string; rhythm: 'ask' | 'give' | 'rest' | 'alone';
+  rumour?: string; news?: string; map?: string; rhythm: 'ask' | 'give' | 'rest' | 'alone';
 };
 
 export const PASSENGER = `You play a passenger in the back seat of an Athens taxi. The player is the driver.
@@ -31,6 +31,7 @@ How you talk:
 - You do not mention the game, points or tips.
 - The driver's words come from speech recognition. Guess what was meant and never remark on odd spelling.
 - You do not know the driver's gender, so address them in the polite plural.
+- <news>, if it is there, is all you have read about what you brought up. Say no more than that about what happened, and do not take the driver's word about a real person as proven.
 - Do not accuse real, named people of anything yourself. If the driver turns hateful towards a people, or crude towards you, go cold in one short sentence and change the subject.
 - You may use one sound cue in square brackets where it truly helps the delivery: [laughs], [whispers], [gasps] or [sighs]. Most lines need none.
 - The driver is driving. A silence is comfortable.
@@ -123,7 +124,7 @@ export function scene(q: Question): { kept: string[]; now: string } {
       ...q.talk.map((l) => '\n' + lines([l])),
     ],
     now: `\n</conversation>
-<ride>${q.ride}</ride>${q.map ? `\n<map>\n${q.map}\n</map>` : ''}
+<ride>${q.ride}</ride>${q.news ? `\n<news>${q.news}</news>` : ''}${q.map ? `\n<map>\n${q.map}\n</map>` : ''}
 <rhythm>${RHYTHM[q.rhythm] || RHYTHM.give}</rhythm>
 
 What do you say next?`,

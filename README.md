@@ -19,7 +19,7 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
 - `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics and keys for friends, `app/(text)/aporrito` what is kept and how to delete it, `app/(text)/oroi` what one gets for two euros.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up.
-- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `pay.ts` the two euros for getting in at once, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
+- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `pay.ts` the two euros for getting in at once, `talk/` the voices and Claude, `news.ts` what passengers say about today's news, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
 - `public/map`, `public/photo`, `public/voices` and `public/icons/athens.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 
@@ -30,3 +30,5 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 3. Set `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD` and `SESSION_SECRET` (`openssl rand -hex 32`).
 
 Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/friends` you make links for friends, who can go on after that, up to 300 answers a day with each, and take them back. Set spending limits at Anthropic and ElevenLabs as well.
+
+One conversation in three opens with today's news. Every three hours the web server reads the headlines of nine Greek sites, and Claude writes ten lines about what several of them write about. They go into the game by themselves: `/admin/news` shows each one with its headlines, takes it out, or has new ones written at once.

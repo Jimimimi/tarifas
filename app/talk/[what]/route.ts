@@ -7,6 +7,7 @@ import { maybeDb } from '@/lib/db';
 import { friend, welcome } from '@/lib/friends';
 import { OPENS, PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranDry, seal, signed, wait } from '@/lib/guard';
 import { key, secret } from '@/lib/keys';
+import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { CENTS, held, link, seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
@@ -182,9 +183,9 @@ export async function POST(req: Request, { params }: RouteContext<'/talk/[what]'
     }
     const t = parsed.data as Turn;
     return lines(req, async (out, gone) => {
-      const voice = can.speak ? S.voice(t.who, t.english) : null, kept = heard(player, t).catch((e) => (console.warn('[talk] not kept:', e.message), null));
+      const voice = can.speak ? S.voice(t.who, t.english) : null, kept = heard(player, t).catch((e) => (console.warn('[talk] not kept:', e.message), null)), news = await about(t.prompt).catch(() => undefined);
       let quick: Quick = {}, reply = '', failed = '';
-      await answer(S, { ...t, ride: t.scene }, (m) => {
+      await answer(S, { ...t, ride: t.scene, news }, (m) => {
         if (m.t === 'quick') quick = m as Quick;
         if (m.t === 'say') reply += m.text;
         if (m.t === 'words' && m.line) reply = m.line as string;

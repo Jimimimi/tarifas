@@ -9,6 +9,7 @@ import { putOut } from '@/lib/city';
 import { db } from '@/lib/db';
 import { count } from '@/lib/guard';
 import { generate } from '@/lib/generate';
+import { refresh } from '@/lib/news';
 import { MOST, settle, settled } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
 
@@ -53,6 +54,14 @@ export async function turn(f: FormData) {
   const to = text(f, 'to');
   if (to === 'on' || to === 'off') await (await db()).update(prompts).set({ status: to, updatedAt: sql`now()` }).where(eq(prompts.id, text(f, 'id')));
   revalidatePath('/admin/questions');
+  revalidatePath('/admin/news');
+}
+/** Reads the headlines now, without waiting for the three hours to pass. */
+export async function headlines(_: Told, _f: FormData): Promise<Told> {
+  await requireAdmin();
+  const s = await refresh({ force: true });
+  revalidatePath('/admin/news');
+  return !s ? { error: 'Γράφονται ήδη. Ξαναδείτε τη σελίδα σε ένα λεπτό.' } : s.error ? { error: `Δεν βγήκαν καινούργιες, και έμειναν οι προηγούμενες. (${s.error})` } : { ok: 'Έτοιμες, και μπήκαν στο παιχνίδι.' };
 }
 /** The ones the game came with can only be switched off: the next update would bring them back. */
 export async function drop(f: FormData) {
@@ -63,7 +72,7 @@ export async function drop(f: FormData) {
 export async function invent(_: Told, f: FormData): Promise<Told> {
   await requireAdmin();
   const n = Math.min(15, Math.max(1, Math.round(+text(f, 'count')) || 6)), tourist = f.get('tourist') === 'on', d = await db();
-  const existing = (await d.select({ el: prompts.el, en: prompts.en, tourist: prompts.tourist }).from(prompts)).filter((p) => p.tourist === tourist).map((p) => (tourist ? p.en : p.el));
+  const existing = (await d.select({ el: prompts.el, en: prompts.en, tourist: prompts.tourist, source: prompts.source }).from(prompts)).filter((p) => p.tourist === tourist && p.source !== 'news').map((p) => (tourist ? p.en : p.el));
   try {
     const found = await generate({ count: n, theme: text(f, 'theme', 500), tourist, existing, spent: (u) => count({ 'used:claude-in': u.input_tokens, 'used:claude-out': u.output_tokens }) });
     if (!found.length) return { error: 'Δεν ήρθε καμία ερώτηση. Δοκιμάστε με άλλο θέμα.' };
