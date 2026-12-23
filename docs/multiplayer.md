@@ -91,7 +91,7 @@ It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9
 The rules:
 
 - Whoever has a code that is still good can always play: before 19:00, when the free conversations are used up, and however many wait.
-- A code can be bought at any time, for €2.50 (`CENTS` in `lib/pay.ts`). It is good for 24 hours.
+- A code can be bought at any time, for €3 (`CENTS` in `lib/pay.ts`). It is good for 24 hours.
 - Every day at 19:00 there are new conversations for everybody else, until `DAILY_ANSWERS` are used up.
 - At most 20 play for nothing at the same time (`/admin/city`). Whoever has a code does not count, bought or given.
 
