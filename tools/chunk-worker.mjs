@@ -547,7 +547,7 @@ function build(c) {
         const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
         const nx = dz / l, nz = -dx / l;
         const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
-        let flag = 2;
+        let flag = 2, on = null;
         if (inB(mx + nx * 0.6, mz + nz * 0.6, b)) flag = 0;
         else {
           for (const s of rh.query(mx, mz, mx, mz)) {
@@ -556,7 +556,7 @@ function build(c) {
             if (Math.abs((nx * sx + nz * sz) / sl) > 0.75) continue; // wall is side-on to this street
             const side = (s.a[0] + sx / 2 - mx) * nx + (s.a[1] + sz / 2 - mz) * nz;
             if (side > 0 && segDist(mx, mz, s.a, s.b) < s.e.hw + 9 && !inB(mx + nx * 2.5, mz + nz * 2.5, b)) {
-              flag = 1;
+              (flag = 1), (on = s.e);
               break;
             }
           }
@@ -572,13 +572,19 @@ function build(c) {
             let open = true;
             for (let k = 1.5; k < d && open; k += 2) open = !inB(mx + (ex / d) * k, mz + (ez / d) * k);
             if (open) {
-              flag = 1;
+              (flag = 1), (on = s.e);
               break;
             }
           }
         }
-        if (flag === 1) walls.push({ p, dx: dx / l, dz: dz / l, l, nx, nz, used: [], h: b.height });
-        recs.push(rel(p[0], ox), rel(p[1], oz), flag);
+        // how busy the street is, from 0 to 3, by its class and by the shops the map knows nearby: that many shops get a sign
+        let busy = 0;
+        if (flag === 1) {
+          walls.push({ p, dx: dx / l, dz: dz / l, l, nx, nz, used: [], h: b.height, own, b });
+          const n = c.pois.reduce((s, q) => s + (Math.hypot(q.x - mx, q.z - mz) < 45), 0);
+          busy = Math.min(3, Math.max(on.cls <= 2 ? 2 : on.cls === 3 ? 1 : 0, n >= 8 ? 3 : n >= 4 ? 2 : n ? 1 : 0) + (on.cls <= 2 && n > 2));
+        }
+        recs.push(rel(p[0], ox), rel(p[1], oz), flag + busy * 4);
       }
     }
     if (!own) continue;
@@ -617,8 +623,8 @@ function build(c) {
   // ---- shop signs
   const shops = [], kiosks = [];
   for (const p of c.pois) {
-    if (!mine(p.x, p.z)) continue;
     if (p.kind === 3) {
+      if (!mine(p.x, p.z)) continue;
       const near = kiosks.some((k) => Math.hypot(k[0] - rel(p.x, ox), k[1] - rel(p.z, oz)) < 5 * Q);
       if (!near && !inB(p.x, p.z) && roadDist(p.x, p.z) > (p.w ? 0.4 : 1)) kiosks.push([rel(p.x, ox), rel(p.z, oz), q3(p.a ?? G.rnd(p.x, p.z) * 3), Math.round((p.w ?? 2.8) * 100)]);
       continue;
@@ -630,7 +636,8 @@ function build(c) {
       const d = Math.hypot(w.p[0] + w.dx * t - p.x, w.p[1] + w.dz * t - p.z);
       if (d < bd) (bd = d), (hit = { w, t });
     }
-    if (!hit) continue;
+    // shops go with the house they are in; a modelled building has no place for a board
+    if (!hit || !hit.w.own || hit.w.b.style === 6 || hit.w.b.style === 4) continue;
     const { w } = hit;
     const width = Math.min(Math.max(p.name.length * 0.27, 1.8), 4.6, w.l - 0.4);
     const half = width / 2 + 0.15;

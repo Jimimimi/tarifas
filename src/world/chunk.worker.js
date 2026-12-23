@@ -2,6 +2,7 @@
 import earcut from 'earcut';
 import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
 import { file } from '../files.js';
+import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, shine } from './signs.js';
 
 const KERB = 0.14;
 const Q = 1 / 50;
@@ -164,7 +165,7 @@ function* readBuildings(c) {
     for (let r = 0; r < nr; r++) {
       const n = B[p++];
       const ring = [];
-      for (let i = 0; i < n; i++, p += 3) ring.push([B[p] * Q, B[p + 1] * Q, B[p + 2]]);
+      for (let i = 0; i < n; i++, p += 3) ring.push([B[p] * Q, B[p + 1] * Q, B[p + 2] & 3, B[p + 2] >> 2]); // x, z, sort of wall, how busy the street before it is
       b.rings.push(ring);
     }
     yield b;
@@ -714,101 +715,164 @@ function retire(P, b, { railLayer, railCol, awnLayer, awnCol }) {
   });
 }
 
-const BOARDS = [
-  ['#1c3f8f', '#ffffff'], ['#b3202a', '#ffffff'], ['#f4f1e8', '#22252a'], ['#20242a', '#f2d479'], ['#0f6b4f', '#ffffff'],
-  ['#f1c21b', '#20242a'], ['#ffffff', '#b3202a'], ['#3b2a20', '#f0e3cc'], ['#e9e5da', '#1c3f8f'],
-];
-
-function signsMesh(c, ox, oz, P) {
-  const W = 2048, RH = 64;
-  const jobs = [];
-  const cache = new Map();
-  const want = (key, w, draw) => {
-    if (cache.has(key)) return cache.get(key);
-    const j = { w, draw };
-    cache.set(key, j);
-    jobs.push(j);
-    return j;
+/** The shops of a block. Those on the map get the bays next to the place where they stand on it, the other shop windows get a trade, the more of them
+    the busier the street. `at` finds a place on the wall, u along it and o out of it. */
+function fronts(c, ox, oz) {
+  const walls = [], out = [];
+  for (const b of eachBuilding(c)) {
+    if (b.style === 4 || b.style === 6) continue; // a modelled building has its own front, and nothing fits on it
+    layout(b, ox, oz);
+    b.rings.forEach((ring, ri) => ring.forEach((A, i) => {
+      const B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (A[2] !== 1 || len < 2.4) return;
+      const w = wallPlan(b, 1, len), r = [(A[0] - B[0]) / len, (A[1] - B[1]) / len], n = [-r[1], r[0]];
+      walls.push({ b, i: i + ri * 50, B, len, w, bay: len / w.n, r, n, busy: A[3], bays: Array.from({ length: w.n }, (_, k) => bayOf(b, w, k, NEW)), by: [] });
+    }));
+  }
+  const open = (W, from, to, more) => {
+    const { b, bay, B, r, n } = W, u0 = from * bay + 0.07, u1 = to * bay - 0.07;
+    const at = (u, o) => [B[0] + r[0] * u + n[0] * o, B[1] + r[1] * u + n[1] * o], [x, z] = at((u0 + u1) / 2, 0);
+    // boards hang from the floor above, under its balconies; on a steep street some would be in people's faces
+    const y = b.levels < 2 ? b.y + Math.min(3.14, b.height - 0.85) : b.style === 7 ? b.y + b.gf - 0.95 : b.y + 3.14;
+    const low = y - Math.max(...[u0, u1].map((u) => { const [x, z] = at(u, 0.5); return H(ox + x, oz + z) + KERB; }));
+    for (let k = from; k < to; k++) W.by[k] = true;
+    if (low < 2.25 || low > 5.5) return;
+    out.push({ W, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
   };
-  const quads = [];
+  for (const [sx, sz, , , name, kind] of c.shops) {
+    const x = sx * Q, z = sz * Q;
+    let W = null, near = 0.6, u = 0;
+    for (const o of walls) {
+      const t = Math.max(0, Math.min(o.len, (x - o.B[0]) * o.r[0] + (z - o.B[1]) * o.r[1])), d = Math.hypot(o.B[0] + o.r[0] * t - x, o.B[1] + o.r[1] * t - z);
+      if (d < near) (near = d), (W = o), (u = t);
+    }
+    if (!W) continue;
+    const k0 = Math.min(W.w.n - 1, Math.floor(u / W.bay)), free = (k) => k >= 0 && k < W.w.n && !W.by[k] && W.bays[k] !== 'd';
+    const order = Array.from({ length: W.w.n }, (_, k) => k).filter(free).sort((p, q) => Math.abs(p - k0) + (W.bays[p] ? 0 : 1.5) - Math.abs(q - k0) - (W.bays[q] ? 0 : 1.5));
+    if (!order.length) continue;
+    let from = order[0], to = from + 1;
+    const want = Math.min(8.4, name.length * 0.24 + 2.2 * rnd(sx, sz, 6));
+    while ((to - from) * W.bay < want && to - from < 3) if (free(to) && W.bays[to]) to++; else if (free(from - 1) && W.bays[from - 1]) from--; else break;
+    open(W, from, to, { name, kind, lit: rnd(sx, sz, 9) < 0.8, dice: (k) => rnd(sx, sz, 60 + k) });
+  }
+  const last = [];
+  for (const W of walls) {
+    const { b, i, bays, by, busy } = W;
+    if (b.levels < 2) continue;
+    for (let k = 0; k < W.w.n; k++) {
+      const on = bays[k];
+      if (!on || on === 'd' || by[k]) continue;
+      const dice = (q) => rnd(b.seed + i * 17, k, 300 + q), shut = on === 's';
+      if (dice(0) > [0.05, 0.24, 0.64, 0.92][busy] * (shut ? 0.7 : 1)) {
+        if (busy && dice(20) < 0.16) out.push({ W, k, let: true });
+        continue;
+      }
+      let to = k + 1;
+      while (to < W.w.n && to - k < 3 && bays[to] === on && !by[to] && dice(30 + to - k) < 0.42) to++;
+      const t = trade(on, dice, last);
+      last.push(t.t), last.length > 5 && last.shift();
+      open(W, k, to, { ...t, on, look: lookOf(t, dice), lit: dice(11) < (shut ? 0.2 : 0.72), dice });
+    }
+  }
+  return out;
+}
+
+/** Everything with writing on it, in one picture and one mesh per block. */
+function signsMesh(c, ox, oz, P, shops) {
+  const W = 2048, RH = 64, jobs = [], cache = new Map(), pos = [], nrm = [], uv = [], glow = [], idx = [];
+  const want = (key, w, h, draw) => {
+    if (!cache.has(key)) cache.set(key, { w, h, draw, use: [] }), jobs.push(cache.get(key));
+    return cache.get(key);
+  };
+  /** An outline (a, b from -1 to 1) at x, y, z; r is the right hand of whoever reads it. */
+  const flat = (j, x, y, z, r, hw, hh, lit = 0, pts = SQUARE) => {
+    const nx = -r[1], nz = r[0], k = pos.length / 3;
+    j.use.push([k, pts]);
+    for (const [a, b] of pts) pos.push(x + r[0] * hw * a, y + hh * b, z + r[1] * hw * a), nrm.push(nx * 127, 0, nz * 127, 0), uv.push(0, 0), glow.push(lit);
+    for (let q = 2; q < pts.length; q++) idx.push(k, k + q - 1, k + q);
+  };
+  const both = (j, x, y, z, r, hw, hh, lit, pts, gap = 0.02) => {
+    flat(j, x - r[1] * gap, y, z + r[0] * gap, r, hw, hh, lit, pts);
+    flat(j, x + r[1] * gap, y, z - r[0] * gap, [-r[0], -r[1]], hw, hh, lit, pts);
+  };
   for (const [x, z, a1, n1, e1, a2, n2, e2] of c.signs) {
     const px = x * Q, pz = z * Q, y = H(ox + px, oz + pz) + KERB;
     P.box([px, y, pz], [1, 0], [0, 1], 0.035, 0.035, 3.0, L.plain, 0x8b8f92);
     [[a1, n1, e1, 2.62], [a2, n2, e2, 2.2]].forEach(([a, name, en, h]) => {
-      const j = want('s' + name, 256, (g, u, v) => {
+      const j = want('s' + name, 256, RH, (g) => {
         g.fillStyle = '#123f94';
-        g.fillRect(u, v, 256, RH);
+        g.fillRect(0, 0, 256, RH);
         g.strokeStyle = '#fff';
         g.lineWidth = 2.5;
-        g.strokeRect(u + 4, v + 4, 248, RH - 8);
+        g.strokeRect(4, 4, 248, RH - 8);
         g.fillStyle = '#fff';
         g.textAlign = 'center';
         g.font = '700 25px "Helvetica Neue", Arial, sans-serif';
-        g.fillText(name.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/g, ''), u + 128, v + 31, 236);
+        g.fillText(name.toLocaleUpperCase('el').normalize('NFD').replace(/\u0301/g, ''), 128, 31, 236);
         g.font = '500 16px "Helvetica Neue", Arial, sans-serif';
-        g.fillText(en.replace(/['’]?\s+(street|avenue|square|st)\.?$/i, ''), u + 128, v + 52, 236); // as on the real signs: Latin letters, not English
+        g.fillText(en.replace(/['’]?\s+(street|avenue|square|st)\.?$/i, ''), 128, 52, 236); // as on the real signs: Latin letters, not English
       });
       const d = [Math.cos(a / 1000), Math.sin(a / 1000)];
-      quads.push({ j, x: px + d[0] * 0.78, z: pz + d[1] * 0.78, y: y + h, r: d, hw: 0.72, hh: 0.18, glow: 0, two: true });
+      both(j, px + d[0] * 0.78, y + h, pz + d[1] * 0.78, d, 0.72, 0.18, 0);
     });
   }
-  for (const [x, z, a, w, name, kind] of c.shops) {
-    const n = [Math.cos(a / 1000), Math.sin(a / 1000)], r = [n[1], -n[0]];
-    const px = x * Q, pz = z * Q, y = H(ox + px, oz + pz) + KERB;
-    const m = w / 100;
-    const style = kind === 1 ? ['#0b8f4d', '#ffffff'] : kind === 4 ? ['#123f94', '#ffffff'] : BOARDS[Math.floor(rnd(x, z, 5) * BOARDS.length)];
-    const pw = Math.min(512, Math.round((m / 0.62) * RH));
-    const j = want('p' + name + pw, pw, (g, u, v) => {
-      g.fillStyle = style[0];
-      g.fillRect(u, v, pw, RH);
-      g.fillStyle = style[1];
-      g.textAlign = 'center';
-      g.font = `${rnd(x, z, 8) < 0.5 ? 700 : 500} 34px "Helvetica Neue", Arial, sans-serif`;
-      g.fillText(name, u + pw / 2, v + 44, pw - 20);
-    });
-    P.box([px + n[0] * 0.1, y + 3.12, pz + n[1] * 0.1], r, n, m / 2 + 0.04, 0.1, 0.7, L.plain, 0x55585a);
-    quads.push({ j, x: px + n[0] * 0.215, z: pz + n[1] * 0.215, y: y + 3.47, r, hw: m / 2, hh: 0.31, glow: rnd(x, z, 9) < 0.8 ? 1 : 0 });
-    if (kind === 1) {
-      const o = [px + n[0] * 0.75 + r[0] * m * 0.45, y + 3.5, pz + n[1] * 0.75 + r[1] * m * 0.45];
-      const f = [-n[1], n[0]];
-      P.box([o[0], o[1] + 0.25, o[2]], n, f, 0.42, 0.06, 0.28, L.plain, 0x12c866);
-      P.box(o, n, f, 0.14, 0.061, 0.8, L.plain, 0x12c866);
+  let before = '';
+  const made = []; // a block with very many shops has some of its boards twice, or the picture would get too big
+  for (const s of shops) {
+    if (s.let) {
+      const { b, B, bay, r, n } = s.W, u = (s.k + 0.5) * bay, w = 0.42;
+      flat(want('let', 128, 48, (g) => paintBoard(g, 128, 48, { word: 'ΕΝΟΙΚΙΑΖΕΤΑΙ', sub: '', col: 'yellow', look: 1 })), B[0] + r[0] * u + n[0] * 0.03, b.y + 1.75, B[1] + r[1] * u + n[1] * 0.03, r, w, 0.16);
+      continue;
     }
+    const { u0, u1, at, y, r, n, h, kind } = s, m = u1 - u0, hw = m / 2, [x, z] = at(u0 + hw, 0), named = s.name !== undefined, tall = named ? RH : 48;
+    if (!named) {
+      const like = made.length > 39 ? made.filter((o) => o.on === s.on && o.s.word !== before && Math.abs(o.wide / (m / h) - 1) < 0.12) : [];
+      like.length ? Object.assign(s, pick(like, s.dice(15)).s) : made.push({ on: s.on, wide: m / h, s: { word: s.word, sub: s.sub, col: s.col, look: s.look, out: s.out, pw: Math.min(440, Math.round((m / h) * 48)), q: Math.round(s.dice(12) * 12) / 12 } }) && Object.assign(s, made.at(-1).s);
+      before = s.word;
+    }
+    let col = s.col, look = s.look;
+    if (named) (col = kind === 1 ? 'green' : kind === 4 ? 'blue' : pick(PAINTS, s.dice(5))), (look = kind === 1 || kind === 4 ? s.dice(6) < 0.6 ? 0 : 1 : lookOf({ col }, s.dice));
+    const deep = look === 0 ? 0.17 : look === 2 ? 0.09 : 0.06, wide = Math.round((m / h) * tall), pw = named ? Math.min(560, wide) : s.pw, q = s.q ?? s.dice(12);
+    const text = named ? { word: s.name, sub: '', col, look: look === 3 ? 1 : look, q } : { word: s.word, sub: s.sub, col, look, q };
+    const j = want(named ? 'n' + s.name + pw : [s.word, s.sub, col, look, pw, q].join(), pw, tall, (g) => (g.scale(pw / wide, 1), paintBoard(g, wide, tall, text)));
+    const p = (u, o, v) => { const [x, z] = at(u, o); return [x, y + v, z]; }, side = SIDES[look];
+    P.quad(p(u0, 0, 0), p(u1, 0, 0), p(u1, deep, 0), p(u0, deep, 0), DOWN, L.plain, side);
+    P.quad(p(u0, deep, h), p(u1, deep, h), p(u1, 0, h), p(u0, 0, h), ABOVE, L.plain, side);
+    P.quad(p(u1, deep, 0), p(u1, 0, 0), p(u1, 0, h), p(u1, deep, h), [r[0], 0, r[1]], L.plain, side);
+    P.quad(p(u0, 0, 0), p(u0, deep, 0), p(u0, deep, h), p(u0, 0, h), [-r[0], 0, -r[1]], L.plain, side);
+    flat(j, x + n[0] * deep, y + h / 2, z + n[1] * deep, r, hw, h / 2, s.lit && look !== 4 ? shine(col) : 0);
+    // and what sticks out from the wall, so that it is seen from down the street
+    const out = kind === 1 ? 'cross' : named ? '' : s.out;
+    if (!out || (out !== 'cross' && s.dice(13) > 0.55)) continue;
+    const u = Math.max(0.8, Math.min(s.W.len - 0.8, s.dice(14) < 0.5 ? u0 + 0.12 : u1 - 0.12)), v = out === 'cross' ? 0.42 : 0.36, [bx, bz] = at(u, deep + 0.08 + v), by = y + 0.02 + v;
+    P.box(p(u, (deep + 0.1) / 2, v), n, [-r[0], -r[1]], (deep + 0.1) / 2, 0.02, 0.05, L.plain, 0x3a3d40);
+    if (out === 'cross') for (const bar of CROSS) both(want('cross', 80, 80, (g) => paintCross(g, 80)), bx, by, bz, n, v, v, 1.6, bar, 0.05);
+    else both(want('b' + s.word + s.col + out, 64, 64, (g) => paintBlade(g, 64, s)), bx, by, bz, n, v, v, s.lit ? shine(s.col) : 0, SQUARE, 0.05);
   }
   if (!jobs.length) return null;
-  jobs.sort((a, b) => b.w - a.w);
-  let u = 0, v = 0;
+  // the tallest first, side by side in rows
+  jobs.sort((a, b) => b.h - a.h || b.w - a.w);
+  let u = 0, v = 0, row = jobs[0].h;
   for (const j of jobs) {
-    if (u + j.w > W) (u = 0), (v += RH + 2);
-    j.u = u;
-    j.v = v;
+    if (u + j.w > W) (u = 0), (v += row + 2), (row = j.h);
+    (j.u = u), (j.v = v);
     u += j.w + 2;
   }
-  const HH = Math.min(4096, 2 ** Math.ceil(Math.log2(v + RH)));
-  const cv = new OffscreenCanvas(W, HH);
-  const g = cv.getContext('2d');
-  for (const j of jobs) j.draw(g, j.u, j.v);
-  const pos = [], nrm = [], uv = [], glow = [], idx = [];
-  for (const q of quads) {
-    const face = (r, off) => {
-      const n = [-r[1], r[0]]; // viewer's right is r, so the face looks along this normal
-      const k = pos.length / 3;
-      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        pos.push(q.x + r[0] * q.hw * a + n[0] * off, q.y + q.hh * b, q.z + r[1] * q.hw * a + n[1] * off);
-        nrm.push(n[0] * 127, 0, n[1] * 127, 0);
-        uv.push((q.j.u + ((a + 1) / 2) * q.j.w) / W, 1 - (q.j.v + ((1 - b) / 2) * RH) / HH);
-        glow.push(q.glow);
-      }
-      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
-    };
-    face(q.r, q.two ? 0.02 : 0);
-    if (q.two) face([-q.r[0], -q.r[1]], 0.02);
+  const HH = Math.min(4096, Math.ceil((v + row) / 64) * 64), cv = new OffscreenCanvas(W, HH), g = cv.getContext('2d');
+  for (const j of jobs) {
+    g.setTransform(1, 0, 0, 1, j.u, j.v);
+    j.draw(g);
+    for (const [k, pts] of j.use) pts.forEach(([a, b], q) => { (uv[(k + q) * 2] = (j.u + ((a + 1) / 2) * j.w) / W), (uv[(k + q) * 2 + 1] = 1 - (j.v + ((1 - b) / 2) * j.h) / HH); });
   }
   return {
     image: cv.transferToImageBitmap(), pos: Float32Array.from(pos), nrm: Int8Array.from(nrm), uv: Float32Array.from(uv),
     glow: Float32Array.from(glow), idx: Uint32Array.from(idx),
   };
 }
+const SQUARE = [[-1, -1], [1, -1], [1, 1], [-1, 1]], DOWN = [0, -1, 0], ABOVE = [0, 1, 0], ARM = 0.34;
+const CROSS = [[[-ARM, -1], [ARM, -1], [ARM, 1], [-ARM, 1]], [[-1, -ARM], [-ARM, -ARM], [-ARM, ARM], [-1, ARM]], [[ARM, -ARM], [1, -ARM], [1, ARM], [ARM, ARM]]];
+const SIDES = [0xa9adaf, 0x3a3d40, 0x3b2616, 0x55585a, 0x8d8574]; // the rims of the boards, look by look
+const PAINTS = ['blue', 'red', 'white', 'gold', 'green', 'yellow', 'rosso', 'brown', 'azure', 'black', 'cream', 'teal', 'wine', 'orange', 'grey'];
 
 /** A periptero: papers on the walls, fridges round it, an awning over everything. */
 function periptero(P, x, y, z, a, wide, pick) {
@@ -893,7 +957,7 @@ function cafe(P, at, R, F, u, ground, q) {
 }
 
 /** What lies about: grit and leaves along the kerb, dirt at the foot of the walls, oil, spills, fallen oranges. */
-function streetLitter(c, ox, oz, P, cars) {
+function streetLitter(c, ox, oz, P, cars, shops) {
   const p = [], n = [], uv = [], idx = [], K = c.s.kerb || NONE, T = c.s.trees || NONE;
   /** Four corners in x and z; the first two are the edge the picture's top lies on. box: u0, v0, u1, v1 in cells. */
   const lay = (q, lift, [u0, v0, u1, v1]) => {
@@ -941,8 +1005,9 @@ function streetLitter(c, ox, oz, P, cars) {
       strip(B[0], B[1], A[0], A[1], (B[1] - A[1]) / len, -(B[0] - A[0]) / len, 0.5 + 0.35 * rnd(b.seed, i, 8), KERB + 0.012, 4, 7, 3, rnd(b.seed, i, 9) * 3);
     }
   }
-  for (const [x, z, a, w] of c.shops) {
-    const r = rnd(x, z, 41), px = x * Q + Math.cos(a / 1000) * 0.55, pz = z * Q + Math.sin(a / 1000) * 0.55;
+  for (const s of shops) {
+    if (s.let) continue;
+    const r = s.dice(41) * (s.name === undefined ? 1.6 : 1), [px, pz] = s.at((s.u0 + s.u1) / 2, 0.55);
     if (r < 0.5) patch(px, pz, r * 30, 0.42, 0.42, KERB + 0.016, 5, 6);
     else if (r < 0.75) patch(px, pz, r * 30, 0.4, 0.4, KERB + 0.014, 6, 6);
   }
@@ -1054,6 +1119,7 @@ function detail(c, i, j) {
     layout(b, ox, oz);
     facadeProps(P, b, ox, oz);
   }
+  const shops = fronts(c, ox, oz);
   for (const [x, z, ang, wide] of c.kiosks) periptero(P, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
   const F = c.s.fences || NONE;
   for (let k = 0; k < F.length; k += 6) {
@@ -1081,9 +1147,11 @@ function detail(c, i, j) {
   for (const [x, z] of c.kiosks) glows.push(x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, 3.2, 3.4, 3.2, 2.7);
   for (let k = 0; k < S0.length; k += 4) if (S0[k + 3] === 8) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 3.7, 4.6, 3.4, 2.1);
     else if (S0[k + 3] === 4) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 2.4, 1.5, 1.8, 2.0);
-  for (const [x, z, a, w] of c.shops) {
-    const t = rnd(x, z, 31), px = x * Q + Math.cos(a / 1000) * 1.4, pz = z * Q + Math.sin(a / 1000) * 1.4;
-    if (t < 0.8) glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + w / 500), ...(t < 0.45 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
+  for (const s of shops) {
+    const t = s.lit ? s.dice(31) : 1;
+    if (t > (s.name === undefined ? 0.5 : 0.9)) continue;
+    const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
+    glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
   const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
   for (let k = 0; k < WR.length; k += 3) {
@@ -1091,7 +1159,7 @@ function detail(c, i, j) {
     wires[k + 1] = H(ox + WR[k] * Q, oz + WR[k + 1] * Q) + WR[k + 2] / 10;
     wires[k + 2] = WR[k + 1] * Q;
   }
-  const signs = signsMesh(c, ox, oz, P);
+  const signs = signsMesh(c, ox, oz, P, shops);
   const S = roomy(c.s.cars || NONE);
   const kinds = [[], [], []];
   const solid = [];
@@ -1129,7 +1197,7 @@ function detail(c, i, j) {
     const x = G[k] * Q, z = G[k + 1] * Q;
     signals.push([x, H(ox + x, oz + z) + KERB, z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
   }
-  const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0))) : null;
+  const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0)), shops) : null;
   return {
     litter,
     props: P.mesh(),

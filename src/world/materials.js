@@ -151,6 +151,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             return flag == 1 || cell < .6 ? (bld < .45 ? 19 : 10) : 0;
           }
           if (ground && flag == 1) {
+            // whole numbers only, so that bayOf in signs.js comes to the same shops on every graphics card
+            cell = mod(c.x * 29. + seed * 17. + mod(c.x * seed + .5, 13.) * 7., 100.) / 100.;
+            bld = mod(seed * 37. + .5, 100.) / 100.;
             #ifdef PHOTO
               if (style == 0 && abs(c.x + 1. - vBal.w) < .5) return 9;
               if (style == 0 && vBal.w > .5) bld = min(bld, .7); // a house with a front door keeps shops beside it
