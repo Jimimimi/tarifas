@@ -530,8 +530,8 @@ export class Talk {
     R.questioned = rhythm !== 'give';
     const log = { heard, words: text.length, asks }, t0 = performance.now();
     await this.answer(R, rhythm, log, my);
-    const { react, first, voice, short } = log; // milliseconds after the words were clear
-    this.g.record.note('answer', { rhythm, short, react, first, voice, over: Math.round(performance.now() - t0), ...(my.signal.aborted && { cut: true }) });
+    const { react, first, voice, short, unheard } = log; // milliseconds after the words were clear
+    this.g.record.note('answer', { rhythm, short, react, first, voice, over: Math.round(performance.now() - t0), ...(unheard && { unheard }), ...(my.signal.aborted && { cut: true }) });
     if (rhythm === 'rest') R.run = 0;
     R.openAt = R.t + (rhythm === 'rest' ? 45 : 32) + Math.random() * 20; // the next subject, if this one is over
   }
@@ -616,7 +616,8 @@ export class Talk {
     if (my.signal.aborted) return;
     if (line) {
       this.note('p', line.replace(/\[[a-z ]+\]\s*/gi, ''));
-      if (voice?.done) voice.end(), await voice.done;
+      log.unheard = sound.deaf;
+      if (voice?.done) voice.end(), await voice.done, (log.unheard ||= voice.lost && 'cut');
       else {
         // no live voice: let the reaction finish, then show the words
         while (this.f.hush > 0 && !my.signal.aborted) await wait(100);

@@ -155,6 +155,8 @@ hud.onCode = async (text) => {
 hud.hears();
 hud.onAllow = () => (sound.start(), fares.talk.allow());
 hud.onQuiet = () => fares.talk.without();
+const voices = () => (record.use('voices'), sound.quiet(!sound.mute), hud.voices(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές'));
+hud.onVoices = voices;
 hud.onArrow = () => fares.arrow();
 hud.onAnswer = (i) => fares.answer(i);
 {
@@ -220,7 +222,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') fares.repeat();
   if (e.code === 'KeyT') fares.arrow();
   if (e.code === 'Digit1' || e.code === 'Digit2') fares.answer(+e.code[5] - 1);
-  if (e.code === 'KeyV') record.use('voices'), sound.quiet(!sound.mute), hud.toast(sound.mute ? 'Χωρίς φωνές' : 'Με φωνές');
+  if (e.code === 'KeyK') voices(); // far from the keys one drives with: on V, next to the space bar, people switched them off without noticing
   if (e.code === 'KeyM') map.toggle();
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();

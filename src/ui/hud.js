@@ -21,7 +21,7 @@ const BROKEN = {
   flat: 'Ο browser σας δεν δείχνει τρισδιάστατα γραφικά. Ανοίξτε την «επιτάχυνση υλικού» (hardware acceleration) στις ρυθμίσεις του και ξαναδοκιμάστε, ή παίξτε από άλλον browser.',
   net: 'Η πόλη δεν φορτώνει. Δείτε αν έχετε σύνδεση και ξαναδοκιμάστε.',
 };
-const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
+const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['K', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
 
 /** What is wrong with a key, and what to do about it. */
@@ -57,7 +57,8 @@ export class Hud {
     this.fl = el('div', 'flag', '<i>Ταξί!</i>');
     this.step = el('div', 'first');
     this.new.onclick = () => (this.new.blur(), this.onArrow?.());
-    this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button>');
+    this.tk = el('div', 'talkbar', '<button class="hold"><kbd></kbd><b></b><em aria-label="Τι αξίζει η κουβέντα ως τώρα"></em></button><button class="off" hidden>Οι φωνές είναι κλειστές. <u>Ανοίξτε τες</u></button>');
+    this.tk.lastChild.onclick = () => (this.tk.lastChild.blur(), this.onVoices?.());
     this.ad = el('div', 'advice');
     root.append(this.fl, this.tk, this.ad, this.sub, this.pr, this.st, this.rc, this.kb, this.hp, this.credit, this.jb, this.ar, this.ch, this.plate, this.step);
     this.jb.append(this.note, this.new);
@@ -83,6 +84,10 @@ export class Hud {
     const say = { quiet: 'Δώστε μικρόφωνο', listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (!new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
     this.tk.querySelector('kbd').textContent = key;
     this.tk.querySelector('.hold b').textContent = say;
+  }
+  /** While the voices are off it says so for as long as there is somebody to talk to. */
+  voices(on) {
+    this.tk.querySelector('.off').hidden = on;
   }
   /** How many times the fare the conversation is worth so far. */
   thirst(times) {

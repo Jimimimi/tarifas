@@ -98,8 +98,7 @@ export class Sound {
     const wake = () => !document.hidden && A.state !== 'running' && A.resume().catch(() => {});
     A.addEventListener('statechange', wake);
     document.addEventListener('visibilitychange', wake);
-    addEventListener('pointerdown', wake);
-    addEventListener('keydown', wake);
+    for (const what of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(what, wake); // an iPhone takes only the end of a touch for a wish
     // on iPhones only the buttons at the side change the volume of the radio. It looks changed at first
     const a = new Audio();
     a.volume = 0.5;
@@ -421,17 +420,19 @@ export class Sound {
   }
   /**
    * A voice that is still being made: raw sound arrives in pieces and plays without gaps, after whatever is being said now.
-   * who: whose voice it is. onstart gets the seconds until the first piece is heard; `done` settles when it has all been said or was cut off.
+   * who: whose voice it is. onstart gets the seconds until the first piece is heard; `done` settles when it has all been said or was cut off, and then `lost` says whether something else had cut it off.
    */
   stream(rate, who, onstart) {
+    if (this.turn?.live) this.hushNow(); // what is left of the one before would take this one with it when it ends
     const A = this.ctx, turn = (this.turn ??= { on: [] }), even = ((this.levels ??= {})[who] ??= new Leveller(who));
     even.line();
     turn.live = true;
     let finish, ended = false, left = 0;
     const done = new Promise((ok) => (finish = turn.cut = ok));
-    const over = () => ended && !left && (finish(), this.turn === turn && this.hushNow());
+    const over = () => ended && !left && ((turn.whole ||= !turn.off), finish(), this.turn === turn && this.hushNow());
     return {
       done,
+      get lost() { return !!turn.off && !turn.whole; },
       push: (b64) => {
         if (turn.off || this.mute) return;
         const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), n = raw.length >> 1, pcm = new DataView(raw.buffer);
@@ -464,6 +465,10 @@ export class Sound {
   quiet(on) {
     this.mute = on;
     if (on) this.hushNow();
+  }
+  /** Why nothing of a line could be heard, if that is so. */
+  get deaf() {
+    return this.mute ? 'mute' : this.ctx?.state !== 'running' ? this.ctx?.state || 'none' : null;
   }
 }
 

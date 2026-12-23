@@ -244,6 +244,8 @@ a.go { display: inline-block; text-decoration: none; }
 /* telling stories */
 .talkbar { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; display: flex; align-items: center; gap: 18px; visibility: hidden; opacity: 0; transition: opacity .25s; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
 .playing .talkbar.on { visibility: visible; opacity: 1; }
+.talkbar .off { border: 0; border-radius: 4px; padding: 10px 14px; background: #c8261b; color: #fff; font: 700 15px var(--text); white-space: nowrap; cursor: pointer; }
+.talkbar .off[hidden] { display: none; }
 .playing:has(.talkbar.on) .sub { bottom: 76px; }
 .hold { display: flex; align-items: center; border: 0; border-radius: 4px; padding: 7px 16px 7px 11px; background: rgba(10,14,22,.78); color: #fff; text-align: left; font: 500 14px/1.25 var(--text); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hold b { display: block; font-size: 15px; font-weight: 600; }
