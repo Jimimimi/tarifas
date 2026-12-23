@@ -5,7 +5,8 @@ export const SITE = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTI
 export const NAME = 'Ταρίφας';
 export const ABOUT = 'Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.';
 
-const PICTURE = { url: '/icons/share.jpg', width: 1200, height: 630, alt: 'Μέσα από ένα ταξί, με την Ακρόπολη στο παρμπρίζ και τον πελάτη στον καθρέφτη' };
+/** ?2: X and the others keep a picture by its address. A new picture gets the next number. */
+const PICTURE = { url: '/icons/share.jpg?2', width: 1200, height: 630, alt: 'Μέσα από ένα ταξί στην οδό Αθηνάς, με την Ακρόπολη στο βάθος' };
 
 /** What a page says about itself, also when its link is shared. */
 export function shared(title: string, description: string, path: string): Metadata {
