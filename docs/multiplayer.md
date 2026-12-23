@@ -191,7 +191,7 @@ On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Ve
 - **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here, and old friends' links do not open.
 - **Going back** means deleting the two A records: Vercel then answers again, with the game of the 22nd. What was played on the droplet in between would be missing there.
 - **Still to do:** a `pg_dump` every night to somewhere other than the droplet, and one restore tried. `tarifas-theta.vercel.app` still runs the old game.
-- **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch` and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server.
+- **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch`, which is `main`, and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server.
 
 ## Zero downtime
 
