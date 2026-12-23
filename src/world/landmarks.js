@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import earcut from 'earcut';
 import { load } from '../files.js';
 import { fit } from './photo.js';
+import { mirrored } from './round.js';
+import { STONE } from './grain.js';
 
 const linear = new Float32Array(256).map((_, i) => Math.round(255 * Math.min(1, new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r)));
 
@@ -346,7 +348,8 @@ export async function addLandmarks(scene, mats) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.82, .45, uWet), .08, fPane);')
       // floodlit after dark
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (diffuseColor.rgb * vec3(1., .74, .42) * vColor.a * (vW.z > 3.5 ? .62 : max(0., .75 - .018 * vM.y)) + fPane * fLit * (vW.z > 3.5 ? vec3(.34, .215, .095) : vec3(.5, .34, .16))) * uNight;');
-  });
+    s.grainLess = '1. - fPane';
+  }, { relief: [STONE, 1.1, 0.3, 0.3] });
   const list = [], signs = [];
   for (const L of all) {
     const S = new Solid();
@@ -364,7 +367,7 @@ export async function addLandmarks(scene, mats) {
     m.castShadow = m.receiveShadow = true;
     m.matrixAutoUpdate = false;
     m.updateMatrix();
-    scene.add(m);
+    scene.add(mirrored(m));
     list.push(m);
     if (L.signs) for (const s of L.signs) signs.push([L, s]);
   }

@@ -1,6 +1,8 @@
 // Car bodies: one smooth skin per shape. Windows, lamps, grille, plates and panel gaps are drawn
 // per pixel on that skin, so they stay crisp however close you get. Instanced for traffic and parked cars.
 import * as THREE from 'three';
+import { PEEL } from '../world/grain.js';
+import { follow } from '../picture/motion.js';
 import { casts, CLOSE, MIDDLE } from '../world/rings.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Lod } from '../world/lod.js';
@@ -323,7 +325,8 @@ export class Vehicles {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fR;')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= fCoat;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fE;');
-    });
+      s.grainLess = '1. - .9 * vSurf.x';
+    }, { relief: [PEEL, 0.3, 0.05, 0.25], moves: true });
   }
 
   /** Static cars of one chunk; returns things to dispose. */
@@ -360,6 +363,7 @@ export class Vehicles {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       casts(mesh, rings).receiveShadow = true;
+      follow(mesh);
       scene.add(mesh);
       return mesh;
     };

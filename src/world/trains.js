@@ -5,6 +5,7 @@ import { SMALL } from '../level.js';
 import { Build, Frame, IRON, PLAIN, SHEET } from './build.js';
 import { Curve, level } from './open.js';
 import { casts, CLOSE } from './rings.js';
+import { follow } from '../picture/motion.js';
 
 const F = new Frame(0, 0, 0), L = CAR / 2 - 0.25, W = 1.32, BODY = 0xb9bdbb, BAND = 0x1e6a48, SEEN = SMALL ? 150 : 320;
 const SIDE = [[1.26, 0.35, BAND], [W, 0.8, BAND], [W, 1.15, BODY], [W, 1.75, 0x101314], [W, 2.72, BODY], [1.22, 3.1, 0x9aa09d], [0.8, 3.4, 0x8d9491], [0, 3.5]]; // half width, height, colour from there up
@@ -49,6 +50,7 @@ export class Trains {
       const m = new THREE.InstancedMesh(car(end, to, cell), mat, 2 * CARS);
       (m.count = 0), (m.visible = false), (m.frustumCulled = false), casts(m, SMALL ? 0 : CLOSE).receiveShadow = true;
       for (let i = 0; i < 2 * CARS; i++) m.setMatrixAt(i, M);
+      follow(m);
       scene.add(m);
       return m;
     });
@@ -61,15 +63,16 @@ export class Trains {
     for (const m of this.kinds) m.count = 0;
     if (o) for (const way of [1, -1]) {
       const long = o.s1 - o.s0, a = train(o.at, way, long, t);
-      if (a) for (let i = 0; i < CARS; i++) this.put(o, way, a.s - (i + 0.5) * CAR, i === 0 ? 1 : i === CARS - 1 ? -1 : 0);
+      if (a) for (let i = 0; i < CARS; i++) this.put(o, way, a.s - (i + 0.5) * CAR, i === 0 ? 1 : i === CARS - 1 ? -1 : 0, (o.cars ??= Array.from({ length: 2 * CARS }, () => ({})))[way > 0 ? i : CARS + i]);
     }
     for (const m of this.kinds) (m.visible = m.count > 0), (m.instanceMatrix.needsUpdate = m.visible);
   }
   /** end: 1 the first one, -1 the last one, which looks back. */
-  put(o, way, s, end) {
+  put(o, way, s, end, one) {
     const along = way > 0 ? o.s0 + s : o.s1 - s, on = Math.min(o.C.len, Math.max(0, along)), G = o.C.frame(on), out = along - on, m = this.kinds[end && (way === o.sea ? 1 : 3) + (end < 0 ? 1 : 0)], turn = end < 0 ? -way : way;
     const [px, pz] = G.world(out, 2.1 * way), c = G.c * turn, q = G.s * turn;
     this.M.set(c, 0, -q, px, 0, 1, 0, o.Y(on) + 0.17 - Math.abs(out) * 0.03, q, 0, c, pz, 0, 0, 0, 1); // beyond the station it goes down a little, to stay under the streets
-    m.setMatrixAt(m.count++, this.M);
+    m.setMatrixAt(m.count, this.M);
+    m.before(m.count++, one);
   }
 }

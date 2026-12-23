@@ -1,6 +1,7 @@
 // The driver's hands, blended from bones and flesh, closed around the steering wheel rim.
 // Grip space: origin in the rim, x away from the wheel's centre, y along the rim, z towards the driver.
 import * as THREE from 'three';
+import { SMALL } from '../level.js';
 import { polygonise, puff, V } from './kit.js';
 
 export const FOREARM = V(0.02, -0.65, 0.76).normalize();
@@ -79,7 +80,7 @@ export const flesh = (grainTex, textured) => textured(new THREE.MeshPhysicalMate
 export const nails = () => new THREE.MeshPhysicalMaterial({ color: 0xb87f68, roughness: 0.3, clearcoat: 0.5 });
 
 export function buildHands(grainTex, textured) {
-  const geo = polygonise(hand, [-0.03, -0.128, -0.045], [0.08, 0.075, 0.178], 0.0023, tone);
+  const geo = polygonise(hand, [-0.03, -0.128, -0.045], [0.08, 0.075, 0.178], SMALL ? 0.0036 : 0.0023, tone); // a third of the triangles on a phone, and a quarter of the time to make them
   const flip = geo.clone();
   for (const k of ['position', 'normal']) {
     const a = flip.attributes[k];

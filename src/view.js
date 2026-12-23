@@ -1,33 +1,45 @@
-// Frame pipeline: city -> glass and cabin on top -> bloom -> tone mapping and grade -> enlarged and sharpened for the screen.
+// Frame pipeline: city -> air -> put together over time, blurred by movement -> glass and cabin on top -> glow, film response and
+// grade -> enlarged and sharpened for the screen. Which of these a machine gets is in level.js.
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { U } from './world/materials.js';
 import { lower } from './level.js';
 import { NEW } from './look.js';
 import { ambient, AMBIENT_GLSL } from './world/ambient.js';
 import { roads } from './world/roads.js';
-
-const FS = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+import { FS } from './picture/quad.js';
+import { Motion } from './picture/motion.js';
+import { Rebuild } from './picture/rebuild.js';
+import { Blur } from './picture/blur.js';
+import { Glow } from './picture/glow.js';
+import { Beams } from './picture/beams.js';
+import { Round } from './world/round.js';
 
 /** The still parts of the cabin, drawn first into the street picture and at no distance: what they hide is then never worked out,
     which is about half the picture. In their place stands a smear of the last picture, for whatever looks past their edges. */
 class Hole {
   constructor(view) {
-    const box = new THREE.Vector3(), spots = [];
+    const box = new THREE.Vector3(), tri = new THREE.Triangle(), spots = [];
     for (const m of view.cabin.children) {
-      if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.visible || m.material.isShaderMaterial || m.material.transparent || m.material.alphaTest) continue;
+      if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.visible || m.userData.loose || m.material.isShaderMaterial || m.material.transparent || m.material.alphaTest) continue;
       m.geometry.computeBoundingBox();
       const size = m.geometry.boundingBox.getSize(box).toArray().sort((a, b) => b - a);
       if (size[1] < 0.3 || m.geometry.boundingBox.max.x < -0.1) continue; // only large ones, in front of the driver's back
       m.updateWorldMatrix(true, false);
-      spots.push((m.geometry.index ? m.geometry.toNonIndexed() : m.geometry).attributes.position.clone().applyMatrix4(m.matrixWorld).array);
+      const p = m.geometry.attributes.position.clone().applyMatrix4(m.matrixWorld), i = m.geometry.index?.array ?? Uint32Array.from({ length: p.count }, (_, k) => k);
+      let area = 0;
+      for (let k = 0; k < i.length; k += 3) area += tri.setFromAttributeAndIndices(p, i[k], i[k + 1], i[k + 2]).getArea();
+      if (i.length / 3 < area * 15000) spots.push([p.array, i]); // seams and buttons hide next to nothing, and are half of all the triangles
     }
     // all in one, as every draw call costs time: so a part that moves or hides must not be among them
-    const all = new Float32Array(spots.reduce((n, a) => n + a.length, 0));
-    spots.reduce((n, a) => (all.set(a, n), n + a.length), 0);
-    this.mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(all, 3)), new THREE.ShaderMaterial({
+    const all = new Float32Array(spots.reduce((n, [p]) => n + p.length, 0)), index = new Uint32Array(spots.reduce((n, [, i]) => n + i.length, 0));
+    let n = 0, e = 0;
+    for (const [p, i] of spots) {
+      all.set(p, n);
+      for (const k of i) index[e++] = k + n / 3;
+      n += p.length;
+    }
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(all, 3)).setIndex(new THREE.BufferAttribute(index, 1)), new THREE.ShaderMaterial({
       uniforms: { P: { value: view.cabinCamera.projectionMatrix }, V: { value: view.cabinCamera.matrixWorldInverse }, t: U.prevColor }, side: THREE.DoubleSide, fog: false,
       vertexShader: 'uniform mat4 P, V; varying vec4 c; void main(){ c = P * V * vec4(position, 1.); gl_Position = vec4(c.xy, -c.w * .99999, c.w); }',
       fragmentShader: 'uniform sampler2D t; varying vec4 c; void main(){ gl_FragColor = vec4(min(textureLod(t, c.xy / c.w * .5 + .5, 6.).rgb, vec3(6.)), 1.); }',
@@ -46,9 +58,8 @@ class Hole {
 const HOLE = 3; // a layer of its own, which mirrors and shadows do not see
 
 /** Lays the cabin over the street, with soft contact shadows where surfaces meet. */
-class ComposePass extends Pass {
+class Compose {
   constructor(view) {
-    super();
     this.v = view;
     this.ao = new THREE.WebGLRenderTarget(4, 4, { format: THREE.RedFormat, depthBuffer: false });
     this.occ = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -102,9 +113,9 @@ class ComposePass extends Pass {
   setSize(w, h) {
     this.ao.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
   }
-  render(renderer, write) {
+  render(renderer, street, write) {
     const v = this.v, q = this.quad.material.uniforms, o = this.occ.material.uniforms;
-    v.glass.tWorld.value = v.air.out.texture;
+    v.glass.tWorld.value = street.texture;
     renderer.setRenderTarget(v.cab);
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
@@ -118,7 +129,7 @@ class ComposePass extends Pass {
     o.px.value.set(1 / v.cab.width, 1 / v.cab.height);
     renderer.setRenderTarget(this.ao);
     this.occ.render(renderer);
-    q.t.value = v.air.out.texture;
+    q.t.value = street.texture;
     q.c.value = v.cab.texture;
     q.ao.value = this.ao.texture;
     q.px.value.set(1 / this.ao.width, 1 / this.ao.height);
@@ -130,15 +141,16 @@ class ComposePass extends Pass {
 
 /** Darkens corners and contacts in the street image, then lays Attic haze over the distance. */
 class Air {
-  constructor() {
+  constructor(csm, steps) {
+    this.beams = steps ? new Beams(csm, steps) : null; // sunlight in the air
     this.ao = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.out = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.out.texture.generateMipmaps = false;
-    const common = { tDepth: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, clip: U.clip };
+    const common = { tDepth: { value: null }, inv: { value: new THREE.Matrix4() }, proj: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() }, clip: U.clip, turn: U.turn };
     this.occ = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: common, depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tDepth; uniform mat4 proj; uniform vec2 px, clip; varying vec2 u;
+        uniform sampler2D tDepth; uniform mat4 proj; uniform vec2 px, clip; uniform float turn; varying vec2 u;
         float lin(float d){ return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
         vec3 at(ivec2 q){ q = clamp(q, ivec2(0), textureSize(tDepth, 0) - 1); float z = lin(texelFetch(tDepth, q, 0).r); vec2 c = ((vec2(q) + .5) * px * 2. - 1.) / vec2(proj[0][0], proj[1][1]); return vec3(c * z, -z); }
         void main(){
@@ -148,23 +160,24 @@ class Air {
           vec3 r = at(o + ivec2(1, 0)) - p, l = p - at(o - ivec2(1, 0)), t = at(o + ivec2(0, 1)) - p, b = p - at(o - ivec2(0, 1));
           vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
           vec2 g = mod(floor(gl_FragCoord.xy), 4.), hi = floor(g / 2.), lo = mod(g, 2.);
-          float spin = (4. * mod(2. * lo.x + 3. * lo.y, 4.) + mod(2. * hi.x + 3. * hi.y, 4.)) * .3927, occ = 0.;
+          float spin = (4. * mod(2. * lo.x + 3. * lo.y, 4.) + mod(2. * hi.x + 3. * hi.y, 4.)) * .3927 + turn * 1.7, occ = 0.;
           p += n * (-p.z) * .0012;
           for (int i = 0; i < 10; i++) {
             float k = (float(i) + .5) / 10., a = spin + float(i) * 2.39996, R = mix(.05, 2.6, k * k);
             vec2 s = vec2(cos(a) * proj[0][0], sin(a) * proj[1][1]) * .5 * R / -p.z;
             s *= min(1., .16 / max(abs(s.x), abs(s.y)));
-            vec3 v = at(o + ivec2(round(s / px))) - p; float d2 = dot(v, v);
+            vec3 v = at(o + ivec2(round(s / px))); if (-v.z < .355) continue; // the cabin's own mask, which shades no street
+            v -= p; float d2 = dot(v, v);
             occ += max(0., dot(v, n) * inversesqrt(d2 + 1e-5) - .12) / (1. + d2 * .55);
           }
           gl_FragColor = vec4(mix(clamp(1. - occ / 10. * 2.3, 0., 1.), 1., smoothstep(160., 260., -p.z)), -p.z, 0., 1.);
         }`,
     }));
     this.mix = new FullScreenQuad(new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, ao: { value: null }, tDepth: { value: null }, clip: U.clip, sunV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, air: { value: new THREE.Color() }, thick: { value: 0 }, k: { value: new THREE.Vector2() }, upV: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3(1, 0, 6) } },
+      uniforms: { t: { value: null }, tBeams: { value: this.beams?.out.texture ?? null }, ao: { value: null }, tDepth: { value: null }, clip: U.clip, sunV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, air: { value: new THREE.Color() }, thick: { value: 0 }, k: { value: new THREE.Vector2() }, upV: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3(1, 0, 6) } },
       depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
-        uniform sampler2D t, ao, tDepth; uniform vec2 clip, k; uniform vec3 sunV, sunCol, air, upV, light; uniform float thick; varying vec2 u;
+        uniform sampler2D t, ao, tDepth, tBeams; uniform vec2 clip, k; uniform vec3 sunV, sunCol, air, upV, light; uniform float thick; varying vec2 u;
         /** Eyes open to a shady corner and narrow to a sunny one within the same view: how much brighter this part looks. light: exposure, how strongly, level of the blurred picture. */
         float squint(){
           vec2 o = .5 * exp2(light.z) / vec2(textureSize(t, 0)); vec3 s = vec3(0.);
@@ -172,17 +185,22 @@ class Air {
           return pow(clamp(.24 / (dot(s, vec3(.053, .179, .018)) * light.x + 1e-4), .3, 9.), light.y);
         }
         float lin(float d){ return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }
+        ${steps ? /* glsl */ `float beams(float z){
+          vec2 S = vec2(textureSize(tBeams, 0)), q = u * S - .5, f = fract(q); ivec2 o = ivec2(floor(q)), m = ivec2(S) - 1; float s = 0., w = 1e-5;
+          for (int i = 0; i < 4; i++) { ivec2 a = ivec2(i & 1, i >> 1); vec2 b = texelFetch(tBeams, clamp(o + a, ivec2(0), m), 0).rg, h = mix(1. - f, f, vec2(a)); float e = (h.x * h.y + .01) / (.02 + abs(b.g - z) / z); s += b.r * e; w += e; }
+          return s / w;
+        }` : ''}
         void main(){
-          vec3 c = texture2D(t, u).rgb; float d = texture2D(tDepth, u).r, z = lin(d);
+          vec3 c = texture2D(t, u).rgb; if (!(dot(c, c) < 1e9)) c = vec3(0.); float d = texture2D(tDepth, u).r, z = lin(d);
           // behind the cabin nothing was drawn; its smoothed edges let a little of that through, so the street is carried a pixel or two under the rim
           vec2 p = 1. / vec2(textureSize(t, 0)); int n = 0;
           for (int i = 0; i < 4; i++) if (lin(texture2D(tDepth, u + p * vec2(i < 2 ? i * 2 - 1 : 0, i < 2 ? 0 : i * 2 - 5)).r) < .355) n++;
-          if (z < .355 && n == 4) { gl_FragColor = vec4(c, 1.); return; }
+          if (z < .355 && n == 4) { gl_FragColor = vec4(c, 0.); return; } // 0: nothing to see here
           if (n > 0) {
             vec2 g = vec2(0.);
             for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec2 q = vec2(cos(a), sin(a)); if (lin(texture2D(tDepth, u + p * 2. * q).r) > .355) g += q; }
             if (dot(g, g) > .1) { g = u + p * 2.5 * normalize(g); c = textureLod(t, g, 0.).rgb; z = lin(texture2D(tDepth, g).r); }
-            if (z < .355) { gl_FragColor = vec4(c, 1.); return; }
+            if (z < .355) { gl_FragColor = vec4(c, 0.); return; }
           }
           ivec2 o = ivec2(gl_FragCoord.xy) / 2 , m = textureSize(ao, 0) - 1; float s = 0., w = 1e-4;
           for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
@@ -194,17 +212,24 @@ class Air {
           c *= pow(vec3(occ), vec3(1.2, 1.28, 1.34));
           vec3 v = normalize(vec3((u * 2. - 1.) * k, -1.));
           float toSun = max(dot(v, sunV), 0.), up = dot(v, upV), dist = z / -v.z;
-          float hazy = d >= 1. ? 0. : 1. - exp(-NEAR(dist) * thick * mix(1., .35, clamp(up * 4., 0., 1.)));
           vec3 glow = air + sunCol * (pow(toSun, 5.) * .16 + pow(toSun, 40.) * .22);
-          c = mix(c, glow, hazy);
-          // light scattered in front of everything when you look towards a low sun
-          c += sunCol * pow(toSun, 9.) * VEIL * (1. - hazy);
+          AIR
           gl_FragColor = vec4(SQUINT * c, 1.);
-        }`.replace('NEAR(dist)', NEW ? 'max(dist - 50., 0.)' : 'dist').replace('VEIL', NEW ? '.012' : '.035').replace('SQUINT', NEW ? 'squint()' : '1.'),
+        }`.replace('AIR', NEW ? /* glsl */ `
+          // the air thins out upwards, and takes blue away before red; what it takes comes back as its own colour
+          float rise = clamp(up * dist / 95., -1.5, 40.), low = abs(rise) < 1e-3 ? 1. : (1. - exp(-rise)) / rise;
+          vec3 hazy = d >= 1. ? vec3(0.) : 1. - exp(-max(dist - 50., 0.) * thick * low * vec3(.88, 1., 1.2));
+          c = mix(c, glow * mix(vec3(.96, .99, 1.05), vec3(1.), toSun), hazy);
+          // light scattered in front of everything when you look towards a low sun
+          c += sunCol * VEIL;` : /* glsl */ `
+          float hazy = d >= 1. ? 0. : 1. - exp(-dist * thick * mix(1., .35, clamp(up * 4., 0., 1.)));
+          c = mix(c, glow, hazy);
+          c += sunCol * pow(toSun, 9.) * .035 * (1. - hazy);`).replace('VEIL', steps ? 'beams(z) * (pow(toSun, 7.) * .03 + pow(toSun, 2.) * .0035)' : 'pow(toSun, 9.) * .012 * (1. - hazy)').replace('SQUINT', NEW ? 'squint()' : '1.'),
     }));
   }
   setSize(w, h) {
     this.ao.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+    this.beams?.setSize(w, h);
     this.out.setSize(w, h);
   }
   render(r, src, camera, sky) {
@@ -217,6 +242,7 @@ class Air {
     m.t.value = src.texture;
     m.ao.value = this.ao.texture;
     m.k.value.set(1 / camera.projectionMatrix.elements[0], 1 / camera.projectionMatrix.elements[5]);
+    this.beams?.render(r, src.depthTexture, camera, m.k.value);
     m.sunV.value.copy(U.sun.value).transformDirection(camera.matrixWorldInverse);
     m.upV.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
     m.sunCol.value.copy(sky.uniforms.sunCol.value).multiplyScalar(sky.uniforms.glow.value);
@@ -258,7 +284,9 @@ const ENLARGE = /* glsl */ `
     gl_FragColor = vec4(clamp(sum / all, min(min(F, G), min(J, K)), max(max(F, G), max(J, K))), 1.);
   }`;
 const SHARPEN = /* glsl */ `
-  uniform sampler2D t; uniform float k; varying vec2 u;
+  uniform sampler2D t; uniform float k; uniform vec2 film; varying vec2 u;
+  /** Two throws of the dice, so that most specks are faint and few are strong. */
+  float speck(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; return float(v.x >> 8u) / 16777216. + float(v.y >> 8u) / 16777216. - 1.; }
   void main(){
     ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(t, 0) - 1;
     #define S(x, y) texelFetch(t, clamp(p + ivec2(x, y), ivec2(0), last), 0).rgb
@@ -268,6 +296,8 @@ const SHARPEN = /* glsl */ `
     const vec3 L = vec3(.3, .6, .1); float mid = dot(e, L), four = dot(b + d + f + h, L) * .25; // a lone speck is noise, not detail
     w *= 1. - .6 * clamp(abs(four - mid) / max(dot(max(hi, e) - min(lo, e), L), 1e-4), 0., 1.);
     vec3 c = ((b + d + f + h) * w + e) / (4. * w + 1.);
+    // film grain: in the darker half of the picture, gone in black and white
+    if (film.x > 0.) { float l = dot(c, L); c += speck(uvec3(p, uint(film.y))) * film.x * sqrt(max(l, 0.)) * (1.15 - l); }
     gl_FragColor = vec4(c, 1.);
   }`;
 
@@ -310,6 +340,8 @@ class Eyes {
   }
 }
 
+const VP = new THREE.Matrix4();
+
 /** How finely the street was drawn when it last ran smoothly here; a first visit starts a little below full and climbs. */
 const SCALE = 'tarifas-scale';
 function keptScale() {
@@ -326,31 +358,35 @@ function keepScale(k) {
 }
 
 export class View {
-  constructor(renderer, scene, camera, q) {
-    Object.assign(this, { renderer, scene, camera, q });
-    this.air = new Air();
+  constructor(renderer, scene, camera, q, csm) {
+    if (!NEW) q = { ...q, fine: 0, blur: 0, round: 0, contact: 0, beams: 0 };
+    Object.assign(this, { renderer, scene, camera, q, csm });
+    this.air = new Air(csm, q.beams);
     if (NEW) this.eyes = new Eyes();
     this.pair = [];
-    this.rear = new THREE.WebGLRenderTarget(768, 232, { type: THREE.HalfFloatType, samples: 2 });
-    this.rearCab = new THREE.WebGLRenderTarget(768, 232, { type: THREE.HalfFloatType, samples: 4 }); // seats and passenger, for the inside mirror only
+    const [W, H] = q.mirror || [768, 232];
+    this.rear = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 2 });
+    this.rearCab = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }); // seats and passenger, for the inside mirror only
     this.rearCam = new THREE.PerspectiveCamera(17, 768 / 232, 0.05, 420);
     this.rearCabCam = this.rearCam.clone();
-    this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
-    this.composer.addPass(new ComposePass(this));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.2, 0.5, 1.2);
-    this.composer.addPass(this.bloom);
-    this.composer.renderToScreen = false;
+    if (q.fine) (this.motion = new Motion()), (this.rebuild = new Rebuild());
+    if (q.blur) this.blur = new Blur();
+    if (q.round) this.round = new Round(scene);
+    this.compose = new Compose(this);
+    this.whole = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); // street and cabin
+    this.glow = new Glow(q.fine ? 6 : 5);
     // every value the screen will show, at the size the street was drawn
     this.flat = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.big = this.flat.clone();
     this.grade = new FullScreenQuad(new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, toneMappingExposure: { value: 1 } }, depthTest: false, depthWrite: false, vertexShader: FS,
+      uniforms: { t: { value: null }, tGlow: { value: this.glow.out.texture }, glow: { value: new THREE.Vector2(this.glow.share, 0.055) }, toneMappingExposure: { value: 1 } }, depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
         #include <tonemapping_pars_fragment>
-        uniform sampler2D t; varying vec2 u;
+        uniform sampler2D t, tGlow; uniform vec2 glow; varying vec2 u;
         void main(){
-          // film response, screen colours, then the grade, all in one go
-          vec3 c = sRGBTransferOETF(vec4(AgXToneMapping(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb), 1.)).rgb;
+          // glow, film response, screen colours, then the grade, all in one go
+          vec3 c = mix(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, textureLod(tGlow, u, 0.).rgb * glow.x, glow.y);
+          c = sRGBTransferOETF(vec4(AgXToneMapping(c), 1.)).rgb;
           float l = dot(c, vec3(.2126, .7152, .0722));
           c = max(mix(vec3(l), c, 1.15), 0.);
           c = ${NEW ? 'pow(mix(c, c * c * (3. - 2. * c), .82), vec3(1.07))' : 'mix(c, c * c * (3. - 2. * c), .62)'};
@@ -363,7 +399,7 @@ export class View {
         }`,
     }));
     this.enlarge = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: ENLARGE }));
-    this.sharpen = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }));
+    this.sharpen = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 0.8 }, film: { value: new THREE.Vector2(q.fine ? 0.03 : 0, 0) } }, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader: SHARPEN }));
     this.frame = 0;
     // The commands go to the graphics card in pieces, as soon as each part of the picture is described. Firefox shows a picture
     // only once the card has finished it, so a card that waits for the last command before it starts makes the game stutter.
@@ -385,25 +421,29 @@ export class View {
     const out = this.scale < 0.79 ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
     this.renderer.setPixelRatio(out);
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(pr);
-    this.sharpen.material.uniforms.k.value = THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7); // the more it is enlarged, the less, or edges break into dashes
-    this.composer.setSize(w, h);
-    this.bloom.setSize(w * pr * 0.5, h * pr * 0.5); // glow is soft anyway
+    // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
+    this.sharpen.material.uniforms.k.value = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
     // Made afresh each time: resizing a target that owns a depth texture leaves it broken.
-    const W = Math.round(w * pr), H = Math.round(h * pr);
-    const target = (mips) => {
-      const t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: this.q.msaa, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
+    const W = Math.round(w * pr), H = Math.round(h * pr), fine = (this.fine = this.q.fine ? Math.min(0.96, this.q.fine / this.scale ** 0.6) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
+    const target = (mips, W, H, samples) => {
+      const t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
       if (mips) (t.texture.generateMipmaps = true), (t.texture.minFilter = THREE.LinearMipmapLinearFilter);
       return t;
     };
     for (const t of [...this.pair, this.cab]) t?.depthTexture.dispose(), t?.dispose();
-    this.pair = [target(true), target(true)];
+    this.pair = [0, 1].map(() => target(true, w2, h2, this.rebuild ? 0 : this.q.msaa));
     this.current = this.pair[0];
-    this.cab = target(false);
-    this.air.setSize(W, H);
+    this.cab = target(false, W, H, this.q.msaa);
+    this.air.setSize(w2, h2);
+    this.motion?.setSize(w2, h2);
+    this.rebuild?.setSize(W, H, w2);
+    this.blur?.setSize(W, H);
+    this.compose.setSize(W, H);
+    this.whole.setSize(W, H);
+    this.glow.setSize(W, H);
     this.flat.setSize(W, H);
-    this.whole = W === this.renderer.domElement.width && H === this.renderer.domElement.height;
-    this.big.setSize(...(this.whole ? [1, 1] : [this.renderer.domElement.width, this.renderer.domElement.height]));
+    this.exact = W === this.renderer.domElement.width && H === this.renderer.domElement.height;
+    this.big.setSize(...(this.exact ? [1, 1] : [this.renderer.domElement.width, this.renderer.domElement.height]));
     for (const cam of [this.camera, this.cabinCamera]) {
       if (!cam) continue;
       cam.aspect = w / h;
@@ -428,6 +468,9 @@ export class View {
     this.times = [];
     this.span = 0;
     if (this.rest-- > 0) return;
+    // twenty seconds more of this than of anything better: next time with less in it
+    this.hard = Math.max(0, this.hard + (mean > (this.q.slow ? 50 : 40) ? 1 : -1));
+    if (this.hard === 30) lower();
     if (mean > this.goal(this.scale)) this.coarser(mean);
     else this.finer(mean);
   }
@@ -444,7 +487,6 @@ export class View {
   }
   coarser(mean) {
     this.good = 0;
-    if (mean > 50 && ++this.hard === 30) lower(); // twenty seconds of this: next time with less in it
     if (++this.bad < 2) return;
     if (this.tried) {
       // the last step up was too much
@@ -493,22 +535,28 @@ export class View {
       this.cabinSun.shadow.autoUpdate = false;
       this.cabinSun.shadow.needsUpdate = first || turn % 3 === 2;
     }
-    if (this.cabin && turn % 3 === 0) {
-      const auto = r.shadowMap.autoUpdate;
+    const mirror = this.cabin && turn % 3 === 0, side = this.round && (first || turn === 2 || turn === 4);
+    if (mirror || side) {
+      // other eyes than the driver's: no new shadows, and nothing to look up in the last picture
+      const auto = r.shadowMap.autoUpdate, keep = U.prevColor.value, reach = U.reach.value;
       r.shadowMap.autoUpdate = false;
-      const keep = U.prevColor.value;
+      U.reach.value = 0;
       U.prevColor.value = this.black ??= new THREE.DataTexture(new Uint8Array(4), 1, 1);
       if (!this.black.version) this.black.needsUpdate = true;
-      r.setRenderTarget(this.rear);
-      r.clear();
-      hooks.beforeRear?.();
-      r.render(this.scene, this.rearCam);
-      r.setRenderTarget(this.rearCab);
-      r.setClearColor(0x000000, 0);
-      r.render(this.cabin, this.rearCabCam);
-      r.setClearColor(0x000000, 1);
-      hooks.afterRear?.();
+      if (side) this.round.render(r, this.camera.position);
+      if (mirror) {
+        r.setRenderTarget(this.rear);
+        r.clear();
+        hooks.beforeRear?.();
+        r.render(this.scene, this.rearCam);
+        r.setRenderTarget(this.rearCab);
+        r.setClearColor(0x000000, 0);
+        r.render(this.cabin, this.rearCabCam);
+        r.setClearColor(0x000000, 1);
+        hooks.afterRear?.();
+      }
       U.prevColor.value = keep;
+      U.reach.value = reach;
       r.shadowMap.autoUpdate = auto;
     }
     this.hole ??= new Hole(this);
@@ -518,21 +566,35 @@ export class View {
     U.prevColor.value = prev.texture;
     U.prevDepth.value = prev.depthTexture;
     r.setRenderTarget(this.current);
+    const still = VP.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse), grain = this.rebuild ? 5.588238 * (this.frame % 64) : 0;
+    this.rebuild?.shake(this.camera, this.current.width, this.current.height);
+    U.turn.value = grain;
+    if (this.rebuild) U.fine.value.set(this.fine, Math.log2(this.fine) - 1);
+    U.reach.value = this.q.contact && this.frame > 2 ? 1 : 0;
     r.render(this.scene, this.camera);
+    U.fine.value.set(1, 0);
+    this.motion?.render(r, this.current, this.camera, still);
+    this.rebuild?.still(this.camera);
     this.send();
     this.air.render(r, this.current, this.camera, this.sky);
-    U.prevVP.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    U.turn.value = 0;
+    let street = this.air.out;
+    if (this.rebuild) street = this.rebuild.render(r, street, this.motion.out);
+    if (this.blur) street = this.blur.render(r, street, this.motion.out, dt, grain);
+    U.prevVP.value.copy(still);
     if (this.eyes) {
       this.eyes.look(r, this.current, this.camera.position, dt, U.night.value);
       r.toneMappingExposure = this.sky.exposure * this.eyes.adapt;
       this.sky.uniforms.dim.value = Math.pow(Math.max(1, this.eyes.adapt), -0.55); // as a camera's graduated filter would
     }
     this.send();
-    this.composer.render(dt);
+    this.compose.render(r, street, this.whole);
+    this.glow.render(r, this.whole);
     const show = (quad, from, to) => ((quad.material.uniforms.t.value = from.texture), r.setRenderTarget(to), quad.render(r));
     this.grade.material.uniforms.toneMappingExposure.value = r.toneMappingExposure;
-    show(this.grade, this.composer.readBuffer, this.flat);
-    if (!this.whole) show(this.enlarge, this.flat, this.big);
-    show(this.sharpen, this.whole ? this.flat : this.big, null);
+    show(this.grade, this.whole, this.flat);
+    if (!this.exact) show(this.enlarge, this.flat, this.big);
+    this.sharpen.material.uniforms.film.value.y = this.frame % 1024;
+    show(this.sharpen, this.exact ? this.flat : this.big, null);
   }
 }

@@ -105,6 +105,7 @@ export class Tracks {
     const T = trams();
     Object.assign(this, { T, H: city.H, nav, sheet: board(T), beds: T.lines.map((l) => new Float32Array(Math.ceil(l.rail.len) + 2).fill(-1)) });
     this.mat = buildMaterial(mats, 'tram', this.sheet.map);
+    this.moving = buildMaterial(mats, 'tram-moving', this.sheet.map, true);
     this.works = new Works(scene, this.mat);
     this.wire = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
     const cells = new Map(), p = [];

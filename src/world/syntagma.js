@@ -1,5 +1,6 @@
 // The heart of the map gets extra care: the fountain and lamps of Syntagma, and the Unknown Soldier with his Evzones.
 import * as THREE from 'three';
+import { STONE as MASONRY, WEAVE } from './grain.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { U } from './materials.js';
 
@@ -65,11 +66,11 @@ function flagMaterial(mats) {
   return mats.lit('flag', new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.8 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
       float along = uv.x; transformed.z += sin(along * 7. - uTime * 4.2 + modelMatrix[3].x) * .16 * along + sin(along * 13. - uTime * 6.1 + uv.y * 2.) * .05 * along; transformed.y -= along * along * .22;`);
-  });
+  }, { relief: [WEAVE, 0.12, 0.3, 0.2] });
 }
 
 export function dressSyntagma(scene, city, mats) {
-  const H = (x, z) => city.H(x, z) + 0.14, stone = mats.lit('dressing', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }));
+  const H = (x, z) => city.H(x, z) + 0.14, stone = mats.lit('dressing', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), null, { relief: [MASONRY, 0.8, 0.22, 0.35] });
   const glows = [], globes = [];
   const MARBLE = 0xddd6c8, IRON = 0x23292a;
 

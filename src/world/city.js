@@ -10,6 +10,7 @@ import { NEW } from '../look.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
+import { mirrored } from './round.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
@@ -52,7 +53,7 @@ export class City {
     this.workers = Array.from({ length: workers }, () => {
       const w = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' });
       w.busy = 0;
-      w.postMessage({ type: 'init', height: hb, look: NEW });
+      w.postMessage({ type: 'init', height: hb, look: NEW, squares: this.q.squares });
       w.onmessage = (e) => {
         w.busy--;
         if (e.data.error) this.missed(e.data);
@@ -101,7 +102,7 @@ export class City {
     g.setIndex(attr(Uint32Array.from(blocks.flatMap((b) => [...b])), 1));
     g.computeVertexNormals();
     // under the chunks that are there it sinks, or one would see it in the stairs of the metro
-    const mat = this.m.lit('terrain-near', new THREE.MeshLambertMaterial({ vertexColors: true }), (s) => {
+    const mat = this.m.lit('terrain-near', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vec2 at = position.xz - vec2(${X0}., ${Z0}.), size = vec2(${NCX * CHUNK}., ${NCZ * CHUNK}.);
@@ -144,12 +145,12 @@ export class City {
     g.setAttribute('color', attr(col, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
-    this.scene.add(new THREE.Mesh(g, this.m.lit('terrain', new THREE.MeshLambertMaterial({ vertexColors: true }))));
+    this.scene.add(new THREE.Mesh(g, this.m.lit('terrain', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }))));
   }
 
   addSkyline(data, groups) {
     const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    const mat = this.m.lit('skyline', new THREE.MeshLambertMaterial(), (s) => {
+    const mat = this.m.lit('skyline', new THREE.MeshStandardMaterial({ roughness: 0.85 }), (s) => {
       s.uniforms.tMask = { value: this.maskTex };
       s.uniforms.uTints = { value: TINTS.map((t) => new THREE.Color(t)) };
       s.vertexShader = s.vertexShader
@@ -177,7 +178,8 @@ export class City {
           float fade = clamp(1.6 - max(fwidth(w.x), fwidth(w.y)) * 2.2, 0., 1.);
           diffuseColor.rgb = vC * mix(.62 + vS * .15, mix(.74, mix(.95, .36, win), fade), side);
           float on = step(.66, fract(sin(dot(floor(w) + vS * 91., vec2(12.98, 78.23))) * 43758.5));`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .68, .36) * uNight * side * mix(.09, win * on * .85, fade);');
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1., .68, .36) * uNight * side * mix(.09, win * on * .85, fade);')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .25, side * win * fade);');
     });
     const sides = box.index.array.filter((_, i) => i < 18 || i > 23); // nobody sees the bottoms
     this.skyline = groups.map(([start, count]) => {
@@ -293,7 +295,7 @@ export class City {
       g.setAttribute('layer', attr(r.surf.lay, 1));
       if (NEW) g.setAttribute('turn', attr(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
       g.setIndex(attr(r.surf.idx, 1));
-      mk(g, this.m.ground, false);
+      mirrored(mk(g, this.m.ground, false));
       if (r.marks.idx.length) {
         g = new THREE.BufferGeometry();
         g.setAttribute('position', attr(r.marks.pos, 3));
@@ -311,7 +313,7 @@ export class City {
         g.setAttribute('bal', gone(r.bld.bal, 4));
         g.setAttribute('tint', gone(r.bld.tint, 4, true));
         g.setIndex(gone(r.bld.idx, 1));
-        mk(g, this.m.building, true);
+        mirrored(mk(g, this.m.building, true));
       }
       c.lod = [];
       r.trees.forEach((mat, kind) => {
@@ -358,18 +360,17 @@ export class City {
     c.group.add(d.group);
     const P = r.props;
     if (P.idx.length) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', attr(P.pos, 3));
-      g.setAttribute('normal', attr(P.nrm, 4, true));
-      g.setAttribute('uv', attr(P.uv, 2));
-      g.setAttribute('layer', attr(P.lay, 1));
-      g.setAttribute('tint', attr(P.col, 4, true));
-      g.setIndex(attr(P.idx, 1));
-      g.computeBoundingSphere();
-      const m = casts(new THREE.Mesh(g, this.m.prop), CLOSE | MIDDLE);
-      m.receiveShadow = true;
-      d.group.add(m);
-      d.own.push(g);
+      const all = { position: attr(P.pos, 3), normal: attr(P.nrm, 4, true), uv: attr(P.uv, 2), layer: attr(P.lay, 1), tint: attr(P.col, 4, true) }, idx = attr(P.idx, 1);
+      for (const [from, n, x, y, z, R] of P.cells) {
+        const g = new THREE.BufferGeometry().setIndex(idx);
+        for (const k in all) g.setAttribute(k, all[k]);
+        g.setDrawRange(from, n);
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), R);
+        const m = casts(new THREE.Mesh(g, this.m.prop), CLOSE | MIDDLE);
+        m.receiveShadow = true;
+        d.group.add(m);
+        d.own.push(g);
+      }
     }
     if (r.litter?.idx.length) {
       const g = new THREE.BufferGeometry();
