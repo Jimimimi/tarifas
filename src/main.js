@@ -52,7 +52,7 @@ hud.menu((again) => enter(again), was);
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
 else void status().then((v) => v && hud.talks(v));
 
-const clock = new Clock(); // the city's: the hour, the weather and the traffic lights
+const clock = new Clock(undefined, DEBUG && params.has('date') ? Date.parse(params.get('date') + '+02:00') : undefined); // the city's: the hour, the weather, the traffic lights and the date. ?date=2026-12-31T23:59:40 for tests, together with ?alone
 hud.onTime = (now) => clock.heard(now);
 
 const canvas = document.getElementById('view');

@@ -11,6 +11,7 @@ import { Wheels } from './wheels.js';
 import { Trails } from './trails.js';
 import { Omens } from './omens.js';
 import { SHOUTS } from './lines.js';
+import { dayAt, decked } from '../game/season.js';
 export { STREET_LINES } from './lines.js';
 
 const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25 };
@@ -18,12 +19,11 @@ const BELLS = [[-330, -110], [-190, 40], [560, -420], [-900, -330], [-60, -1050]
 
 export class Street {
   /** g: { scene, camera, mats, city, nav, traffic, people, vehicles, sky, car, sound, weather, clock } */
-  constructor(g, quality = 'high', date = new Date()) {
+  constructor(g, quality = 'high') {
     this.g = g;
     this.clock = g.clock;
     this.k = SHARE[quality] ?? 1;
-    this.month = date.getMonth();
-    this.december = this.month === 11 || (this.month === 0 && date.getDate() < 8);
+    this.today();
     this.t = this.frame = 0;
     this.things = new Things(g.scene, streetMaterial(g.mats, printSheet()), models(g.city.lamp.head), Math.round(1100 * this.k), g.vehicles.blobMat, g.city);
     this.puffs = new Puffs(g.scene, g.sky, 150);
@@ -39,6 +39,12 @@ export class Street {
     /** What the driver and the passenger have just seen, newest last: { el, en, theme, at: { x, z, time } }. */
     this.sights = [];
   }
+  /** What the season brings goes by the date in Athens, and not by the visitor's. */
+  today() {
+    const { now } = this.clock;
+    this.month = dayAt(now).m - 1; // from 0
+    this.december = decked(now);
+  }
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }
   /** near: 1 beside the cab, towards 0 far away. */
@@ -47,7 +53,7 @@ export class Street {
   update(dt, playing) {
     const { car, sound, city, sky, clock } = this.g;
     this.t += dt;
-    this.frame++;
+    if (this.frame++ % 60 === 0) this.today();
     CAB.at.value.set(car.x, car.z, Math.cos(car.h), Math.sin(car.h));
     CAB.beam.value = U.night.value > 0.2 ? U.night.value : 0;
     this.sounds.update(dt, car);
