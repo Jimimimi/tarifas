@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Coder, Stretch, decode } from './adpcm.js';
+import { Coder, Gate, RATE, Stretch, decode } from './adpcm.js';
 
 const tone = (hz, loud = 0.4, secs = 1) => Int16Array.from({ length: 16000 * secs }, (_, i) => loud * 32767 * Math.sin((2 * Math.PI * hz * i) / 16000));
 /** There and back, in tenths of a second. */
@@ -47,4 +47,25 @@ test('no seams at any loudspeaker', () => {
     for (let i = 1; i < out.length; i++) jump = Math.max(jump, Math.abs(out[i] - out[i - 1]));
     assert.ok(jump < 0.03, `${rate}: ${jump}`);
   }
+});
+test('between the words it goes down, soft sounds stay, and a new voice is measured anew', () => {
+  const N = RATE / 10, tone = (loud) => Float32Array.from({ length: N }, (_, i) => Math.sin(i * 0.9) * loud), rms = (x) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length), gate = new Gate();
+  const by = (loud) => rms(gate.through(tone(loud))) / rms(tone(loud));
+  assert.ok(by(0.5) > 0.99);
+  assert.ok(by(0.05) > 0.99); // an s, a tenth of the voice
+  for (let i = 0; i < 5; i++) by(0.005); // the room
+  assert.ok(by(0.005) < 0.1);
+  assert.ok(by(0.5) > 0.9); // the word is there from its beginning
+  gate.reset();
+  assert.ok(by(0.03) > 0.99); // somebody who whispers
+});
+test('the quietest microphone is made as loud as the best', () => {
+  const top = (peak) => {
+    const c = new Coder();
+    let m = 0;
+    for (let k = 0; k < 10; k++) for (const v of decode(c.code(Int16Array.from({ length: 1600 }, (_, i) => Math.sin((i + k * 1600) * 0.2) * peak * 32767)))) m = Math.max(m, Math.abs(v));
+    return m;
+  };
+  assert.ok(Math.abs(top(0.03) - top(0.6)) < 0.1);
+  assert.ok(top(1) < 1);
 });

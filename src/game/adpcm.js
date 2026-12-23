@@ -2,6 +2,7 @@
 const STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767];
 const TURN = [-1, -1, -1, -1, 2, 4, 6, 8];
 export const RATE = 8000;
+const QUIET = 0.03; // the loudest moment of the quietest microphone. Below that it is only the room
 const HEAD = 4; // bytes: where the voice was, how large the steps were, and whether the last byte is only half used
 
 /** One step of either side: the value that four bits stand for. */
@@ -19,7 +20,7 @@ export class Coder {
   constructor() {
     this.s = { v: 0, k: 0 };
     this.old = new Float32Array(TAPS - 1);
-    this.peak = 0.05;
+    this.peak = QUIET;
   }
   /** pcm: 16 kHz, 16 bits. Quiet microphones are made as loud as the others. */
   code(pcm) {
@@ -27,8 +28,8 @@ export class Coder {
     x.set(this.old), x.set(pcm, this.old.length);
     this.old = x.slice(-(TAPS - 1));
     for (const v of pcm) this.peak = Math.max(this.peak, Math.abs(v) / 32768);
-    const gain = Math.min(6, 0.7 / this.peak);
-    this.peak = Math.max(0.05, this.peak * 0.97);
+    const gain = 0.7 / this.peak;
+    this.peak = Math.max(QUIET, this.peak * 0.97);
     const head = new DataView(out.buffer);
     head.setInt16(0, s.v), (out[2] = s.k), (out[3] = n & 1);
     for (let i = 0; i < n; i++) {
@@ -47,6 +48,35 @@ export function decode(buffer) {
   const b = new Uint8Array(buffer), s = { v: new DataView(b.buffer, b.byteOffset).getInt16(0), k: Math.min(88, b[2]) }, n = (b.length - HEAD) * 2 - (b[3] & 1), out = new Float32Array(Math.max(0, n));
   for (let i = 0; i < n; i++) out[i] = next(s, i & 1 ? b[HEAD + (i >> 1)] >> 4 : b[HEAD + (i >> 1)] & 15) / 32768;
   return out;
+}
+/** Between the words there is only the room, and evening out the voice would make it as loud: it goes down there. What counts as a word depends on how loud this one speaks. */
+export class Gate {
+  constructor() {
+    this.reset();
+  }
+  /** Somebody else speaks. */
+  reset() {
+    this.voice = 0;
+    this.g = 1;
+  }
+  /** Changes x itself: a hundredth of a second at a time, open before the word begins and slowly shut after it. */
+  through(x) {
+    const N = RATE / 100, loud = [], want = [];
+    for (let i = 0; i < x.length; i += N) {
+      let e = 0;
+      const part = x.subarray(i, i + N);
+      for (const v of part) e += v * v;
+      loud.push(Math.sqrt(e / part.length));
+    }
+    this.voice = Math.max(this.voice * 0.99, ...loud);
+    const word = Math.max(0.003, this.voice * 0.07);
+    for (const l of loud) want.push(Math.min(1, (l / word) ** 2));
+    want.forEach((w, k) => {
+      const from = this.g, to = (this.g = Math.max(w, want[k + 1] ?? w, from * 0.93));
+      for (let i = k * N, n = 0; n < N && i < x.length; i++, n++) x[i] *= from + ((to - from) * n) / N;
+    });
+    return x;
+  }
 }
 /** To the rate of the loudspeaker, without a seam between one piece and the next. */
 export class Stretch {

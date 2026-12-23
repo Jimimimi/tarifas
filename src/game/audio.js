@@ -258,7 +258,7 @@ export class Sound {
     this.speaking = on;
     this.mix();
   }
-  /** Somebody is on the wireless, a colleague or the driver: the passenger and the radio go down. */
+  /** Somebody is on the wireless, a colleague or the driver: the passenger, the radio and the street go down. */
   wireless(on) {
     if (on === !!this.aired) return;
     this.aired = on;
@@ -267,7 +267,7 @@ export class Sound {
   mix() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, { listening, speaking, aired } = this;
-    this.street.gain.setTargetAtTime(listening ? 0.2 : speaking ? 0.5 : 1, t, 0.06);
+    this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : 1, t, 0.06);
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
     this.radioIn?.gain.setTargetAtTime(listening ? 0 : speaking || aired ? 0.12 : 0.3, t, 0.05);

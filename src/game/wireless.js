@@ -1,10 +1,11 @@
 // The radio between the drivers. Only downloaded while an admin has it switched on (licence.js), with its texts and its looks: until then
 // nothing on the page knows about it.
-import { Coder, Stretch, decode } from './adpcm.js';
+import { Coder, Gate, Stretch, decode } from './adpcm.js';
 import { Line } from './line.js';
 
 const STORE = 'tarifas-air-2'; // { since, on }: what they chose, and which time that it was switched on this was about
 const AHEAD = 0.22; // seconds between a sound's arrival and its turn, for connections that are not even
+const LOUD = 1.35; // like the passenger, or a little more: whoever speaks here is only heard once
 const LONGEST = 15; // seconds at a time, as in server/city.ts
 const LOOKS = `
 .air { position: absolute; right: 22px; bottom: 84px; display: flex; align-items: stretch; gap: 6px; font-size: 15px; font-weight: 700; }
@@ -49,17 +50,22 @@ const saved = () => {
 /** A small loudspeaker in a dashboard. */
 class Speaker {
   constructor(A, to) {
-    const node = (type, frequency, Q = 0.7) => new BiquadFilterNode(A, { type, frequency, Q });
+    const node = (type, frequency, Q = 0.7, gain = 0) => new BiquadFilterNode(A, { type, frequency, Q, gain });
     this.A = A;
+    this.to = to;
     this.next = 0; // when what we have so far ends
     this.stretch = new Stretch(A.sampleRate);
+    this.gate = new Gate();
     this.into = A.createGain();
-    const bend = new WaveShaperNode(A, { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.2)) });
-    this.into.connect(node('highpass', 380)).connect(bend).connect(node('peaking', 1700, 1)).connect(node('lowpass', 2900)).connect(new GainNode(A, { gain: 0.5 })).connect(to);
+    const bend = new WaveShaperNode(A, { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 1.6)) });
+    // evened out and kept under the ceiling, as the passenger is (audio.js): everybody has another microphone, and some whisper
+    const even = new DynamicsCompressorNode(A, { threshold: -34, knee: 12, ratio: 5, attack: 0.004, release: 0.25 });
+    const cap = new DynamicsCompressorNode(A, { threshold: -6, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
+    this.into.connect(node('highpass', 330)).connect(even).connect(bend).connect(node('peaking', 2000, 0.9, 5)).connect(node('lowpass', 3300)).connect(cap).connect(new GainNode(A, { gain: LOUD })).connect(to);
   }
   /** The next tenth of a second of somebody. */
   play(piece, loud = 1) {
-    const x = this.stretch.more(decode(piece));
+    const x = this.stretch.more(this.gate.through(decode(piece)));
     if (!x.length) return;
     this.into.gain.setTargetAtTime(loud, this.A.currentTime, 0.04);
     this.put(x);
@@ -73,9 +79,14 @@ class Speaker {
     s.start(this.next);
     this.next += x.length / A.sampleRate;
   }
+  /** Somebody comes on. */
+  fresh() {
+    this.next = 0;
+    this.gate.reset();
+  }
   /** The noise at the end of it. */
   hiss(secs) {
-    this.put(Float32Array.from({ length: secs * this.A.sampleRate }, (_, i, n = secs * this.A.sampleRate) => (Math.random() * 2 - 1) * 0.12 * (1 - i / n)));
+    this.put(Float32Array.from({ length: secs * this.A.sampleRate }, (_, i, n = secs * this.A.sampleRate) => (Math.random() * 2 - 1) * 0.015 * (1 - i / n)));
   }
 }
 
@@ -99,7 +110,8 @@ export class Ear {
     this.why = why;
     if (on) {
       this.A = new AudioContext(); // in the click itself, or it stays silent
-      this.speaker = new Speaker(this.A, this.A.destination);
+      this.speaker = new Speaker(this.A, new GainNode(this.A, { gain: 0.7 })); // as loud as in the game
+      this.speaker.to.connect(this.A.destination);
       this.line.join();
       this.record.use('air ear');
     } else {
@@ -118,6 +130,7 @@ export class Ear {
     if (m.t === 'up' || m.t === 'down') (this.up = m.t === 'up'), (this.theirs = null);
     if (m.t === 'air') {
       if (this.theirs && !m.licence) this.speaker.hiss(0.18);
+      else if (m.licence !== this.theirs) this.speaker.gate.reset();
       this.theirs = m.licence;
     }
     this.show();
@@ -235,7 +248,7 @@ export default class Wireless {
       if (this.gone) return void this.release(); // they had let go already
     } else if (m.licence !== this.seat.number || !this.seat.started) {
       this.theirs = m.licence;
-      if (this.speaker) this.speaker.next = 0;
+      this.speaker?.fresh();
       this.click(0.1);
     }
     this.show();
