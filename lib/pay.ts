@@ -2,6 +2,7 @@
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { passes } from '../db/schema';
+import { make, read } from './codes';
 import { db, rows } from './db';
 import { seal, type Paid } from './guard';
 import { key } from './keys';
@@ -9,16 +10,12 @@ import { SITE } from './site';
 
 export const CENTS = 200, HOURS = 24;
 const WHAT = 'tarifas-24h'; // the same account at Stripe may sell other things
-const LINK = 'pay';
 
 const stripe = () => new Stripe(key('STRIPE_SECRET_KEY'), { timeout: 10_000, maxNetworkRetries: 1 });
 /** Without both keys nothing says that one can pay. The second one checks what Stripe tells us by itself: without it whoever closes the page too soon would have paid for nothing. */
 export const sells = () => !!(key('STRIPE_SECRET_KEY') && key('STRIPE_WEBHOOK_SECRET'));
 /** With Stripe's test keys nobody pays anything. */
 export const testing = () => /^[a-z]+_test_/.test(key('STRIPE_SECRET_KEY'));
-
-/** Brings the pass to whatever browser it is opened in. */
-export const link = (id: string) => `${SITE}/?${LINK}=${id}`;
 
 /** A page at Stripe where this player can pay. */
 export async function checkout(player: string) {
@@ -28,7 +25,7 @@ export async function checkout(player: string) {
     client_reference_id: player,
     metadata: { what: WHAT },
     payment_intent_data: { metadata: { what: WHAT } },
-    success_url: link('{CHECKOUT_SESSION_ID}'),
+    success_url: `${SITE}/?pay={CHECKOUT_SESSION_ID}`,
     cancel_url: SITE,
     locale: 'el',
     submit_type: 'pay',
@@ -47,9 +44,9 @@ export async function grant(s: Session) {
   if (s.metadata?.what !== WHAT || s.payment_status === 'unpaid') return false;
   const who = s.client_reference_id;
   await (await db()).insert(passes).values({
-    id: s.id, playerId: who, cents: s.amount_total ?? CENTS, payment: name(s.payment_intent),
+    id: s.id, code: make(), kind: 'paid', hours: HOURS, playerId: who, cents: s.amount_total ?? CENTS, payment: name(s.payment_intent),
     until: sql`greatest(now(), (select max(until) from passes where player_id = ${who}::uuid and refunded_at is null)) + ${HOURS} * interval '1 hour'`,
-  }).onConflictDoNothing();
+  }).onConflictDoNothing({ target: passes.id }); // the same code twice is an error, and Stripe tells us again
   return true;
 }
 /** The money went back, or the bank took it back. The city looks at once, or whoever is in would stay until the pass runs out. */
@@ -61,19 +58,20 @@ export async function revoke(payment: string) {
 /** The pass this player has now, or null. */
 export async function held(player: string | null): Promise<Paid | null> {
   if (!player) return null;
-  const [p] = await (await db()).select({ id: passes.id, until: passes.until, since: passes.createdAt }).from(passes)
+  const [p] = await (await db()).select({ id: passes.id, code: passes.code, kind: passes.kind, until: passes.until, since: passes.createdAt }).from(passes)
     .where(and(eq(passes.playerId, player), isNull(passes.refundedAt), gt(passes.until, sql`now()`))).orderBy(desc(passes.until)).limit(1);
-  return p ? { id: p.id, until: +p.until, day: p.since.toISOString().slice(0, 10) } : null;
+  return p ? { id: p.id, code: p.code, free: p.kind !== 'paid', until: +p.until!, day: p.since.toISOString().slice(0, 10) } : null;
 }
 
-/** Somebody comes back from Stripe, or opens the link of their pass in another browser: from now on it is there and nowhere else.
+/** Somebody comes back from Stripe, or types in a code: from now on the pass is in this browser and nowhere else.
     ok: it is theirs. wait: Stripe does not have the money yet. over: it was good once. */
-export async function claim(id: string, player: string): Promise<'ok' | 'wait' | 'over' | 'unknown'> {
-  if (!/^cs_[a-z]+_\w{10,250}$/.test(id)) return 'unknown';
-  const d = await db(), look = async () => (await d.select().from(passes).where(eq(passes.id, id)))[0];
+export async function claim(what: string, player: string): Promise<'ok' | 'wait' | 'over' | 'unknown'> {
+  const id = /^cs_[a-z]+_\w{10,250}$/.test(what) ? what : null, code = id ? null : read(what);
+  if (!id && !code) return 'unknown';
+  const d = await db(), look = async () => (await d.select().from(passes).where(id ? eq(passes.id, id) : eq(passes.code, code!)))[0];
   let p = await look();
   if (!p) {
-    if (!sells()) return 'unknown';
+    if (!id || !sells()) return 'unknown';
     const s = await stripe().checkout.sessions.retrieve(id).catch((e) => {
       if (e instanceof Stripe.errors.StripeInvalidRequestError) return null; // there is no such payment
       throw e;
@@ -82,8 +80,9 @@ export async function claim(id: string, player: string): Promise<'ok' | 'wait' |
     if (!(await grant(s))) return 'wait';
     p = await look();
   }
-  if (p.refundedAt || +p.until < Date.now()) return 'over';
-  if (p.playerId !== player) await d.update(passes).set({ playerId: player }).where(eq(passes.id, id));
+  if (p.refundedAt || (p.until && +p.until < Date.now())) return 'over';
+  // the hours of a code that was given begin with the first who types it in
+  if (p.playerId !== player || !p.until) await d.update(passes).set({ playerId: player, until: sql`coalesce(until, now() + hours * interval '1 hour')` }).where(eq(passes.id, p.id));
   return 'ok';
 }
 
@@ -101,12 +100,13 @@ export async function hear(text: string, signature: string) {
 export const seat = (player: string, p: Paid) => seal(`${p.until} ${p.id}`, `paid ${player} `);
 
 export type Sale = { id: string; at: Date; until: Date; cents: number; refunded: boolean };
+const BOUGHT = eq(passes.kind, 'paid');
 /** For /admin: the last ones, and how much in the last 30 days, without what went back. */
 export async function sales() {
   const d = await db();
   const [[sum], last] = await Promise.all([
-    d.select({ n: sql<number>`count(*)::int`, cents: sql<number>`coalesce(sum(cents), 0)::int` }).from(passes).where(and(isNull(passes.refundedAt), gt(passes.createdAt, sql`now() - interval '30 days'`))),
-    d.select().from(passes).orderBy(desc(passes.createdAt)).limit(20),
+    d.select({ n: sql<number>`count(*)::int`, cents: sql<number>`coalesce(sum(cents), 0)::int` }).from(passes).where(and(BOUGHT, isNull(passes.refundedAt), gt(passes.createdAt, sql`now() - interval '30 days'`))),
+    d.select().from(passes).where(BOUGHT).orderBy(desc(passes.createdAt)).limit(20),
   ]);
-  return { ...sum, last: last.map((p): Sale => ({ id: p.id, at: p.createdAt, until: p.until, cents: p.cents, refunded: !!p.refundedAt })) };
+  return { ...sum, last: last.map((p): Sale => ({ id: p.id, at: p.createdAt, until: p.until!, cents: p.cents, refunded: !!p.refundedAt })) };
 }

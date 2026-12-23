@@ -4,6 +4,7 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { friends, prompts, rides } from '@/db/schema';
+import { KINDS, SPANS, allow as allowPass, drop as dropPass, give, shown } from '@/lib/codes';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
 import { hangUp, light, takeDown } from '@/lib/ads';
 import { putOut } from '@/lib/city';
@@ -93,24 +94,38 @@ export async function erase(f: FormData) {
   revalidatePath('/admin/stories');
 }
 
-export async function befriend(_: Told, f: FormData): Promise<Told> {
+/** Codes that let somebody in at once, for nothing. */
+export async function giveCodes(_: Told, f: FormData): Promise<Told & { codes?: string[] }> {
   await requireAdmin();
-  const name = text(f, 'name', 60);
+  const name = text(f, 'name', 60), kind = text(f, 'kind'), hours = +text(f, 'hours'), n = Math.floor(+text(f, 'n') || 1);
   if (!name) return { error: 'Γράψτε για ποιον είναι.' };
-  await (await db()).insert(friends).values({ id: id('f'), name });
-  revalidatePath('/admin/friends');
-  return { ok: `Έτοιμο. Αντιγράψτε τον σύνδεσμο και στείλτε τον: ${name}.` };
+  if (!(kind in KINDS) || kind === 'paid' || !(hours in SPANS) || n < 1 || n > 50) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
+  const codes = await give({ kind: kind as 'friend', name, hours, n });
+  revalidatePath('/admin/codes');
+  return { ok: n === 1 ? `Έτοιμο, για: ${name}.` : `Έτοιμοι ${n}, για: ${name}.`, codes: codes.map(shown) };
 }
-/** Takes a key back, or gives the same one again. */
+/** Takes one back, or makes the same one good again. */
+export async function allowCode(f: FormData) {
+  await requireAdmin();
+  await allowPass(text(f, 'id'), text(f, 'to') === 'on');
+  revalidatePath('/admin/codes');
+}
+export async function dropCode(f: FormData) {
+  await requireAdmin();
+  await dropPass(text(f, 'id'));
+  revalidatePath('/admin/codes');
+}
+
+/** The friends' links from before there were codes: they only open the conversations, and no new ones are made. */
 export async function allow(f: FormData) {
   await requireAdmin();
   await (await db()).update(friends).set({ revokedAt: text(f, 'to') === 'on' ? null : sql`now()` }).where(eq(friends.id, text(f, 'id')));
-  revalidatePath('/admin/friends');
+  revalidatePath('/admin/codes');
 }
 export async function unfriend(f: FormData) {
   await requireAdmin();
   await (await db()).delete(friends).where(eq(friends.id, text(f, 'id')));
-  revalidatePath('/admin/friends');
+  revalidatePath('/admin/codes');
 }
 
 export async function license(_: Told, f: FormData): Promise<Told> {

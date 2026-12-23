@@ -27,6 +27,7 @@ export class Licence {
     this.line = new Line((m) => this.hear(m), (b) => this.bytes(b));
     game.traffic.tell = (m) => this.line.say(m);
     door.onGo = (also) => this.pressed(also);
+    door.onCode = (text) => this.code(text);
     door.onBack = () => (this.line.leave(), location.reload());
   }
   /** We have run into another cab, or it into us: its driver should feel it as well. */
@@ -79,6 +80,12 @@ export class Licence {
     this.paying = false;
     this.queued();
   }
+  /** They have a code: out of the queue and into the city. Says what is wrong with it, if anything is. */
+  async code(text) {
+    const wrong = await this.g.fares.talk.redeem(text);
+    if (!wrong) this.line.renew();
+    return wrong;
+  }
   get sale() {
     const { cents } = this.g.fares.talk.can;
     return cents ? { cents, busy: this.paying, wrong: this.wrong } : null;
@@ -129,7 +136,7 @@ export class Licence {
       if (this.state === 'drive') this.stop();
       this.state = 'out';
       g.fares.talk.check(null);
-      return door.out(m.why);
+      return door.out(m.why === 'refund' && this.g.fares.talk.can.paid?.free ? 'code' : m.why);
     }
     if (m.t === 'tail') return g.street.wheels.hear(m);
     if (m.t === 'bump') return this.bumped(m);
@@ -154,10 +161,10 @@ export class Licence {
   paint() {
     const { door, extra } = this, { talk } = this.g.fares, first = this.state === 'offer' && !(extra?.asked && (this.page2 ||= !!read()));
     talk.check(first ? door.ear : null); // time to see whether the microphone works
-    if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale), (door.go.disabled = !!this.paying);
+    if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale, !!talk.can.paid), (door.go.disabled = !!this.paying);
     if (this.state !== 'offer') return;
     if (!first) door.choice(extra.page);
-    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid);
+    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code);
     if (!this.loaded && !(extra?.asked && !this.page2)) door.progress(this.done || 0);
     door.hurry(this.left);
   }

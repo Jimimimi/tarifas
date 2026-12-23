@@ -120,15 +120,19 @@ export const friends = pgTable('friends', {
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
 });
 
-/** Who has paid to get in at once, and until when that is good. See lib/pay.ts. Stripe has the rest: here is no name, no card and no address. */
+/** Who may get in at once, and until when: they have paid (lib/pay.ts), or an admin gave them a code (lib/codes.ts). Of payments Stripe has the rest: here is no name, no card and no address. */
 export const passes = pgTable('passes', {
-  id: text().primaryKey(), // of the Checkout Session at Stripe. Whoever has it can take the pass to another browser
+  id: text().primaryKey(), // of the Checkout Session at Stripe, or one of ours if nobody paid for it
+  code: text().unique(), // what one types in to take the pass to a browser. See lib/codes.ts
+  kind: text().notNull().default('paid'), // or friend, press, gift, test
+  name: text(), // who it is for, if an admin gave it
+  hours: integer().notNull().default(24), // how long it is good for, from when it is first used
   playerId: uuid('player_id'), // who has it now. Not tied to `players`: the payment stays on the books also after they have had everything else deleted
   createdAt: now('created_at'),
-  until: timestamp({ withTimezone: true }).notNull(),
+  until: timestamp({ withTimezone: true }), // null: nobody has used it yet
   cents: integer().notNull(),
   payment: text(), // finds it again when Stripe says that the money went back
-  refundedAt: timestamp('refunded_at', { withTimezone: true }),
+  refundedAt: timestamp('refunded_at', { withTimezone: true }), // the money went back, or an admin took the code back
 }, (t) => [index('passes_player').on(t.playerId), index('passes_payment').on(t.payment)]);
 
 /** Counts by day: what the conversations used, for the limits, and how often the page was opened. */

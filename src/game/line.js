@@ -29,6 +29,11 @@ export class Line {
     this.tries = 0;
     this.call();
   }
+  /** Something about us has changed, like a code: calls again, and asks the web first who we are. The city keeps the place meanwhile. */
+  renew() {
+    this.known = false;
+    if (this.ws) this.ended(this.ws);
+  }
   /** Hangs up for good. */
   leave() {
     this.say({ t: 'leave' });

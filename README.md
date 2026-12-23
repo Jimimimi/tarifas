@@ -30,6 +30,6 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 2. Add a Postgres database: Storage, then Neon. It must end up in `DATABASE_URL`. The tables are made during the build.
 3. Set `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`, `TYPESAFE_API_KEY`, `ADMIN_PASSWORD` and `SESSION_SECRET` (`openssl rand -hex 32`).
 
-Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/friends` you make links for friends, who can go on after that, up to 300 answers a day with each, and take them back. Set spending limits at Anthropic and ElevenLabs as well.
+Every conversation costs money, and anybody can play. `lib/guard.ts` stops one player at 150 answers a day and everybody together at `DAILY_ANSWERS` (3000 when not set). In `/admin/codes` are all access codes: those people get for paying, and those you make for friends, journalists or as a present. Whoever types one in needs no queue and can go on after that, up to 300 answers a day with a free one, and you can take it back. Set spending limits at Anthropic and ElevenLabs as well.
 
 One conversation in three opens with today's news. Every three hours the web server reads the headlines of nine Greek sites, and Claude writes ten lines about what several of them write about. They go into the game by themselves: `/admin/news` shows each one with its headlines, takes it out, or has new ones written at once.

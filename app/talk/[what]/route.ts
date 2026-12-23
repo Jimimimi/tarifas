@@ -9,7 +9,8 @@ import { OPENS, PLAYER, closed, cookie, count, crowded, dry, limited, ours, ranD
 import { key, secret } from '@/lib/keys';
 import { about } from '@/lib/news';
 import { Keys, drop, own, put, wrong } from '@/lib/own';
-import { CENTS, held, link, seat, sells, testing } from '@/lib/pay';
+import { link, shown } from '@/lib/codes';
+import { CENTS, held, seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
 import { Again } from '@/lib/talk/again';
 import { answer, late } from '@/lib/talk/answer';
@@ -61,7 +62,7 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
   try {
     if (!secret() || !(await maybeDb())) return json(OFF);
     const jar = await cookies(), S = own(jar), player = signed(jar.get(PLAYER)?.value, 'player'), paid = await held(player);
-    const pass = paid && { until: paid.until, link: link(paid.id) };
+    const pass = paid && { until: paid.until, free: paid.free, ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
     if (S) return json({ ...S.can(), own: true, opens: OPENS, paid: pass, cents: !paid && sells() ? CENTS : undefined });
     const pal = await friend(jar), full = await closed(player, pal, paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money

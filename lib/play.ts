@@ -100,6 +100,6 @@ export async function judged(player: string, ride: string, v: Verdict) {
 export async function forget(player: string) {
   const d = await db();
   await d.delete(logs).where(inArray(logs.visit, d.select({ visit: sql<string>`${sessions.visit}` }).from(sessions).where(and(eq(sessions.playerId, player), isNotNull(sessions.visit)))));
-  await d.update(passes).set({ playerId: null }).where(eq(passes.playerId, player)); // the books only say that somebody paid. The link of the pass still works
+  await d.update(passes).set({ playerId: null }).where(eq(passes.playerId, player)); // the books only say that somebody paid. The code of the pass still works
   await d.delete(players).where(eq(players.id, player));
 }

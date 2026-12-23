@@ -23,7 +23,7 @@ function Item({ d, radio }: { d: Driver; radio: boolean }) {
   return (
     <li className="item">
       <div>
-        <p className="q">Ταξί {d.licence}{d.paid && ', έχει πληρώσει'}</p>
+        <p className="q">Ταξί {d.licence}{d.paid && ', με κωδικό'}</p>
         <p className="soft small">{since(d.since)}{d.away ? ', έχασε τη σύνδεση' : d.idle ? ', λείπει από το τιμόνι' : ''}{radio && (d.quiet ? ', χωρίς δικαίωμα να μιλάει στον ασύρματο' : d.radio ? ', έχει ανοιχτό τον ασύρματο' : ', έχει κλειστό τον ασύρματο')}</p>
       </div>
       <div className="act">
@@ -41,7 +41,7 @@ export default async function Page() {
     <>
       <div className="head">
         <h1>Η πόλη</h1>
-        <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν ${usual} από ${city.licences}${extra ? `, και ${extra} που πλήρωσαν` : ''}, περιμένουν ${city.waiting}`}</p>
+        <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν ${usual} από ${city.licences}${extra ? `, και ${extra} με κωδικό` : ''}, περιμένουν ${city.waiting}`}</p>
       </div>
       <div className="forms">
         <Licences now={licences} most={MOST} />

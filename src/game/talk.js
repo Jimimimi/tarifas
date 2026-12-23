@@ -3,6 +3,7 @@
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
 import { Ears } from '../ui/ears.js';
+import { fetchPass } from '../ui/pay.js';
 import { APP, refused } from '../ui/where.js';
 import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } from './tales.js';
 
@@ -224,20 +225,28 @@ export class Talk {
     u.searchParams.delete('k');
     history.replaceState(null, '', u);
   }
-  /** Somebody comes back from paying, or has opened the link of their pass in this browser: from now on it is here. */
+  /** Somebody comes back from paying, or has opened the link of a code: from now on the pass is in this browser. */
   async bought() {
-    const u = new URL(location), id = u.searchParams.get('pay');
-    if (!id) return;
-    const r = await fetch('pay/back', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) }).catch(() => null);
-    this.paying = (r?.ok && (await r.json()).is) || 'failed';
-    this.g.record.note('paid', this.paying);
-    if (APP || this.paying === 'failed' || this.paying === 'wait') return; // it stays in the address, for the next time
-    u.searchParams.delete('pay');
+    const u = new URL(location), code = u.searchParams.get('code'), what = u.searchParams.get('pay') || code;
+    if (!what) return;
+    const { is, says } = await fetchPass(what, code === what);
+    this.told = says;
+    this.g.record.note(code === what ? 'code' : 'paid', is);
+    if (APP || is === 'failed' || is === 'wait') return; // it stays in the address, for the next time
+    u.searchParams.delete('pay'), u.searchParams.delete('code');
     history.replaceState(null, '', u);
+  }
+  /** Somebody has typed in a code. Says what is wrong with it, if anything is. */
+  async redeem(text) {
+    const { is, says } = await fetchPass(text, true);
+    this.g.record.note('code', is);
+    if (says) return says;
+    this.told = '';
+    await (this.ready = this.look());
   }
   /** Whether conversations are open, and with whose keys. */
   look() {
-    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale, paying: this.paying }));
+    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale, told: this.told }));
   }
   /** The driver's own keys, or null to take them out. Says what is wrong with them, if anything is. */
   async keys(keys) {

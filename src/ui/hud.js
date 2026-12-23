@@ -1,7 +1,8 @@
 import { dots } from './cabs.js';
+import { codeForm } from './code.js';
 import { DRUMS, show } from './drums.js';
 import { restarted } from '../level.js';
-import { BACK, euros, pay, till } from './pay.js';
+import { euros, pay, till } from './pay.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
 
@@ -96,8 +97,8 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, link }. */
-  talks({ think, full, own, friend, stale, opens, wait, cents, paid, paying }) {
+  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, code, link, free }. told: what went wrong with a payment or a code. */
+  talks({ think, full, own, friend, stale, opens, wait, cents, paid, told }) {
     const m = this.root.querySelector('.menu');
     if (!m) return;
     clearInterval(this.waitT);
@@ -106,11 +107,13 @@ export class Hud {
     m.classList.toggle('mine', !!own);
     m.classList.toggle('sale', !!cents && !DEAF);
     if (cents) for (const e of m.querySelectorAll('.price')) e.textContent = euros(cents);
-    m.querySelector('.carry').hidden = !paid;
+    m.querySelector('.stub').hidden = !paid?.code;
+    m.querySelector('.stub b').textContent = paid?.code || '';
+    m.querySelector('.code').hidden = !!paid || DEAF;
     this.pass = paid;
     let pal = '';
-    if (paid) pal = `Έχετε πληρώσει: παίζετε ως ${till(paid.until)}, χωρίς ουρά.`;
-    else if (BACK[paying]) pal = BACK[paying];
+    if (paid) pal = `${paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, χωρίς ουρά.`;
+    else if (told) pal = told;
     else if (friend && think) pal = 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
     else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
     m.querySelector('.pal').textContent = pal;
@@ -152,7 +155,7 @@ export class Hud {
     this.waitT = setInterval(tick, 1000);
     tick();
   }
-  /** The buttons for paying, and for taking to another device what has been paid. */
+  /** The buttons for paying, and the code that one gets for it. */
   till(m) {
     for (const b of m.querySelectorAll('.pay')) b.onclick = async () => {
       b.disabled = true;
@@ -160,13 +163,17 @@ export class Hud {
       for (const e of m.querySelectorAll('.wrong')) e.textContent = wrong;
       if (wrong) b.disabled = false;
     };
-    const c = m.querySelector('.carry'), says = c.textContent;
+    const c = m.querySelector('.stub button'), says = c.textContent;
     c.onclick = async () => {
-      const ok = await navigator.clipboard?.writeText(this.pass.link).then(() => true, () => false);
-      if (!ok) return void prompt('Ανοίξτε τον στην άλλη συσκευή:', this.pass.link);
-      c.textContent = 'Αντιγράφηκε. Ανοίξτε τον στην άλλη συσκευή, και θα παίζετε από εκεί.';
-      setTimeout(() => (c.textContent = says), 6000);
+      const ok = await navigator.clipboard?.writeText(this.pass.code).then(() => true, () => false);
+      if (!ok) return void prompt('Ο κωδικός σας:', this.pass.code);
+      c.textContent = 'Αντιγράφηκε';
+      setTimeout(() => (c.textContent = says), 3000);
     };
+    m.querySelector('.fast').after(codeForm(async (text) => {
+      const wrong = await this.onCode?.(text);
+      return wrong || void m.querySelector('.stub').scrollIntoView({ block: 'nearest' });
+    }));
   }
   /** The form for the driver's own keys. */
   own(m) {
@@ -328,7 +335,8 @@ export class Hud {
         <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</p>
         <ul class="tales"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
-        <p class="pal" role="status"></p><button class="carry" hidden>Σύνδεσμος για άλλη συσκευή</button>
+        <p class="pal" role="status"></p>
+        <div class="stub" hidden><span>Ο κωδικός σας</span><b></b><button>Αντιγραφή</button><p>Με αυτόν παίζετε και από άλλη συσκευή, μία κάθε φορά.</p></div>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
           <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}

@@ -53,8 +53,8 @@ export type Kind = keyof typeof LIMITS;
 /** What a friend's key is good for in a day, in shares of one player: it may be used on two devices, but a link that got around must not cost much. */
 const FRIEND = 2;
 export const FRIENDLY = LIMITS.turn[0] * FRIEND;
-/** Somebody who has paid (lib/pay.ts): which pass, until when, and the day it was bought. */
-export type Paid = { id: string; until: number; day: string };
+/** Somebody with a pass (lib/pay.ts): which one, until when, and the day it was made. free: nobody paid for it. It lets them in just the same, but it may be good for a year, so its conversations are by the day, like those of a friend's key. */
+export type Paid = { id: string; code: string | null; until: number; day: string; free: boolean };
 /** What a pass is good for altogether, in shares of one player for a day. Nobody is meant to get there: it is for a pass that is passed around. */
 const PAYER = 3;
 export const PAYING = LIMITS.turn[0] * PAYER;
@@ -63,6 +63,7 @@ export const PAYING = LIMITS.turn[0] * PAYER;
     own: with keys of their own they may go on for ten times as long, and take nothing from the others.
     friend: the id of a friend's key. It has a share of its own, and what everybody else has used up does not matter. paid: the same goes for a pass. */
 export async function limited(kind: Kind, player: string, headers: Headers, { own = false, friend = null, paid = null }: { own?: boolean; friend?: string | null; paid?: Paid | null }): Promise<'you' | 'all' | null> {
+  if (paid?.free) (friend = paid.id), (paid = null);
   const [one, address, share] = LIMITS[kind].map((n) => (own ? n * 10 : paid ? n * PAYER : n)), what = own ? `own-${kind}` : paid ? `paid-${kind}` : kind;
   let pot = `all:${what}`, all = own ? 2e9 : Math.ceil(share * EVERYBODY()), when = round;
   if (paid && !own) (pot = `paid:${paid.id}:${kind}`), (all = one), (when = sql`${paid.day}::date`); // for as long as it is good, also past the hour when the others get new ones
@@ -85,6 +86,7 @@ export async function ranDry(account: 'claude' | 'voice') {
 }
 /** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, or an account of ours is empty. friend, paid: as in limited(). */
 export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'all' | 'you' | 'dry' | null> {
+  if (paid?.free) (friend = paid.id), (paid = null);
   const [r] = await rows<{ used: number | null; one: number | null; key: number | null; pass: number | null; dry: number | null }>(sql`
     select (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one,
            (select n from usage where day = ${paid?.day ?? null}::date and key = ${`paid:${paid?.id}:turn`}) as pass,
