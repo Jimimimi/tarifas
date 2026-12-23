@@ -1,6 +1,6 @@
 // The other cars: in the city they are the same for everybody and the city says where they are, in the menu and without a connection they are our own.
 import * as THREE from 'three';
-import { BLACK, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TAXI, TROLLEY, VAN } from '../game/flow.js';
+import { BLACK, BOTH, COACH, Flow, HALF, LENS, LORRY, MOTO, POLICE, REFUSE, spun, TAXI, TROLLEY, VAN } from '../game/flow.js';
 import { LIT } from '../game/wire.js';
 import { POLES, says } from './heavy.js';
 import { delay, easing, heard, settle, turn, where } from './track.js';
@@ -45,7 +45,7 @@ export class Traffic extends Flow {
       const c = this.byId.get(id), last = c?.track.at(-1), place = { t: now, x, z, h, v };
       if (!c) continue;
       c.brake = lit & LIT.brake ? 1 : 0;
-      c.blink = lit & LIT.left ? -1 : lit & LIT.right ? 1 : 0;
+      c.blink = (lit & LIT.left && lit & LIT.right) ? BOTH : lit & LIT.left ? -1 : lit & LIT.right ? 1 : 0;
       if (lit & LIT.horn && !c.horn) this.onHonk?.(c);
       c.horn = lit & LIT.horn;
       if (!last) {
@@ -86,7 +86,7 @@ export class Traffic extends Flow {
     if (keep) for (const c of cars) this.adopt(c);
   }
   /** Finds the lane a car is in. */
-  adopt({ kind, look, x, z, h, v }) {
+  adopt({ kind, look, x, z, h, v, blink }) {
     const { nav } = this, hit = nav.nearest(x, z, 12, (e) => e.main && e.cls < 6);
     if (!hit) return;
     const { e, s } = hit, [cx, cz, dx, dz] = nav.at(e, s, 1), dir = dx * Math.cos(h) + dz * Math.sin(h) > 0 ? 1 : -1, all = dir > 0 || !e.one ? (dir > 0 ? e.fwd : e.bwd) : e.contra === null ? [] : [e.contra], off = dir * ((z - cz) * dx - (x - cx) * dz);
@@ -96,6 +96,7 @@ export class Traffic extends Flow {
     if (this.around(c.x, c.z).some((o) => Math.hypot(o.x - c.x, o.z - c.z) < (o.route[o.i] === L ? (o.len + c.len) / 2 : 2))) return;
     this.plan(c);
     this.add(c);
+    if (blink === BOTH && L.len - c.s > 5) this.halts.push(Object.assign(c, { halt: 2, spot: c.s, berth: c.side, left: 10 + Math.random() * 30 })); // stands at the kerb for a little longer
   }
 
   // ---------------------------------------------------------------- one picture
@@ -204,9 +205,9 @@ export class Traffic extends Flow {
       }
       p.mesh.setMatrixAt(i, _m);
       this.shade.setMatrixAt(shades++, c.len > 5 ? _t.copy(_m).multiply(_s.makeScale((c.len + 0.5) / 5.1, 1, (c.hw * 2 + 0.7) / 2.5)) : _m);
-      // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
+      // last number: 1 for a taxi, plus 2 or 4 while the left or right indicator is lit, or both. For another player: 8 while one can drive through it, 16 while it is taken, and 32 times its licence
       const own = c.look === POLICE ? 1 + 32 * FORCE : (c.taxi ? 1 : 0) + (c.licence ? (c.ghost ? 8 : 0) + (c.busy ? 16 : 0) + 32 * c.licence : 0);
-      p.state.array.set([c.lights, c.brake, c.spin % 6.2832, own + (on ? (c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
+      p.state.array.set([c.lights, c.brake, c.spin % 6.2832, own + (on ? (c.blink === BOTH ? 6 : c.blink < 0 ? 2 : c.blink > 0 ? 4 : 0) : 0)], i * 4);
       if (p.more) {
         const style = STYLE[c.kind] || 0;
         p.more.array.set([style, says(style, c.look), c.kind === TROLLEY ? this.reachUp(c) : 0], i * 3);

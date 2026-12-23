@@ -2,12 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { hourAt, skyAt } from '../src/game/clock.js';
 import { Round, Trail } from '../src/game/errands.js';
-import { Flow, USUAL } from '../src/game/flow.js';
+import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
 import { LIT, pack, REACH } from '../src/game/wire.js';
 
-/** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. */
-export type Driver = { id: string; x: number; z: number; h: number; v: number; gaze?: number; here: boolean };
+/** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. horn: they are honking. */
+export type Driver = { id: string; x: number; z: number; h: number; v: number; gaze?: number; here: boolean; horn?: boolean };
 type Car = { id: number; n: number; beat: number; kind: number; look: number; len: number; hw: number; x: number; z: number; h: number; v: number; brake: number; blink: number; struck: number; honk?: number; tail?: boolean; gone?: boolean; hops?: number; away?: boolean };
 type Told = { id: number; x: number; z: number; h: number; v: number; lit: number; turn: number };
 type Page = Driver & { fresh: boolean; begun: boolean; has: number; told: Map<number, Told> | null; turn: number; trail: Trail; round: Round; tail: { n: number; c: Car; said: string } | null; walkers: { x: number; z: number; h: number; v: number; on: true }[]; walked: number };
@@ -52,10 +52,12 @@ export class Streets {
     for (const id of this.pages.keys()) if (!seen.has(id)) this.pages.delete(id);
     for (const d of drivers) {
       let p = this.pages.get(d.id);
+      const pressed = d.horn && p && !p.horn; // however long it is held down, that is one honk
       if (!p) this.pages.set(d.id, (p = { ...d, fresh: true, begun: false, has: 0, told: null, turn: 0, trail: new Trail(flow), round: new Round(flow), tail: null, walkers: [], walked: 0 }));
       else if (Math.hypot(d.x - p.x, d.z - p.z) > JUMP) p.fresh = true;
       Object.assign(p, d);
       if (d.here && !p.begun) (p.begun = true), this.clear(d);
+      if (pressed) flow.honk(p);
     }
     const all = [...this.pages.values()];
     flow.time = now / 1000;
@@ -108,7 +110,7 @@ export class Streets {
       if (!was && d > REACH - 10) continue;
       if (was) was.turn = turn;
       else fresh.push(c);
-      const lit = (c.brake && LIT.brake) | (c.blink < 0 ? LIT.left : c.blink > 0 ? LIT.right : 0) | (c.honk && this.last - c.honk < HONK ? LIT.horn : 0);
+      const lit = (c.brake && LIT.brake) | (c.blink === BOTH ? LIT.left | LIT.right : c.blink < 0 ? LIT.left : c.blink > 0 ? LIT.right : 0) | (c.honk && this.last - c.honk < HONK ? LIT.horn : 0);
       if (was && was.x === c.x && was.z === c.z && was.v === c.v && was.lit === lit) continue; // still standing there
       if (was && d > CLOSE && c.v && (this.flow.beat + c.n) % 4) continue; // the flow moves the far ones at every second of these
       if (!was) {

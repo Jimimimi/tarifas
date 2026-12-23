@@ -282,7 +282,9 @@ export class Vehicles {
             fE += tail * vec3(1., .025, .012) * (vState.x * .5 + vState.y * 2.8) * rib;
             // indicators, front and rear corners
             float ind = p.z < 0. ? step(1.5, mod(says, 4.)) : step(3.5, mod(says, 8.));
-            fE += vec3(1., .3, .015) * 6. * ind * (fill(rr(lp - vec2(.15, -.03), vec2(.05, .02), .01)) * front + fill(rr(tp - vec2(.1, 0.), vec2(.055, .03), .01)) * rear);
+            float amber = fill(rr(lp - vec2(.14, -.025), vec2(.07, .03), .01)) * front + fill(rr(tp - vec2(.115, 0.), vec2(.085, .055), .02)) * rear;
+            base = mix(base, vec3(.5, .12, .01), ind * min(amber, 1.));
+            fE = mix(fE, vec3(1.4, .27, .005), ind * min(amber, 1.)); // large and orange enough to see from down the street that somebody stands there with both of them on
             ${I.goods || I.tall ? '' : `if (licence > 62.5) {
               // the police: white, a blue band with the word on it
               float band = fill(abs(p.y - .66) - .085) * side; base = mix(base, vec3(.01, .06, .32), band * step(L1 + .3, p.x) * step(p.x, L0 - .35));

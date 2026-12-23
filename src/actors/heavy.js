@@ -237,7 +237,7 @@ export function heavyMaterial(mats) {
           float seg = p.y - 1.05;
           base = mix(base, seg > .12 ? vec3(.4, .1, .01) : vec3(.34, .008, .01), tail); fR = mix(fR, .15, tail);
           fE += tail * step(seg, .1) * vec3(1., .025, .012) * (lit * .5 + vState.y * 2.8);
-          fE += vec3(1., .3, .015) * 6. * blink * (tail * step(.12, seg) + fill(rr(vec2(az - 1.1, p.y - .98), vec2(.05, .05), .02)) * front + fill(rr(vec2(p.x - 2.1, p.y - .98), vec2(.05, .03), .01)) * side);
+          fE += vec3(1.4, .27, .005) * blink * (tail * step(.12, seg) + fill(rr(vec2(az - 1.1, p.y - .98), vec2(.05, .05), .02)) * front + fill(rr(vec2(p.x - 2.1, p.y - .98), vec2(.05, .03), .01)) * side);
           float low = fill(p.y - .56) * max(front, rear) + fill(p.y - .36);
           base = mix(base, vec3(.02), min(1., low) * .85); fCoat *= 1. - min(1., low);
           float grille = fill(rr(vec2(p.z, p.y - 1.0), vec2(.78, .3), .04)) * rear;
@@ -264,7 +264,7 @@ export function heavyMaterial(mats) {
           float lamp = fill(rr(lp, vec2(.15, .085), .03)) * step(-.35, X) * step(.1, abs(n.x));
           base = mix(base, vec3(.6, .63, .68), lamp); fR = mix(fR, .12, lamp);
           fE += lamp * vec3(1., .95, .84) * (lit * 6. * fill(length(lp) - .07) + .1);
-          fE += vec3(1., .3, .015) * 6. * blink * fill(rr(vec2(az - 1., p.y - .84), vec2(.05, .07), .02)) * step(-.5, X);
+          fE += vec3(1.4, .27, .005) * blink * fill(rr(vec2(az - 1., p.y - .84), vec2(.05, .07), .02)) * step(-.5, X);
           float plate = fill(rr(vec2(p.z, p.y - .6), vec2(.26, .056), .01)) * front;
           base = mix(base, vec3(.7), plate);
         }
@@ -282,7 +282,7 @@ export function heavyMaterial(mats) {
         if (kind == 22) {
           float t = fill(rr(vec2(az - .82, p.y - ${'(style > 3.5 ? .82 : .72)'}), vec2(.2, .07), .02)) * step(.4, -n.x), in_ = step(az, .8);
           base = mix(base, mix(vec3(.4, .1, .01), vec3(.34, .008, .01), in_), t);
-          fE += t * in_ * vec3(1., .025, .012) * (lit * .5 + vState.y * 2.8) + t * (1. - in_) * blink * vec3(1., .3, .015) * 6.;
+          fE += t * in_ * vec3(1., .025, .012) * (lit * .5 + vState.y * 2.8) + t * (1. - in_) * blink * vec3(1.4, .27, .005);
           base = mix(base, vec3(.72), fill(rr(vec2(p.z, p.y - ${'(style > 3.5 ? .82 : .72)'}), vec2(.26, .056), .01)) * step(.4, -n.x));
         }
         if (kind == 30) {

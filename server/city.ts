@@ -380,7 +380,7 @@ export class City {
       if (p.lost) return [];
       if (!p.at || p.state === 'offer') return p.spawn ? [{ id: p.id, x: p.spawn[1], z: p.spawn[2], h: 0, v: 0, here: false }] : [];
       const [x, z, h, v] = p.at, on = (v * Math.min(400, now - p.atTime)) / 1000;
-      return [{ id: p.id, x: x + Math.cos(h) * on, z: z + Math.sin(h) * on, h, v, gaze: p.gaze, here: !this.asleep(p, now) }];
+      return [{ id: p.id, x: x + Math.cos(h) * on, z: z + Math.sin(h) * on, h, v, gaze: p.gaze, horn: !!(p.at[4] & FLAG.horn), here: !this.asleep(p, now) }];
     });
   }
   /** Nobody at the wheel: others drive through this one. */

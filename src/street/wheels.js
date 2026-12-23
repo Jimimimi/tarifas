@@ -18,7 +18,9 @@ export class Wheels {
     traffic.pools[TRUCK] = { place: (c, m) => this.trucks.has(c) && things.matrix(this.trucks.get(c), m) };
   }
   update(dt) {
-    const { traffic, trail, g: { car, clock } } = this;
+    const { traffic, trail, g: { car, clock, sound } } = this, horn = !!sound?.h;
+    if (horn && !this.horn && !traffic.shared) traffic.honk(car); // in the city it hears our horn with everything else
+    this.horn = horn;
     if ((this.think -= dt) < 0) {
       this.think = 0.3;
       if (traffic.shared) trail.follow(car);
