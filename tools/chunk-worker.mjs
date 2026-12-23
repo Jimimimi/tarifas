@@ -7,6 +7,7 @@ import earcut from 'earcut';
 import * as G from './geo.mjs';
 import { MULBERRY, OASA, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
+import { keepsClear, stand } from './stops.mjs';
 import { ZEBRA } from '../src/game/nav.js';
 
 const SC = 100; // clipper works in whole centimetres
@@ -345,7 +346,7 @@ function build(c) {
       line(a[0] - a[3] * off, a[1] + a[2] * off, b[0] - b[3] * off, b[1] + b[2] * off, w, type);
     }
   };
-  const planted = new G.Hash(8);
+  const planted = new G.Hash(8), atStop = keepsClear(c.halts);
   // the head of a small tree hangs just where a light is looked for: none by a post, nor on the last bit of the way to it
   const views = new G.Hash(8);
   for (const { sight: [x, z, u, w] } of c.lights) {
@@ -355,6 +356,7 @@ function build(c) {
   const plant = (x, z, gap, head = 1.4) => {
     for (const v of views.query(x - 1.5, z - 1.5, x + 1.5, z + 1.5)) if (segDist(x, z, [v[0], v[1]], [v[2], v[3]]) < head) return false;
     if (lampNear(x, z, 1.2)) return false;
+    if (atStop(x, z, 0.8)) return false;
     for (const t of planted.query(x - gap, z - gap, x + gap, z + gap)) if (Math.hypot(t[0] - x, t[1] - z) < gap) return false;
     planted.insert(x, z, x, z, [x, z]);
     return true;
@@ -367,7 +369,7 @@ function build(c) {
       const off = s * (e.hw + 0.35);
       const px = x - dz * off, pz = z + dx * off;
       if (inB(px, pz) || kerbDist(px, pz) < 0.2 || roadDist(px, pz) < 0.18 || c.lights.some((l) => Math.hypot(l.x - px, l.z - pz) < 0.9)) continue;
-      if (lampNear(px, pz)) continue;
+      if (lampNear(px, pz) || atStop(px, pz, 0.4)) continue;
       lampAt.insert(px, pz, px, pz, [px, pz]);
       if (mine(px, pz)) lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
     }
@@ -453,6 +455,8 @@ function build(c) {
         }
     }
   }
+  // nobody parks where the bus pulls in
+  for (let k = cars.length - 4; k >= 0; k -= 4) if (c.halts.some((s) => Math.hypot(s.x - ox - cars[k] / Q, s.z - oz - cars[k + 1] / Q) < 9)) cars.splice(k, 4);
   for (const { x, z, dx, dz, hw } of c.crossings)
     for (let l = -hw + 0.5; l <= hw - 0.4; l += 1) line(x - dz * l - dx * 1.5, z + dx * l - dz * 1.5, x - dz * l + dx * 1.5, z + dx * l + dz * 1.5, 0.5, 0);
   for (const l of c.stopLines) line(...l, 0.4, 0);
@@ -638,7 +642,7 @@ function build(c) {
   }
 
   // ---- what stands about on Athenian pavements
-  // 0 scooter, 1 wheelie bins, 2 planter, 3 telecom cabinet, 4 bus shelter, 5 bench, 6 bollard, 7 litter bin
+  // 0 scooter, 1 wheelie bins, 2 planter, 3 telecom cabinet, 5 bench, 6 bollard, 7 litter bin
   const stuff = [], wires = [], taken = new G.Hash(6);
   const spot = (x, z, r) => taken.insert(x - r, z - r, x + r, z + r, [x, z, r]);
   for (let k = 0; k < trees.length; k += 4) spot(ox + trees[k] / Q, oz + trees[k + 1] / Q, 0.45);
@@ -647,6 +651,7 @@ function build(c) {
   for (const k of kiosks) spot(ox + k[0] / Q, oz + k[1] / Q, 2.6);
   const put = (x, z, a, type, r, kerb = r) => {
     if (!mine(x, z) || inB(x, z) || roadDist(x, z) < kerb) return false;
+    if (atStop(x, z, r + 0.3)) return false;
     for (const t of taken.query(x - r, z - r, x + r, z + r)) if (Math.hypot(t[0] - x, t[1] - z) < t[2] + r) return false;
     for (let k = 0; k < 6; k++) if (inB(x + Math.cos(k * 1.05) * (r + 0.25), z + Math.sin(k * 1.05) * (r + 0.25))) return false;
     stuff.push(rel(x, ox), rel(z, oz), q3(a), type);
@@ -690,10 +695,6 @@ function build(c) {
           put(x, z, a + (s > 0 ? 0 : Math.PI), 7, 0.25, 0.2);
         }
       }
-    if (e.cls <= 2 && e.walk > 2 && e.len > 70 && G.rnd(e.i, 90) < 0.5) {
-      const [x, z, dx, dz] = along(e.pts, e.len * 0.5);
-      put(x - dz * (e.hw + 1.7), z + dx * (e.hw + 1.7), Math.atan2(dz, dx), 4, 1.9, 0.7);
-    }
   }
   // trolleybus wires, where the trolleys really run, hung between lamp posts or from the walls
   for (const e of c.edges) {
@@ -739,6 +740,7 @@ function build(c) {
 
   // ---- write
   const head = { s: {}, nb, signs, shops, kiosks };
+  head.halts = c.halts.filter((s) => mine(s.x, s.z)).map((s) => [rel(s.x, ox), rel(s.z, oz), q3(s.a), s.roof ? s.n : -1, s.name, s.lines.join(' ')]);
   let off = 0;
   const parts = [];
   for (const [k, a] of Object.entries(sections)) {
@@ -766,6 +768,12 @@ parentPort.on('message', (c) => {
     // the lights of one junction. Measured from the corner of a chunk, or the kerbs would come out a hair different from the ones that are drawn
     const [x, z] = [G.X0, G.Z0].map((o, i) => o + Math.floor((c.stops[0].pts[0][i] - o) / G.CHUNK) * G.CHUNK);
     return parentPort.postMessage({ lights: posts(c.stops, { ...paved(c.edges, x, z), inB: houses(c.buildings), H }) });
+  }
+  if (c.ask) {
+    const { roadDist } = paved(c.edges, G.X0 + c.i * G.CHUNK, G.Z0 + c.j * G.CHUNK), stalls = c.pois.filter((p) => p.kind === 3);
+    const free = (x, z, r, roof) => !stalls.some((p) => Math.hypot(p.x - x, p.z - z) < 2.6 + r) && !c.crossings.some((q) => Math.abs((x - q.x) * q.dx + (z - q.z) * q.dz) < 2.2 + r && Math.hypot(x - q.x, z - q.z) < q.hw + 6)
+      && !c.lights.some((l) => Math.hypot(l.x - x, l.z - z) < 0.5 + r || (roof && segDist(x, z, l.sight.slice(0, 2), l.sight.slice(2)) < r));
+    return parentPort.postMessage({ halts: stand(c.ask, { kerb: roadDist, inB: houses(c.buildings), free }) });
   }
   const [stats, paths] = build(c);
   parentPort.postMessage({ i: c.i, j: c.j, stats, paths });
