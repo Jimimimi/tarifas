@@ -92,6 +92,7 @@ Two euros: in at once, and 24 hours without a queue and without being put out. N
 
 **Whoever pays gets a code**, like `AEHK-3479`, and so does whoever an admin gives one to in `/admin/codes`, for nothing: friends, journalists, presents, tests. All codes are alike for the city. They are in the table `passes`, with their kind, and `lib/codes.ts` makes and reads them. A free one can be good for up to a year, from when it is first typed in, and works without Stripe. «Έχω κωδικό» is in the menu and in the queue.
 
+- **Closing the game:** `/admin/city` closes it until 19:00, when it opens by itself. For everybody without a code it is the same as when the day's conversations are used up: the closed page with the countdown.
 - **Nobody in the queue loses by it.** Whoever has paid gets one of 20 extra licences, 21 to 40. If those are all taken they are first in the queue, and `/pay/start` sells nothing while there is no room.
 - **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. When the conversations of the day are used up theirs go on, up to 450 answers for a pass.
 - **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds which browser has a pass and until when, and nothing about the buyer.

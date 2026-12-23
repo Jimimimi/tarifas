@@ -9,7 +9,7 @@ import { requireAdmin, signIn, signOut } from '@/lib/admin';
 import { hangUp, light, takeDown } from '@/lib/ads';
 import { putOut } from '@/lib/city';
 import { db } from '@/lib/db';
-import { count } from '@/lib/guard';
+import { count, shut } from '@/lib/guard';
 import { generate } from '@/lib/generate';
 import { refresh } from '@/lib/news';
 import { MOST, settle, settled } from '@/lib/settings';
@@ -139,6 +139,12 @@ export async function license(_: Told, f: FormData): Promise<Told> {
 export async function expel(f: FormData) {
   await requireAdmin();
   await putOut(text(f, 'id')).catch((e) => console.warn('[admin] out:', (e as Error).message)); // gone already, or the city is down: the page shows which
+  revalidatePath('/admin/city');
+}
+/** Closes the game to everybody until it opens again by itself, or opens it at once. */
+export async function doors(f: FormData) {
+  await requireAdmin();
+  await shut(text(f, 'to') === 'shut');
   revalidatePath('/admin/city');
 }
 /** The radio between drivers, for the whole city. */

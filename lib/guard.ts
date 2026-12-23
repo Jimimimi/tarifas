@@ -46,6 +46,17 @@ export const EVERYBODY = () => {
   const n = key('DAILY_ANSWERS').trim();
   return n && +n >= 0 ? +n : 3000; // 0 closes the conversations
 };
+/** An admin has closed the game until OPENS. For everybody else it is as if the day's conversations were used up: friends and passes go on, and it opens by itself. */
+const isShut = sql`exists (select from usage where day = ${round} and key = 'shut')`;
+export async function shut(on: boolean) {
+  await rows(on ? sql`insert into usage (day, key, n) values (${round}, 'shut', 1) on conflict (day, key) do nothing returning n` : sql`delete from usage where day = ${round} and key = 'shut' returning n`);
+  await rows(sql`select pg_notify('city', '')`); // it looks at once
+}
+/** Whether the game is open to everybody, and if not whether an admin has closed it or the day is used up. */
+export async function gate(): Promise<'open' | 'shut' | 'used'> {
+  const [r] = await rows<{ shut: boolean }>(sql`select ${isShut} as shut`);
+  return r.shut ? 'shut' : (await closed(null, null)) === 'all' ? 'used' : 'open';
+}
 const LIMITS = {
   turn: [150, 900, 1], ear: [250, 1500, 2], speak: [150, 900, 1.5], judge: [100, 600, 1], ride: [400, 2400, 10],
 } as const;
@@ -70,7 +81,7 @@ export async function limited(kind: Kind, player: string, headers: Headers, { ow
   else if (friend) (pot = `friend:${friend}:${kind}`), (all = one * FRIEND);
   const add = (k: string, max: number, after = sql`true`, day = round) => sql`insert into usage (day, key, n) select ${day}, ${k}, 1 where ${max}::int > 0 and ${after} on conflict (day, key) do update set n = usage.n + 1 where usage.n < ${max}::int returning 1`;
   const [r] = await rows<{ you: number; all: number }>(sql`
-    with a as (${add(`player:${player}:${what}`, one)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(pot, all, sql`exists (select from b)`, when)})
+    with a as (${add(`player:${player}:${what}`, one)}), b as (${add(`ip:${where(headers)}:${what}`, address, sql`exists (select from a)`)}), c as (${add(pot, all, pot === 'all:turn' ? sql`exists (select from b) and not ${isShut}` : sql`exists (select from b)`, when)})
     select (select count(*) from b)::int as you, (select count(*) from c)::int as all`);
   if (!r.you) return 'you';
   if (r.all) return null;
@@ -87,12 +98,12 @@ export async function ranDry(account: 'claude' | 'voice') {
 /** Why this player cannot talk now, if that is so, without counting: they or everybody together have used up the day, or an account of ours is empty. friend, paid: as in limited(). */
 export async function closed(player: string | null, friend: string | null, paid: Paid | null = null): Promise<'all' | 'you' | 'dry' | null> {
   if (paid?.free) (friend = paid.id), (paid = null);
-  const [r] = await rows<{ used: number | null; one: number | null; key: number | null; pass: number | null; dry: number | null }>(sql`
-    select (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one,
+  const [r] = await rows<{ shut: boolean; used: number | null; one: number | null; key: number | null; pass: number | null; dry: number | null }>(sql`
+    select ${isShut} as shut, (select n from usage where day = ${round} and key = 'all:turn') as used, (select n from usage where day = ${round} and key = ${`player:${player}:turn`}) as one,
            (select n from usage where day = ${paid?.day ?? null}::date and key = ${`paid:${paid?.id}:turn`}) as pass,
            (select n from usage where day = ${round} and key = ${`friend:${friend}:turn`}) as key, (select max(n) from usage where day >= ${today} - 1 and key like 'dry:%') as dry`);
   if (paid) return (r.pass || 0) >= PAYING ? 'you' : empty(r.dry);
-  if (!friend && (r.used || 0) >= EVERYBODY()) return 'all';
+  if (!friend && (r.shut || (r.used || 0) >= EVERYBODY())) return 'all';
   if ((r.one || 0) >= LIMITS.turn[0] || (r.key || 0) >= FRIENDLY) return 'you';
   return empty(r.dry);
 }

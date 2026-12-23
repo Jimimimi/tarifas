@@ -25,34 +25,35 @@ test('what many sites write about comes first, but not only that', () => {
   assert.ok(sites.every((s) => l.some((h) => h.outlet === s && !h.link.includes('big'))) && l.length <= 70);
 });
 
-const list = Array.from({ length: 20 }, (_, i) => ({ title: `Τίτλος ${i + 1}`, link: `https://www.in.gr/${i + 1}`, outlet: 'in.gr' })), from = async () => ({ list, failed: ['lifo.gr'] });
-const line = (n: number, more = {}) => ({ headlines: [n], about: `Για το ${n}.`, el: `Τι λέτε για το ${n};`, en: 'And?', start_el: 'Προχθές είχα έναν…', start_en: 'I had one…', old: false, hurts: false, ...more });
+const list = Array.from({ length: 20 }, (_, i) => ({ title: `Τίτλος ${i + 1}`, link: `https://www.in.gr/${i + 1}`, outlet: ['in.gr', 'lifo.gr', 'efsyn.gr'][i % 3] })), from = async () => ({ list, failed: ['lifo.gr'] });
+const line = (n: number, more = {}) => ({ headlines: [n, n + 1, n + 2], // three neighbours are three sites
+  about: `Για το ${n}.`, el: `Τι λέτε για το ${n};`, en: 'And?', start_el: 'Προχθές είχα έναν…', start_en: 'I had one…', old: false, hurts: false, ...more });
 let asked: { before: string[]; gone: string[] }[] = [];
 const by = (...l: ReturnType<typeof line>[]) => async (_: unknown, more: { before: string[]; gone: string[] }) => (asked.push(more), l);
 
 test('new lines are written every three hours, by one of us, and only the good ones get in', async () => {
-  const good = by(line(1), line(2), line(3, { hurts: true }), line(99), line(4), line(5));
+  const good = by(line(1), line(3, { hurts: true }), line(99), line(7, { headlines: [7, 10, 13] }), line(8, { headlines: [8, 9] }), line(2), line(4), line(5)); // of one site, of two, and one too many
   const [a, b] = await Promise.all([refresh({ now, from, by: good }), refresh({ now, from, by: good })]);
   assert.deepEqual([!!a, b, asked.length], [true, null, 1]);
   assert.deepEqual([(await state()).made, (await state()).failed], [now, 'lifo.gr']);
-  assert.deepEqual((await playing()).news.map((p) => p.el).sort(), [1, 2, 4, 5].map((n) => `Τι λέτε για το ${n};`));
+  assert.deepEqual((await playing()).news.map((p) => p.el).sort(), [1, 2, 4].map((n) => `Τι λέτε για το ${n};`));
   assert.ok(!(await playing()).greek.some((p) => p.el.startsWith('Τι λέτε για')));
   assert.equal(await refresh({ now: now + EVERY - 1000, from, by: good }), null);
   const p = (await latest(now)).find((p) => p.el.includes('4'))!;
-  assert.deepEqual([await about(p.id), p.news?.from], ['Για το 4.', [list[3]]]);
+  assert.deepEqual([await about(p.id), p.news?.from], ['Για το 4.', [list[3], list[4], list[5]]]);
   assert.equal(await about('night'), undefined); // one of the game's own
 });
 test('what an admin takes out is out, also of the next ones, which take the place of all the others', async () => {
   const [p] = await latest(now);
   await rows(sql`update prompts set status = 'off' where id = ${p.id} returning id`);
-  assert.equal((await playing()).news.length, 3);
+  assert.equal((await playing()).news.length, 2);
   await refresh({ now: now + EVERY, from, by: by(line(6), line(7), line(8)) });
   assert.deepEqual(asked.at(-1)!.gone, [p.el]);
-  assert.equal(asked.at(-1)!.before.length, 3);
+  assert.equal(asked.at(-1)!.before.length, 2);
   // still so after two days, when a hundred others have been written since
   await rows(sql`insert into prompts (id, el, source, created_at) select 'n-' || i, 'Παλιό ' || i, 'news', ${new Date(now + 40 * H).toISOString()}::timestamptz from generate_series(1, 200) i returning id`);
   await refresh({ now: now + 48 * H, force: true, from, by: async (_, more) => (asked.push(more), []) });
-  assert.deepEqual([asked.at(-1)!.gone, asked.at(-1)!.before.length], [[p.el], 20]);
+  assert.deepEqual([asked.at(-1)!.gone, asked.at(-1)!.before.length], [[p.el], 6]);
   await rows(sql`delete from prompts where id like 'n-%' returning id`);
   await rows(sql`update settings set value = value || jsonb_build_object('at', ${now + EVERY}::bigint, 'made', ${now + EVERY}::bigint) where key = 'news' returning key`);
   assert.deepEqual((await playing()).news.map((q) => q.el).sort(), [6, 7, 8].map((n) => `Τι λέτε για το ${n};`));
@@ -62,7 +63,7 @@ test('if it fails the old ones stay, it is tried again after half an hour, and a
   assert.equal((await refresh({ now: t, from, by: broken }))?.error, 'credit');
   assert.equal((await latest(t)).length, 3);
   assert.equal(await refresh({ now: t + 0.4 * H, from, by: broken }), null);
-  assert.equal((await refresh({ now: t + 0.6 * H, from, by: by(line(1), line(2)) }))?.error, 'only 2 good lines');
+  assert.equal((await refresh({ now: t + 0.6 * H, from, by: by() }))?.error, 'nothing major, or no good line');
   assert.equal((await latest(now + EVERY + 25 * H)).length, 0);
-  assert.equal((await refresh({ now: t + 0.7 * H, from, by: by(line(1), line(2), line(3)), force: true }))?.error, '');
+  assert.equal((await refresh({ now: t + 0.7 * H, from, by: by(line(1)), force: true }))?.error, '');
 });
