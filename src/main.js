@@ -183,6 +183,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();
   if (!playing) return;
+  if (map.here && /^(Enter|Space|Key[WASD]|Arrow.*)$/.test(e.code)) return e.preventDefault(), map.toggle(false); // knows where they are, and off they go
   tips.used(e.code);
   if (e.code === 'KeyH') sound.horn(true);
   if (e.code === 'Space') fares.talk.press();
@@ -244,6 +245,7 @@ function readInput(dt) {
     if (gas || brake || steer) record.input = performance.now();
   }
   if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
+  if (map.here && (gas > 0.5 || touch?.gas)) map.toggle(false);
   if (map.open) gas = steer = 0;
   input.gas += (gas - input.gas) * Math.min(1, dt * 7);
   input.brake += (brake - input.brake) * Math.min(1, dt * 11);
@@ -288,7 +290,10 @@ function begin(again) {
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
   hud.keys();
-  if (!again || !was.spot) return;
+  if (again && was.spot) goOn();
+  fares.whereabouts();
+}
+function goOn() {
   last.kept = true;
   const ride = was.spot.ride && revive(was.spot.ride, nav);
   record.note('again', { ride: !!ride });
@@ -346,7 +351,7 @@ function tick(dt, now) {
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
-  if (playing) fares.update(dt), first.update(dt), tips.update(dt), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt)), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);

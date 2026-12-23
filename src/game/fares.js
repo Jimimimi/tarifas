@@ -378,6 +378,12 @@ export class Fares {
     const [k] = this.closest(h.x, h.z), rel = this.bearing(h.x, h.z);
     this.say(`Κέντρο: πελάτης ${bare(st[0])}, κοντά ${k[0]}. ${rel[0]}.`, `Dispatch: passenger on ${bareEn(st[1] || st[0])}, near ${k[1]}. ${rel[1]}.`, 'base');
   }
+  /** A shift begins: the map says where the cab stands. */
+  whereabouts() {
+    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
+    const known = d < 900 || !st;
+    map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
+  }
   closest(x, z, not) {
     return this.known.filter((k) => k[1] !== not).map((k) => [k, Math.hypot(k[2] - x, k[3] - z)]).sort((a, b) => a[1] - b[1])[0];
   }
@@ -408,7 +414,8 @@ export class Fares {
     this.tell([dest.ask]);
     hud.job(dest, !was?.arrow);
     hud.prompt('');
-    this.g.map.mark = this.rank ? null : { x: dest.px, z: dest.pz }; // later on it takes a question
+    const from = (this.ride.start = was?.start || { x: car.x, z: car.z });
+    this.g.map.ride(from, { x: dest.px, z: dest.pz });
     this.talk.board(this.ride, was);
     this.g.record.board(this.ride);
     this.g.record.note('board', { ride: this.ride.key, metres: Math.round(dist), rank: this.rank, tourist: !!p.tourist, alone: Math.round(this.t - this.freeAt), ...(was && { again: true }) });
@@ -555,7 +562,6 @@ export class Fares {
     this.g.record.note('way', { kind, cost: kind === 'far' || kind === 'again' ? 0 : this.price(R) });
     if (kind === 'again') return this.repeat();
     if (kind !== 'far') this.charge(R);
-    if (kind === 'place') this.g.map.mark = { x: R.dest.px, z: R.dest.pz };
     const lines = Object.assign([], { 3: true, way: () => this.lines(R, kind) });
     this.queue.unshift(lines);
   }
@@ -711,7 +717,7 @@ export class Fares {
     this.queue.length = 0;
     R.ask = null;
     this.answer(null);
-    this.g.map.mark = null;
+    this.g.map.ride(null, null);
     hud.job(null);
     this.empty = 0;
     cabin.drawMeter(0, 1, false);

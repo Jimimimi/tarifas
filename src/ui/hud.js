@@ -393,12 +393,16 @@ export class Hud {
   }
 }
 
-/** A fold-out paper map. It shows where the others are, never where you are. */
+/** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
+    from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
   constructor(root, nav) {
     this.nav = nav;
     this.c = el('canvas', 'map');
-    root.append(this.c);
+    this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
+    this.spot.setAttribute('role', 'dialog');
+    this.spot.lastChild.onclick = () => this.toggle(false);
+    root.append(this.c, this.spot);
     this.view = null;
     this.cabsAt = 0;
     const down = new Map(); // fingers, or the mouse
@@ -429,9 +433,42 @@ export class PaperMap {
   toggle(on = !this.open) {
     this.open = on;
     this.c.classList.toggle('on', on);
+    if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
-    this.view ??= { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
+    this.view ??= this.mark ? this.both() : { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
     this.draw();
+  }
+  /** The first thing of a shift: the map lies open and says where the cab stands. */
+  begin(here, [head, place, more]) {
+    this.here = here;
+    if (!this.from) this.from = { ...here, el: 'Ξεκινήσατε εδώ' };
+    const [a, b, c, go] = this.spot.children;
+    (a.textContent = head), (b.textContent = place), (c.textContent = more);
+    this.spot.classList.add('on');
+    this.view = { x: here.x, z: here.z, k: Math.max(0.24, Math.min(innerWidth, innerHeight) / 2600) };
+    this.toggle(true);
+    go.focus({ preventScroll: true });
+  }
+  /** A ride: its two ends. The next time the map opens, both are on it. */
+  ride(from, mark) {
+    Object.assign(this, { from: from && { ...from, el: 'Αφετηρία' }, mark: mark && { ...mark, el: 'Προορισμός' } });
+    if (mark) this.view = null;
+    if (this.open) this.toggle(true);
+  }
+  both() {
+    const { from: a, mark: b } = this, W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, k: Math.min(0.7, Math.max(0.07, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1)))) };
+  }
+  /** A word on the map that has to be read before the street names around it. */
+  label(g, t, a, b, ink) {
+    g.font = '800 15px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    const w = g.measureText(t).width + 18;
+    g.fillStyle = ink;
+    g.beginPath();
+    g.roundRect(a - w / 2, b - 13, w, 26, 4);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.fillText(t, a, b + 1);
   }
   /** The other players' cabs, a few times a second while the map is open. */
   update(cabs) {
@@ -543,6 +580,39 @@ export class PaperMap {
         g.lineTo(a + Math.cos(t) * q * 1.12, b + Math.sin(t) * q);
       }
       g.stroke();
+      this.label(g, this.mark.el, a, b - 42, '#1d3fae');
+    }
+    if (this.from && !this.here) {
+      const a = X(this.from.x), b = Z(this.from.z), under = this.mark && Math.abs(X(this.mark.x) - a) < 130 && Math.abs(Z(this.mark.z) - b) < 80; // two ends close together
+      g.fillStyle = '#fff';
+      g.strokeStyle = '#16150f';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(a, b, 7.5, 0, 7);
+      g.fill();
+      g.stroke();
+      this.label(g, this.from.el, a, b + (under ? 30 : -28), '#16150f');
+    }
+    if (this.here) {
+      // the cab, larger than life, the way it is standing
+      const a = X(this.here.x), b = Z(this.here.z);
+      g.save();
+      g.translate(a, b);
+      g.fillStyle = 'rgba(218,46,28,.18)';
+      g.beginPath();
+      g.arc(0, 0, 46, 0, 7);
+      g.fill();
+      g.rotate(this.here.h);
+      g.fillStyle = '#da2e1c';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(21, 0), g.lineTo(-13, 14), g.lineTo(-7, 0), g.lineTo(-13, -14);
+      g.closePath();
+      g.stroke();
+      g.fill();
+      g.restore();
+      this.label(g, 'Είστε εδώ', a, b + 38, '#da2e1c'); // below: the name of the place is above
     }
     // folds
     for (let i = 1; i < 6; i++) {
