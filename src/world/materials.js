@@ -151,6 +151,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             return flag == 1 || cell < .6 ? (bld < .45 ? 19 : 10) : 0;
           }
           if (ground && flag == 1) {
+            // whole numbers only, so that bayOf in signs.js comes to the same shops on every graphics card
+            cell = mod(c.x * 29. + seed * 17. + mod(c.x * seed + .5, 13.) * 7., 100.) / 100.;
+            bld = mod(seed * 37. + .5, 100.) / 100.;
             #ifdef PHOTO
               if (style == 0 && abs(c.x + 1. - vBal.w) < .5) return 9;
               if (style == 0 && vBal.w > .5) bld = min(bld, .7); // a house with a front door keeps shops beside it
@@ -830,6 +833,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     }),
   );
   const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
+  // marble left out in the rain: grey streaks and a dark foot
+  const stone = lit('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz; vUp = position.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; varying vec3 vWP; varying float vUp;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 st = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y * .3) * .23).rgb, each = texture2D(tNoise, vWP.xz * .021).rgb;
+        diffuseColor.rgb *= vec3(.80, .78, .73) * (.62 + .3 * each.g + .28 * st.g) * mix(.66, 1., smoothstep(0., .3, vUp + .1 * st.r));`);
+  });
   const metal = lit('metal', new THREE.MeshStandardMaterial({ color: 0x5f6568, roughness: 0.55, metalness: 0.5 }));
 
   // scooters: paint, rubber and chrome told apart by brightness
@@ -843,5 +855,5 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       #endif`);
   });
 
-  return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, metal };
+  return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
 }
