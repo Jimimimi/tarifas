@@ -99,9 +99,10 @@ export class Hud {
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
   /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, code, link, free }. told: what went wrong with a payment or a code. */
-  talks({ think, full, own, friend, stale, opens, wait, cents, paid, told }) {
+  talks({ think, full, own, friend, stale, opens, wait, cents, paid, told, air }) {
     const m = this.root.querySelector('.menu');
     if (!m) return;
+    this.onAir?.(air, m);
     clearInterval(this.waitT);
     m.classList.toggle('mute', !think && !full);
     m.classList.toggle('shut', !!full);
@@ -160,6 +161,7 @@ export class Hud {
       if (document.hidden || Date.now() > end - 90_000) return;
       const can = await this.onOpen?.();
       if (can?.think) this.talks(can);
+      else this.onAir?.(can?.air, m);
     }, 60_000);
     tick();
   }

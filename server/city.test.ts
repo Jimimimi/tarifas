@@ -7,15 +7,15 @@ import { SPAWNS, spawn } from './spawns';
 /** A city with a clock we turn by hand. got: everything it told each player. */
 function open(licences = 2, from = 0, ready = true) {
   let t = from;
-  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [];
+  const got: Record<string, ToPlayer[]> = {}, hung: string[] = [], heard: string[] = [], out: (ToPlayer | Uint8Array)[] = [];
   const city = new City({
-    now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close: (id) => void hung.push(id), chance: () => 0, sound: (ids) => void heard.push(ids.join('')),
+    now: () => t, send: (id, m) => void (got[id] ??= []).push(m), close: (id) => void hung.push(id), chance: () => 0, sound: (ids) => void heard.push(ids.join('')), outside: (m) => void out.push(m),
     seal: (what, id) => `${what}|${id}`, open: (k, id) => (k.endsWith(`|${id}`) ? k.slice(0, k.lastIndexOf('|')) : null),
   }, { licences, radio: 0, quiet: {} });
   const wait = (secs: number) => { for (let i = 0; i < secs; i++) (t += 1000), city.tick(); };
   if (ready) wait(T.grace / 1000);
   const last = <K extends ToPlayer['t']>(id: string, k: K) => got[id]?.findLast((m) => m.t === k) as Extract<ToPlayer, { t: K }> | undefined;
-  return { city, got, hung, heard, wait, last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
+  return { city, got, hung, heard, out, wait, last, state: (id: string) => city.people.get(id)?.state, drive: (...ids: string[]) => ids.forEach((id) => (city.join(id), city.take(id))), get t() { return t; } };
 }
 
 test('whoever comes to a full city waits, and gets the first licence that comes free', () => {
@@ -435,6 +435,17 @@ test('one speaks at a time, to those who want to hear it, the queue included', (
   assert.equal(c.air('a'), 2);
   c.city.radio('b', false);
   assert.equal(c.air('a'), null); // switched it off in the middle of a sentence
+});
+test('those who only listen, from the menu, hear all of it, and are not in the city', () => {
+  const c = radio(), n = c.city.people.size;
+  assert.equal(c.city.speaker, null);
+  c.city.talk('a');
+  assert.deepEqual(c.city.speaker, { t: 'air', licence: 1 });
+  c.city.sound('a', SOME), c.city.over('a');
+  assert.deepEqual([c.out, c.city.speaker, c.city.people.size], [[{ t: 'air', licence: 1 }, SOME, { t: 'air', licence: null }], null, n]);
+  c.city.change({ licences: 3, radio: 0, quiet: {} });
+  c.city.talk('a'), c.city.sound('a', SOME);
+  assert.equal(c.out.length, 3);
 });
 test('nobody keeps the radio: not by speaking on, by letting go without a word, or by leaving', () => {
   const c = radio();

@@ -12,6 +12,7 @@ import { Keys, drop, own, put, wrong } from '@/lib/own';
 import { link, shown } from '@/lib/codes';
 import { CENTS, held, seat, sells, testing } from '@/lib/pay';
 import { Turn, heard, judged, line, replied, said } from '@/lib/play';
+import { settled } from '@/lib/settings';
 import { Again } from '@/lib/talk/again';
 import { answer, late } from '@/lib/talk/answer';
 import { DRY, services, type Quick } from '@/lib/talk/services';
@@ -62,13 +63,14 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
   try {
     if (!secret() || !(await maybeDb())) return json(OFF);
     const jar = await cookies(), S = own(jar), player = signed(jar.get(PLAYER)?.value, 'player'), paid = await held(player);
+    const { radio } = await settled(), air = radio ? { air: radio } : {}; // off: not a word about it
     const pass = paid && { until: paid.until, free: paid.free, ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
-    if (S) return json({ ...S.can(), own: true, opens: OPENS, paid: pass, cents: !paid && sells() ? CENTS : undefined });
+    if (S) return json({ ...S.can(), ...air, own: true, opens: OPENS, paid: pass, cents: !paid && sells() ? CENTS : undefined });
     const pal = await friend(jar), full = await closed(player, pal, paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money
     const cents = !paid && sells() && ((can.think && full !== 'dry') || testing()) ? CENTS : undefined;
-    if (full && paid) return json({ ...OFF, opens: OPENS, paid: pass }); // they have paid to drive, with conversations or without
-    return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait(pal) } : can), friend: !!pal, opens: OPENS, paid: pass, cents });
+    if (full && paid) return json({ ...OFF, ...air, opens: OPENS, paid: pass }); // they have paid to drive, with conversations or without
+    return json({ ...(full ? { ...OFF, full, wait: full === 'dry' ? null : await wait(pal) } : can), ...air, friend: !!pal, opens: OPENS, paid: pass, cents });
   } catch (e) {
     console.warn('[talk] database:', (e as Error).message);
     return json(OFF);

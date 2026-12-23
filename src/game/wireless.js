@@ -1,8 +1,9 @@
 // The radio between the drivers. Only downloaded while an admin has it switched on (licence.js), with its texts and its looks: until then
 // nothing on the page knows about it.
 import { Coder, Stretch, decode } from './adpcm.js';
+import { Line } from './line.js';
 
-const STORE = 'tarifas-air'; // { since, on }: what they chose, and which time that it was switched on this was about
+const STORE = 'tarifas-air-2'; // { since, on }: what they chose, and which time that it was switched on this was about
 const AHEAD = 0.22; // seconds between a sound's arrival and its turn, for connections that are not even
 const LONGEST = 15; // seconds at a time, as in server/city.ts
 const LOOKS = `
@@ -26,6 +27,16 @@ const LOOKS = `
 .door[data-look=choice] .sign { padding: .2em .5em .24em; border-radius: 5px; background: #d3281c; color: #fff; font-size: 34px; letter-spacing: .02em; box-shadow: 0 0 60px rgba(211,40,28,.65); }
 .door[data-look=choice] .says b { color: #ff8a7d; }
 @media (max-height: 520px) { .door[data-look=choice] .sign { font-size: 21px; } }
+.menu .ear-to { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 14px 0 0; font: 500 14.5px/1.4 var(--text); }
+.menu .ear-to button { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border: 3px solid var(--ink); background: none; color: var(--ink); font: 800 15px var(--text); cursor: pointer; transition: background .15s, color .15s; }
+.menu .ear-to button::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: currentColor; opacity: .45; }
+.menu .ear-to button:hover, .menu .ear-to[data-now=on] button, .menu .ear-to[data-now=theirs] button { background: var(--ink); color: var(--cab); }
+.menu .ear-to button:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+.menu .ear-to[data-now=on] button::before { opacity: 1; }
+.menu .ear-to[data-now=theirs] button::before { opacity: 1; background: #ff5a3c; animation: on-air .7s ease-in-out infinite alternate; }
+.menu .ear-to p { margin: 0; min-width: 0; }
+@keyframes on-air { to { transform: scale(1.5); } }
+@media (prefers-reduced-motion: reduce) { .menu .ear-to button::before { animation: none !important; } }
 `;
 const saved = () => {
   try {
@@ -34,6 +45,92 @@ const saved = () => {
     return {};
   }
 };
+
+/** A small loudspeaker in a dashboard. */
+class Speaker {
+  constructor(A, to) {
+    const node = (type, frequency, Q = 0.7) => new BiquadFilterNode(A, { type, frequency, Q });
+    this.A = A;
+    this.next = 0; // when what we have so far ends
+    this.stretch = new Stretch(A.sampleRate);
+    this.into = A.createGain();
+    const bend = new WaveShaperNode(A, { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.2)) });
+    this.into.connect(node('highpass', 380)).connect(bend).connect(node('peaking', 1700, 1)).connect(node('lowpass', 2900)).connect(new GainNode(A, { gain: 0.5 })).connect(to);
+  }
+  /** The next tenth of a second of somebody. */
+  play(piece, loud = 1) {
+    const x = this.stretch.more(decode(piece));
+    if (!x.length) return;
+    this.into.gain.setTargetAtTime(loud, this.A.currentTime, 0.04);
+    this.put(x);
+  }
+  put(x) {
+    const { A } = this, buffer = A.createBuffer(1, x.length, A.sampleRate), s = A.createBufferSource();
+    if (this.next < A.currentTime + 0.02) this.next = A.currentTime + AHEAD;
+    buffer.copyToChannel(x, 0);
+    s.buffer = buffer;
+    s.connect(this.into);
+    s.start(this.next);
+    this.next += x.length / A.sampleRate;
+  }
+  /** The noise at the end of it. */
+  hiss(secs) {
+    this.put(Float32Array.from({ length: secs * this.A.sampleRate }, (_, i, n = secs * this.A.sampleRate) => (Math.random() * 2 - 1) * 0.12 * (1 - i / n)));
+  }
+}
+
+/** On the menu: only to hear it. It has nothing to do with the microphone, and the city does not count us: no licence, no place in the queue. */
+export class Ear {
+  /** gone(): there is no radio any more. */
+  constructor(menu, record, gone) {
+    Object.assign(this, { record, gone, on: false, up: false, theirs: null });
+    this.css = document.head.appendChild(Object.assign(document.createElement('style'), { textContent: LOOKS }));
+    this.e = Object.assign(document.createElement('div'), { className: 'ear-to', innerHTML: '<button aria-pressed="false">Ακούστε τον ασύρματο</button><p role="status"></p>' });
+    menu.querySelector('.about').append(this.e); // high up: what is under the clock is below the edge of many screens
+    this.e.querySelector('button').onclick = () => this.turn(!this.on);
+    this.line = new Line((m) => this.hear(m), (b) => this.on && this.theirs && this.speaker.play(b.slice(1)), 'listen');
+    this.show();
+  }
+  turn(on, why) {
+    if (on === this.on) return;
+    this.on = on;
+    this.up = false;
+    this.theirs = null;
+    this.why = why;
+    if (on) {
+      this.A = new AudioContext(); // in the click itself, or it stays silent
+      this.speaker = new Speaker(this.A, this.A.destination);
+      this.line.join();
+      this.record.use('air ear');
+    } else {
+      this.line.stop();
+      this.A.close();
+    }
+    this.show();
+  }
+  close() {
+    this.turn(false);
+    this.e.remove(), this.css.remove();
+  }
+  hear(m) {
+    if (m.t === 'out') return this.turn(false, 'Ακούνε ήδη πάρα πολλοί. Δοκιμάστε σε λίγο.');
+    if (m.t === 'set' && !m.radio) return this.close(), this.gone();
+    if (m.t === 'up' || m.t === 'down') (this.up = m.t === 'up'), (this.theirs = null);
+    if (m.t === 'air') {
+      if (this.theirs && !m.licence) this.speaker.hiss(0.18);
+      this.theirs = m.licence;
+    }
+    this.show();
+  }
+  show() {
+    const { e, on } = this, b = e.querySelector('button'), p = e.querySelector('p');
+    const says = !on ? this.why || 'Τι λένε μεταξύ τους οι οδηγοί, ζωντανά.' : !this.up ? 'Συνδεόμαστε…' : this.theirs ? `Μιλάει το ταξί ${this.theirs}.` : 'Τώρα δεν μιλάει κανείς.';
+    e.dataset.now = !on ? 'off' : this.theirs ? 'theirs' : 'on';
+    b.setAttribute('aria-pressed', on);
+    b.textContent = on ? 'Κλείστε τον ασύρματο' : 'Ακούστε τον ασύρματο';
+    if (p.textContent !== says) p.textContent = says;
+  }
+}
 
 export default class Wireless {
   /** seat: the Licence. since: when an admin switched it on. */
@@ -72,7 +169,7 @@ export default class Wireless {
     this.stop();
     this.life.abort();
     for (const e of [this.e, this.css, this.help]) e.remove();
-    this.into?.disconnect();
+    this.speaker?.into.disconnect();
   }
 
   // ---- before one starts: nobody is on the air without having read this
@@ -80,7 +177,7 @@ export default class Wireless {
     const how = this.g.touch ? 'κρατάτε το κουμπί του ασυρμάτου' : 'κρατάτε το C';
     return {
       sign: 'ΣΤΟΝ ΑΕΡΑ', head: 'Στον ασύρματο σας ακούνε αληθινοί άνθρωποι.',
-      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης και σε όσους περιμένουν στην ουρά.`, 'Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.', `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το X'}.`],
+      says: [`Όσο ${how}, <b>η φωνή σας μεταδίδεται ζωντανά</b> σε όλους τους οδηγούς της πόλης, σε όσους περιμένουν στην ουρά και σε όποιον τον ανοίξει από την αρχική σελίδα.`, 'Μην πείτε ονόματα, τηλέφωνα ή διευθύνσεις. Δεν ηχογραφούμε, αλλά δεν ξέρουμε ποιος ακούει.', `Όποιον δεν θέλετε να ακούτε τον βάζετε σε σίγαση. Τον ασύρματο τον κλείνετε εντελώς όποτε θέλετε${this.g.touch ? '' : ', με το X'}.`],
       go: 'Με ασύρματο', also: 'Χωρίς ασύρματο',
     };
   }
@@ -127,7 +224,7 @@ export default class Wireless {
     if (m.t === 'quiet') return this.drop(), hud.toast(`Σας έκλεισαν τον ασύρματο για ${m.secs > 5400 ? `${Math.round(m.secs / 3600)} ώρες` : m.secs > 90 ? `${Math.ceil(m.secs / 60)} λεπτά` : 'ένα λεπτό'}. Ακούτε, αλλά δεν μιλάτε.`, 7);
     if (m.licence === null) {
       if (this.mine) this.drop(true);
-      else if (this.theirs) this.click(0.18, Math.max(0, this.next - this.g.sound.ctx.currentTime));
+      else if (this.theirs) this.click(0.18, Math.max(0, (this.speaker?.next || 0) - this.g.sound.ctx.currentTime));
       this.theirs = null;
     } else if (this.asking) {
       if (m.licence !== this.seat.number) return this.drop(), (this.theirs = m.licence), this.show();
@@ -138,7 +235,7 @@ export default class Wireless {
       if (this.gone) return void this.release(); // they had let go already
     } else if (m.licence !== this.seat.number || !this.seat.started) {
       this.theirs = m.licence;
-      this.next = 0;
+      if (this.speaker) this.speaker.next = 0;
       this.click(0.1);
     }
     this.show();
@@ -146,27 +243,9 @@ export default class Wireless {
   /** A tenth of a second of somebody. */
   sound(piece) {
     if (!this.on || !this.theirs) return;
-    const { sound } = this.g, A = sound.ctx;
-    this.wire();
-    const x = this.stretch.more(decode(piece));
-    if (!x.length) return;
-    if (this.next < A.currentTime + 0.02) this.next = A.currentTime + AHEAD;
-    this.into.gain.setTargetAtTime(sound.listening ? 0 : sound.speaking ? 0.5 : 1, A.currentTime, 0.04); // not into the driver's own microphone
-    const buffer = A.createBuffer(1, x.length, A.sampleRate), s = A.createBufferSource();
-    buffer.copyToChannel(x, 0);
-    s.buffer = buffer;
-    s.connect(this.into);
-    s.start(this.next);
-    this.next += x.length / A.sampleRate;
-  }
-  /** A small loudspeaker in a dashboard. */
-  wire() {
-    if (this.into) return;
-    const { sound } = this.g, A = sound.ctx, node = (type, frequency, Q = 0.7) => new BiquadFilterNode(A, { type, frequency, Q });
-    this.stretch = new Stretch(A.sampleRate);
-    this.into = A.createGain();
-    const bend = new WaveShaperNode(A, { curve: Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.2)) });
-    this.into.connect(node('highpass', 380)).connect(bend).connect(node('peaking', 1700, 1)).connect(node('lowpass', 2900)).connect(new GainNode(A, { gain: 0.5 })).connect(sound.master);
+    const { sound } = this.g;
+    this.speaker ??= new Speaker(sound.ctx, sound.master);
+    this.speaker.play(piece, sound.listening ? 0 : sound.speaking ? 0.5 : 1); // not into the driver's own microphone
   }
   /** The noise a set makes when somebody comes on or goes. */
   click(secs, later = 0) {
@@ -235,7 +314,7 @@ export default class Wireless {
   stop() {
     this.drop();
     this.theirs = null;
-    this.next = 0;
+    if (this.speaker) this.speaker.next = 0;
     this.show();
   }
 

@@ -137,6 +137,7 @@ export class Licence {
       if (this.state === 'drive') this.stop();
       (this.state = 'wait'), (this.waited ||= !m.soon), (this.last = m);
       if (g.fares.talk.can.paid && !m.soon) this.doubt();
+      this.still();
       return this.paint();
     }
     if (m.t === 'offer') return this.offer(m);
@@ -165,9 +166,16 @@ export class Licence {
       if (!Extra || this.since !== since) return;
       this.extra = new Extra(this, since);
       if (this.started) this.extra.begin();
+      this.still();
     } else if (this.started) this.door.close(); // they may have been reading about it
     this.paint();
     if (this.state === 'offer' && this.loaded) this.ready();
+  }
+  /** Who was listening in the menu goes on listening in the queue. */
+  still() {
+    if (!this.hears || !this.extra || this.state !== 'wait') return;
+    this.hears = false;
+    this.extra.tune(true);
   }
   /** The black screen anew, with whatever there is to say now. */
   paint() {

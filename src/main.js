@@ -134,6 +134,13 @@ const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the dri
 const cross = (cabin.crosser = new Cross(game, smoke.fingers));
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
+let ear; // for something an admin can switch on, and only then
+hud.onAir = async (since, m) => {
+  if (!since || ear) return;
+  ear = {};
+  const { Ear } = await import('./game/wireless.js').catch((e) => (console.warn('[city]', e.message), {}));
+  ear = Ear && m.isConnected && !m.classList.contains('off') ? new Ear(m, record, () => (ear = null)) : null;
+};
 hud.onOpen = () => fares.talk.look();
 hud.onKeys = async (keys) => {
   const wrong = await fares.talk.keys(keys);
@@ -300,6 +307,8 @@ function enter(again) {
   if (touch) Touch.settle(); // while the tap is fresh
   picked = again;
   if (ALONE) return begin(again);
+  licence.hears = !!ear?.on;
+  ear?.close?.();
   licence.open(again ? was.spot : undefined);
 }
 /** Another place, which has to load first. */

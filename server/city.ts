@@ -80,6 +80,7 @@ type Io = {
   open(ticket: string, id: string): string | null;
   chance?(): number;
   sound?(ids: string[], what: Uint8Array): void; // from the radio, to these
+  outside?(what: ToPlayer | Uint8Array): void; // and all of it to those who only listen, from the menu: they are not in the city
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
@@ -240,7 +241,7 @@ export class City {
     if (!same) for (const p of this.people.values()) this.io.send(p.id, this.set());
     this.settle();
   }
-  private set(): ToPlayer {
+  set(): ToPlayer {
     return { t: 'set', licences: this.settings.licences, ...(this.settings.radio && { radio: this.settings.radio }) };
   }
 
@@ -343,6 +344,7 @@ export class City {
     if (this.air?.id !== id) return;
     this.air.last = this.io.now();
     this.io.sound?.(this.listeners().filter((o) => o.id !== id).map((o) => o.id), what);
+    this.io.outside?.(what);
   }
   /** Has finished, or had to. */
   over(id: string) {
@@ -371,6 +373,11 @@ export class City {
   }
   private tune(m: ToPlayer) {
     for (const p of this.listeners()) this.io.send(p.id, m);
+    this.io.outside?.(m);
+  }
+  /** Who speaks right now, for somebody who has just begun to listen. */
+  get speaker(): ToPlayer | null {
+    return this.air && { t: 'air', licence: this.air.licence };
   }
 
   private calm(p: Person) {
