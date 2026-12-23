@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, NCX, NCZ, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
-import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, scooterGeometry, distantScooter } from './props.js';
+import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, scooterGeometry, distantScooter, tombGeometry } from './props.js';
 import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
 import { Lod } from './lod.js';
 import { NEW } from '../look.js';
 import { ambient } from './ambient.js';
-import { file } from '../files.js';
+import { load } from '../files.js';
 import { fit } from './photo.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
@@ -29,7 +29,9 @@ export class City {
     this.scooter = distantScooter();
     this.treeLods = this.trees.map((t) => new Lod(scene, [[t.near, this.q.close || 62, 420]], this.m.leaves[t.leaf]));
     this.scooterLod = new Lod(scene, [[scooterGeometry(), (this.q.near || 42) + 6, 160], [scooterGeometry(false, true), (this.q.near || 42) * 2.2, 260]], this.m.gloss, { color: 3 });
-    this.lods = [...this.treeLods, this.scooterLod];
+    this.tombs = [0, 1, 2, 3].map((k) => tombGeometry(k, true));
+    this.tombLods = [0, 1].map((k) => new Lod(scene, [[tombGeometry(k), (this.q.near || 42) + 6, 260]], this.m.stone));
+    this.lods = [...this.treeLods, this.scooterLod, ...this.tombLods];
     this.version = 0; // bumped whenever street lights come or go
     this.wireMat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, opacity: 0.8 });
     this.signals = new Map(); // chunk key -> list
@@ -39,11 +41,7 @@ export class City {
   }
 
   async init() {
-    const get = async (f, kind = 'arrayBuffer') => {
-      const r = await fetch(file('map/' + f));
-      if (!r.ok) throw new Error(`${f}: HTTP ${r.status}`);
-      return r[kind]();
-    };
+    const get = (f, as) => load('map/' + f, as);
     const [hb, index, far, farIdx, cover, back] = await Promise.all([
       get('height.bin'), get('index.json', 'json'), get('far.bin'), get('far.json', 'json'), get('cover.bin'), get('backdrop.bin'),
     ]);
@@ -57,7 +55,7 @@ export class City {
       w.postMessage({ type: 'init', height: hb, look: NEW });
       w.onmessage = (e) => {
         w.busy--;
-        if (e.data.error) console.error('chunk', e.data.i, e.data.j, e.data.error);
+        if (e.data.error) this.missed(e.data);
         else this.ready.push(e.data);
       };
       w.onerror = (e) => console.error('worker', e.message);
@@ -102,7 +100,13 @@ export class City {
     g.setAttribute('color', attr(col, 3));
     g.setIndex(attr(Uint32Array.from(blocks.flatMap((b) => [...b])), 1));
     g.computeVertexNormals();
-    const mat = this.m.lit('terrain', new THREE.MeshLambertMaterial({ vertexColors: true })), v = new THREE.Vector3(), span = new THREE.Box3();
+    // under the chunks that are there it sinks, or one would see it in the stairs of the metro
+    const mat = this.m.lit('terrain-near', new THREE.MeshLambertMaterial({ vertexColors: true }), (s) => {
+      s.uniforms.tMask = { value: this.maskTex };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec2 at = position.xz - vec2(${X0}., ${Z0}.), size = vec2(${NCX * CHUNK}., ${NCZ * CHUNK}.);
+        transformed.y -= 8. * min(min(texture2D(tMask, (at + 1.) / size).r, texture2D(tMask, (at - 1.) / size).r), min(texture2D(tMask, (at + vec2(1., -1.)) / size).r, texture2D(tMask, (at + vec2(-1., 1.)) / size).r));`);
+    }), v = new THREE.Vector3(), span = new THREE.Box3();
     for (const idx of blocks) {
       const part = new THREE.BufferGeometry();
       for (const n of ['position', 'color', 'normal']) part.setAttribute(n, g.attributes[n]);
@@ -202,6 +206,15 @@ export class City {
   }
 
   // ---------------------------------------------------------------- streaming
+  /** A piece did not come, after three tries: it is asked for again in a while. */
+  missed({ i, j, type, error }) {
+    console.error('chunk', i, j, error);
+    this.onMissed?.(error);
+    const k = i + '_' + j, c = this.chunks.get(k);
+    setTimeout(() => {
+      if (c && this.chunks.get(k) === c && c[type] === 'loading') type === 'base' ? this.chunks.delete(k) : (c.detail = undefined);
+    }, 8000);
+  }
   request(i, j, type, c) {
     const w = this.workers.reduce((a, b) => (a.busy <= b.busy ? a : b));
     if (w.busy > 2) return false;
@@ -316,6 +329,17 @@ export class City {
           if (geo !== t.far || !t.wood) (c.trunks ??= []).push(mesh);
         }
       });
+      r.tombs.forEach((mat, kind) => {
+        if (!mat.length) return;
+        const mesh = new THREE.InstancedMesh(this.tombs[kind], this.m.stone, 0);
+        mesh.instanceMatrix = new THREE.InstancedBufferAttribute(mat, 16);
+        mesh.count = mat.length / 16;
+        mesh.computeBoundingSphere();
+        mesh.receiveShadow = true;
+        if (kind > 1) casts(mesh, CLOSE | MIDDLE); // the low ones only when they are near, from the shared pool
+        else c.lod.push(this.tombLods[kind].add(mesh, ox, oz));
+        c.group.add(mesh);
+      });
       // collision data in 12 m cells
       c.walls = new Hash(12);
       const W = r.bld.col;
@@ -360,20 +384,20 @@ export class City {
       d.group.add(m);
       d.own.push(g);
     }
-    if (r.signs) {
-      const t = new THREE.Texture(fit(r.signs.image));
+    for (const S of [r.signs, r.stops]) if (S) {
+      const t = new THREE.Texture(fit(S.image));
       t.colorSpace = THREE.SRGBColorSpace;
       t.flipY = false;
       t.anisotropy = 8;
       t.needsUpdate = true;
       const g = new THREE.BufferGeometry();
-      const uv = r.signs.uv;
+      const uv = S.uv;
       for (let q = 1; q < uv.length; q += 2) uv[q] = 1 - uv[q]; // bitmaps upload unflipped
-      g.setAttribute('position', attr(r.signs.pos, 3));
-      g.setAttribute('normal', attr(r.signs.nrm, 4, true));
+      g.setAttribute('position', attr(S.pos, 3));
+      g.setAttribute('normal', attr(S.nrm, 4, true));
       g.setAttribute('uv', attr(uv, 2));
-      g.setAttribute('glow', attr(r.signs.glow, 1));
-      g.setIndex(attr(r.signs.idx, 1));
+      g.setAttribute('glow', attr(S.glow, 1));
+      g.setIndex(attr(S.idx, 1));
       const mat = this.m.sign(t);
       d.group.add(new THREE.Mesh(g, mat));
       d.own.push(g, t, { dispose: () => (this.m.csm.shaders.delete(mat), mat.dispose(), t.image.close?.()) });

@@ -1,6 +1,7 @@
 import { dots } from './cabs.js';
 import { DRUMS, show } from './drums.js';
 import { restarted } from '../level.js';
+import { BACK, euros, pay, till } from './pay.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
 
@@ -14,6 +15,11 @@ const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 const bare = (to) => to.replace(/^(στ[ηο]ν?|στους|στις|στα) /, ''); // a place without its article
 const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 
+const BROKEN = {
+  much: 'Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.',
+  flat: 'Ο browser σας δεν δείχνει τρισδιάστατα γραφικά. Ανοίξτε την «επιτάχυνση υλικού» (hardware acceleration) στις ρυθμίσεις του και ξαναδοκιμάστε, ή παίξτε από άλλον browser.',
+  net: 'Η πόλη δεν φορτώνει. Δείτε αν έχετε σύνδεση και ξαναδοκιμάστε.',
+};
 const KEYS = [['W A S D', 'Οδήγηση'], ['Κλικ', 'Κοιτάτε γύρω'], ['Space', 'Μιλάτε'], ['T', 'Βέλος, με μισή κούρσα'], ['R', 'Ξανά η διεύθυνση'], ['M', 'Χάρτης'], ['N', 'Ραδιόφωνο, άλλος σταθμός'], ['V', 'Με ή χωρίς φωνές'], ['H', 'Κόρνα'], ['Q E', 'Ματιά στο πλάι'], ['Shift', 'Χειρόφρενο'], ['?', 'Αυτή η λίστα']];
 const keyList = () => KEYS.map(([a, b]) => `<span><kbd>${a}</kbd>${b}</span>`).join('');
 
@@ -72,7 +78,7 @@ export class Hud {
     this.tk.dataset.state = state;
     const tap = key === 'Tap', new_ = !this.spoken; // spelled out until it has been done once
     this.spoken ||= state === 'answering';
-    const say = { listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (!new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
+    const say = { quiet: 'Δώστε μικρόφωνο', listening: new_ ? (tap ? 'Σας ακούει, πατήστε στο τέλος' : 'Σας ακούει, αφήστε το στο τέλος') : 'Σας ακούει', thinking: '…' }[state] || (!new_ || tap ? 'Μιλήστε' : 'Κρατήστε και μιλήστε');
     this.tk.querySelector('kbd').textContent = key;
     this.tk.querySelector('.hold b').textContent = say;
   }
@@ -90,16 +96,22 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. */
-  talks({ think, full, own, friend, stale, opens, wait }) {
+  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, link }. */
+  talks({ think, full, own, friend, stale, opens, wait, cents, paid, paying }) {
     const m = this.root.querySelector('.menu');
     if (!m) return;
     clearInterval(this.waitT);
     m.classList.toggle('mute', !think && !full);
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
+    m.classList.toggle('sale', !!cents && !DEAF);
+    if (cents) for (const e of m.querySelectorAll('.price')) e.textContent = euros(cents);
+    m.querySelector('.carry').hidden = !paid;
+    this.pass = paid;
     let pal = '';
-    if (friend && think) pal = 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
+    if (paid) pal = `Έχετε πληρώσει: παίζετε ως ${till(paid.until)}, χωρίς ουρά.`;
+    else if (BACK[paying]) pal = BACK[paying];
+    else if (friend && think) pal = 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
     else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
     m.querySelector('.pal').textContent = pal;
     m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
@@ -140,6 +152,22 @@ export class Hud {
     this.waitT = setInterval(tick, 1000);
     tick();
   }
+  /** The buttons for paying, and for taking to another device what has been paid. */
+  till(m) {
+    for (const b of m.querySelectorAll('.pay')) b.onclick = async () => {
+      b.disabled = true;
+      const wrong = await pay();
+      for (const e of m.querySelectorAll('.wrong')) e.textContent = wrong;
+      if (wrong) b.disabled = false;
+    };
+    const c = m.querySelector('.carry'), says = c.textContent;
+    c.onclick = async () => {
+      const ok = await navigator.clipboard?.writeText(this.pass.link).then(() => true, () => false);
+      if (!ok) return void prompt('Ανοίξτε τον στην άλλη συσκευή:', this.pass.link);
+      c.textContent = 'Αντιγράφηκε. Ανοίξτε τον στην άλλη συσκευή, και θα παίζετε από εκεί.';
+      setTimeout(() => (c.textContent = says), 6000);
+    };
+  }
   /** The form for the driver's own keys. */
   own(m) {
     const f = m.querySelector('.own form'), says = f.querySelector('[role=status]'), b = f.querySelector('.save');
@@ -162,11 +190,12 @@ export class Hud {
     f.querySelector('.drop').onclick = (e) => send(null, e.currentTarget);
   }
   /** Where the passenger wants to go, on a sticky note, with the button for the lost. */
-  job(dest, lost) {
+  job(dest, lost, free) {
     this.jb.classList.toggle('on', !!dest);
     if (!dest) return;
     this.note.innerHTML = `<b>${esc(bare(dest.el))}</b>`;
     this.new.hidden = !lost;
+    this.new.querySelector('i').textContent = free ? 'δωρεάν στην πρώτη' : 'μισή κούρσα';
   }
   /** Points at the destination. angle: from straight ahead, to the right, or null for no arrow. */
   arrow(angle) {
@@ -299,18 +328,23 @@ export class Hud {
         <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</p>
         <ul class="tales"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
-        <p class="pal" role="status"></p>
-        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div></section>
+        <p class="pal" role="status"></p><button class="carry" hidden>Σύνδεσμος για άλλη συσκευή</button>
+        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
+          <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
+        <button class="other dumb" hidden>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status">${restarted ? 'Τα γραφικά ζορίστηκαν και ξαναφόρτωσαν πιο ελαφριά. ' : ''}${beforehand()}</p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
           <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
           <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
-          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα.</p>
+          <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</p>
           <p class="all for-keys">${keyList()}</p></details>
+        <details class="fast"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
+          <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και παίζετε για 24 ώρες. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
+          <button class="pay">Πληρωμή <span class="price"></span></button><p class="wrong" role="status"></p></details>
         <details class="own"><summary>Παίξτε με δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
           <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
           <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
@@ -327,7 +361,8 @@ export class Hud {
     this.root.append(m);
     this.others(m);
     this.own(m);
-    const b = m.querySelector('.start'), need = m.querySelector('.need'), other = m.querySelector('.other');
+    this.till(m);
+    const b = m.querySelector('.start'), need = m.querySelector('.need'), other = was && m.querySelector('.other'), dumb = m.querySelector('.dumb');
     if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
     let again = !!was, go = '';
     const choose = () => {
@@ -336,6 +371,12 @@ export class Hud {
       if (other) other.textContent = again ? 'Νέο παιχνίδι' : 'Πίσω στην παλιά βάρδια';
     };
     choose();
+    const off = () => {
+      m.classList.add('off');
+      setTimeout(() => m.remove(), 700);
+      this.root.classList.add('playing');
+      start(again);
+    };
     b.onclick = async () => {
       b.disabled = true;
       if (other) other.disabled = true;
@@ -344,16 +385,15 @@ export class Hud {
       if (why) {
         need.textContent = why;
         need.classList.add('no');
+        dumb.hidden = false;
         b.disabled = false;
         if (other) other.disabled = false;
         b.textContent = go;
         return;
       }
-      m.classList.add('off');
-      setTimeout(() => m.remove(), 700);
-      this.root.classList.add('playing');
-      start(again);
+      off();
     };
+    dumb.onclick = () => (this.onQuiet?.(), off());
     if (other) other.onclick = () => {
       again = !again;
       choose();
@@ -374,9 +414,20 @@ export class Hud {
       b.style.setProperty('--done', `${Math.round(p * 100)}%`);
     };
   }
-  /** The machine cannot show the game, not even the lightest way. */
-  broken() {
-    const b = el('div', 'broken', '<p>Η συσκευή σας δεν τα βγάζει πέρα με τα γραφικά. Κλείστε άλλες καρτέλες και εφαρμογές και ξαναδοκιμάστε, ή παίξτε από υπολογιστή.</p><button class="go">Ξανά</button>');
+  /** The microphone gives no sound: a card with room for the bar that shows it. Null when it is over. shut: they close it themselves. */
+  deaf(shut) {
+    this.df?.remove();
+    this.df = null;
+    if (!shut) return;
+    this.df = el('div', 'deaf', '<button aria-label="Κλείσιμο">×</button><b>Το μικρόφωνο δεν δίνει ήχο</b><div></div><p>Δείτε αν είναι κλειστό, στο ίδιο, στο πληκτρολόγιο ή στις ρυθμίσεις ήχου.</p>');
+    this.df.firstChild.onclick = () => (shut(), this.deaf(null));
+    document.pointerLockElement && document.exitPointerLock(); // the mouse is needed here
+    this.root.append(this.df);
+    return this.df.children[2];
+  }
+  /** The game cannot go on. why: too much for the machine, not even the lightest way, or no 3D graphics at all, or no city. */
+  broken(why = 'much') {
+    const b = el('div', 'broken', `<p>${BROKEN[why]}</p><button class="go">Ξανά</button>`);
     b.lastChild.onclick = () => location.reload();
     this.root.append(b);
   }
@@ -393,12 +444,16 @@ export class Hud {
   }
 }
 
-/** A fold-out paper map. It shows where the others are, never where you are. */
+/** A fold-out paper map. It shows where the others are, and the two ends of a ride. Where you are it says only once, when a shift begins.
+    from: { x, z, el }, mark: { x, z, el } where the passenger goes, here: { x, z, h } you, as long as the first page is open. */
 export class PaperMap {
   constructor(root, nav) {
     this.nav = nav;
     this.c = el('canvas', 'map');
-    root.append(this.c);
+    this.spot = el('div', 'spot', '<p></p><b></b><p></p><button>Πάμε</button>');
+    this.spot.setAttribute('role', 'dialog');
+    this.spot.lastChild.onclick = () => this.toggle(false);
+    root.append(this.c, this.spot);
     this.view = null;
     this.cabsAt = 0;
     const down = new Map(); // fingers, or the mouse
@@ -429,9 +484,42 @@ export class PaperMap {
   toggle(on = !this.open) {
     this.open = on;
     this.c.classList.toggle('on', on);
+    if (!on && this.here) (this.here = null), this.spot.classList.remove('on');
     if (!on) return;
-    this.view ??= { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
+    this.view ??= this.mark ? this.both() : { x: 250, z: -900, k: Math.min(innerWidth, innerHeight) / 6200 };
     this.draw();
+  }
+  /** The first thing of a shift: the map lies open and says where the cab stands. */
+  begin(here, [head, place, more]) {
+    this.here = here;
+    if (!this.from) this.from = { ...here, el: 'Ξεκινήσατε εδώ' };
+    const [a, b, c, go] = this.spot.children;
+    (a.textContent = head), (b.textContent = place), (c.textContent = more);
+    this.spot.classList.add('on');
+    this.view = { x: here.x, z: here.z, k: Math.max(0.24, Math.min(innerWidth, innerHeight) / 2600) };
+    this.toggle(true);
+    go.focus({ preventScroll: true });
+  }
+  /** A ride: its two ends. The next time the map opens, both are on it. */
+  ride(from, mark) {
+    Object.assign(this, { from: from && { ...from, el: 'Αφετηρία' }, mark: mark && { ...mark, el: 'Προορισμός' } });
+    if (mark) this.view = null;
+    if (this.open) this.toggle(true);
+  }
+  both() {
+    const { from: a, mark: b } = this, W = (this.c.clientWidth || innerWidth * 0.86) - 150, H = (this.c.clientHeight || innerHeight * 0.86) - 150;
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, k: Math.min(0.7, Math.max(0.07, Math.min(W / Math.abs(a.x - b.x || 1), H / Math.abs(a.z - b.z || 1)))) };
+  }
+  /** A word on the map that has to be read before the street names around it. */
+  label(g, t, a, b, ink) {
+    g.font = '800 15px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
+    const w = g.measureText(t).width + 18;
+    g.fillStyle = ink;
+    g.beginPath();
+    g.roundRect(a - w / 2, b - 13, w, 26, 4);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.fillText(t, a, b + 1);
   }
   /** The other players' cabs, a few times a second while the map is open. */
   update(cabs) {
@@ -543,6 +631,39 @@ export class PaperMap {
         g.lineTo(a + Math.cos(t) * q * 1.12, b + Math.sin(t) * q);
       }
       g.stroke();
+      this.label(g, this.mark.el, a, b - 42, '#1d3fae');
+    }
+    if (this.from && !this.here) {
+      const a = X(this.from.x), b = Z(this.from.z), under = this.mark && Math.abs(X(this.mark.x) - a) < 130 && Math.abs(Z(this.mark.z) - b) < 80; // two ends close together
+      g.fillStyle = '#fff';
+      g.strokeStyle = '#16150f';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(a, b, 7.5, 0, 7);
+      g.fill();
+      g.stroke();
+      this.label(g, this.from.el, a, b + (under ? 30 : -28), '#16150f');
+    }
+    if (this.here) {
+      // the cab, larger than life, the way it is standing
+      const a = X(this.here.x), b = Z(this.here.z);
+      g.save();
+      g.translate(a, b);
+      g.fillStyle = 'rgba(218,46,28,.18)';
+      g.beginPath();
+      g.arc(0, 0, 46, 0, 7);
+      g.fill();
+      g.rotate(this.here.h);
+      g.fillStyle = '#da2e1c';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(21, 0), g.lineTo(-13, 14), g.lineTo(-7, 0), g.lineTo(-13, -14);
+      g.closePath();
+      g.stroke();
+      g.fill();
+      g.restore();
+      this.label(g, 'Είστε εδώ', a, b + 38, '#da2e1c'); // below: the name of the place is above
     }
     // folds
     for (let i = 1; i < 6; i++) {

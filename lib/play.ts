@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { answers, logs, players, prompts, rides, sessions } from '../db/schema';
+import { answers, logs, passes, players, prompts, rides, sessions } from '../db/schema';
 import { worth } from '../src/game/tales.js';
 import { db } from './db';
 import { Log } from './log';
@@ -24,9 +24,11 @@ export const Ride = z.object({
   ...ride, outcome: z.enum(['paid', 'left']), seconds: num(20_000), km: num(200), talk: z.array(line).max(200),
   paid: z.object({ fare: num(500), tip: num(500), story: num(1500), cut: num(1500), stars: num(5), times: num(3) }).optional(),
 });
+/** Lines of a conversation that go to Claude at the most. */
+const TALK = 40;
 export const Turn = z.object({
   ...ride, who: z.enum(['anna', 'chrysa', 'stavros', 'miltiadis', 'sloane']), english: z.boolean().default(false),
-  person: z.object({ name: words(60), about: words(260), woman: z.boolean().optional() }), scene: words(400), talk: z.array(line).min(1).max(20),
+  person: z.object({ name: words(60), about: words(260), woman: z.boolean().optional() }), scene: words(400), talk: z.array(line).min(1).max(TALK),
   asked: z.array(words(120)).max(40), rumour: words(90).optional(), map: words(4000).optional(), rhythm: z.enum(['ask', 'give', 'rest', 'alone']),
   prompt: words(40).optional(), typed: z.boolean().default(false),
 });
@@ -98,5 +100,6 @@ export async function judged(player: string, ride: string, v: Verdict) {
 export async function forget(player: string) {
   const d = await db();
   await d.delete(logs).where(inArray(logs.visit, d.select({ visit: sql<string>`${sessions.visit}` }).from(sessions).where(and(eq(sessions.playerId, player), isNotNull(sessions.visit)))));
+  await d.update(passes).set({ playerId: null }).where(eq(passes.playerId, player)); // the books only say that somebody paid. The link of the pass still works
   await d.delete(players).where(eq(players.id, player));
 }

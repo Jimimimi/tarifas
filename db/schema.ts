@@ -1,5 +1,6 @@
-import { boolean, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
+const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => 'bytea', fromDriver: (b) => Buffer.from(b) });
 const now = (name: string) => timestamp(name, { withTimezone: true }).notNull().defaultNow();
 
 /** Somebody who has started at least one shift, known only by a random number in a cookie. */
@@ -64,6 +65,9 @@ export const rides = pgTable('rides', {
   remark: text(),
 }, (t) => [index('rides_player').on(t.playerId), index('rides_started').on(t.startedAt), index('rides_score').on(t.score)]);
 
+/** Where a line about the news comes from. about: what the passenger knows about it. See lib/news.ts. */
+export type News = { about: string; from: { title: string; link: string; outlet: string }[] };
+
 /** What a passenger may bring up. The ones the game came with are in here too, so that they can be changed. */
 export const prompts = pgTable('prompts', {
   id: text().primaryKey(),
@@ -75,7 +79,8 @@ export const prompts = pgTable('prompts', {
   old: boolean().notNull().default(false), // only from people who are not young
   tourist: boolean().notNull().default(false),
   status: text({ enum: ['on', 'off', 'draft'] }).notNull().default('on'),
-  source: text({ enum: ['game', 'ai', 'own'] }).notNull().default('own'),
+  source: text({ enum: ['game', 'ai', 'own', 'news'] }).notNull().default('own'),
+  news: jsonb().$type<News>(),
   createdAt: now('created_at'),
   updatedAt: now('updated_at'),
 });
@@ -115,6 +120,17 @@ export const friends = pgTable('friends', {
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
 });
 
+/** Who has paid to get in at once, and until when that is good. See lib/pay.ts. Stripe has the rest: here is no name, no card and no address. */
+export const passes = pgTable('passes', {
+  id: text().primaryKey(), // of the Checkout Session at Stripe. Whoever has it can take the pass to another browser
+  playerId: uuid('player_id'), // who has it now. Not tied to `players`: the payment stays on the books also after they have had everything else deleted
+  createdAt: now('created_at'),
+  until: timestamp({ withTimezone: true }).notNull(),
+  cents: integer().notNull(),
+  payment: text(), // finds it again when Stripe says that the money went back
+  refundedAt: timestamp('refunded_at', { withTimezone: true }),
+}, (t) => [index('passes_player').on(t.playerId), index('passes_payment').on(t.payment)]);
+
 /** Counts by day: what the conversations used, for the limits, and how often the page was opened. */
 export const usage = pgTable('usage', {
   day: date().notNull(),
@@ -138,3 +154,15 @@ export const waits = pgTable('waits', {
   to: integer('told_to').notNull(),
   minutes: real().notNull(),
 });
+
+/** Adverts in the bus shelters. The game's own are here only once somebody has switched them: they have no picture and no hash. See lib/ads.ts. */
+export const ads = pgTable('ads', {
+  id: text().primaryKey(),
+  name: text().notNull().default(''),
+  on: boolean('shown').notNull().default(true),
+  type: text(), // image/jpeg and so on
+  hash: text(), // of the picture: its address changes with it
+  picture: bytes(),
+  createdAt: now('created_at'),
+  updatedAt: now('updated_at'),
+}, (t) => [index('ads_hash').on(t.hash)]);

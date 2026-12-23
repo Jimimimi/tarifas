@@ -62,6 +62,19 @@ async function cached(file, query, label) {
 
 await cached('boundary.json', `[out:json][timeout:120];relation(${RELATION});out geom;`, 'boundary');
 
+// Everything about rails, for the whole box at once: the ways down to the metro, stops, platforms, and the tracks of all three.
+await cached('rail.json', `[out:json][timeout:200][bbox:${BBOX.s},${BBOX.w},${BBOX.n},${BBOX.e}];
+(
+  nwr["railway"~"^(subway_entrance|train_station_entrance|tram_stop|station|halt|stop|platform|platform_edge|buffer_stop|switch|railway_crossing|level_crossing|crossing|tram_crossing|tram_level_crossing)$"];
+  way["railway"~"^(subway|tram|rail|light_rail)$"];
+  nwr["public_transport"~"^(station|platform|stop_position)$"]["railway"!~"."]["highway"!="bus_stop"]["bus"!="yes"]["trolleybus"!="yes"];
+  node["highway"="elevator"];
+  way["building"="train_station"];
+);
+out geom qt;
+relation["type"="route"]["route"~"^(tram|subway|train|light_rail)$"];
+out body;`, 'rails');
+
 const jobs = [];
 for (let gy = 0; gy < GRID; gy++) {
   for (let gx = 0; gx < GRID; gx++) {
@@ -80,12 +93,15 @@ for (let gy = 0; gy < GRID; gy++) {
   node["highway"="traffic_signals"];
   node["highway"="crossing"]["crossing"="traffic_signals"];
   node["highway"="crossing"]["crossing:signals"="yes"];
+  node["highway"="crossing"]["crossing"~"^(marked|uncontrolled)$"];
+  node["highway"~"^(stop|give_way)$"];
+  node["traffic_sign"="maxspeed"];
   way["leisure"~"^(park|garden|pitch|playground|stadium|sports_centre)$"];
   way["landuse"~"^(grass|forest|cemetery|recreation_ground|meadow|village_green)$"];
   way["natural"~"^(wood|scrub|water|bare_rock|grassland)$"];
   relation["leisure"~"^(park|garden)$"];
   relation["natural"~"^(wood|scrub)$"];
-  relation["landuse"~"^(forest|grass)$"];
+  relation["landuse"~"^(forest|grass|cemetery)$"];
   way["railway"~"^(tram|rail|light_rail)$"];
   node["amenity"]["name"];
   node["tourism"]["name"];
@@ -106,4 +122,16 @@ await Promise.all(
     }
   }),
 );
+// The stops of buses and trolleybuses in one go, with the lines that call there. See stops.mjs.
+await cached('stops.json', `[out:json][timeout:200][bbox:${BBOX.s},${BBOX.w},${BBOX.n},${BBOX.e}];
+(
+  nwr["highway"="bus_stop"];
+  nwr["public_transport"="platform"]["bus"="yes"];
+  nwr["public_transport"="platform"]["trolleybus"="yes"];
+  node["public_transport"="stop_position"]["bus"="yes"];
+  node["public_transport"="stop_position"]["trolleybus"="yes"];
+);
+out geom qt;
+relation["type"="route"]["route"~"^(bus|trolleybus)$"];
+out body;`, 'stops');
 console.log('done');

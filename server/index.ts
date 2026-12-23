@@ -5,13 +5,14 @@ import { PLAYER, closed, seal, signed } from '../lib/guard';
 import { FRESH, WEB } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { settled } from '../lib/settings';
-import { City, type ToPlayer } from './city';
-import { remember, shifts } from './past';
+import { type Bought, City, type ToPlayer } from './city';
+import { remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
 import { SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
-const CROWD = 1000; // connections
+const CROWD = 3000, EACH = 6; // connections, and those of one player
+const SHY = 10_000; // milliseconds: who has not said what they want by then may go
 const RATE = 30, BURST = 60; // messages a second from one page: ten places, ten pieces of sound, and whatever is pressed
 const SLOW = 128 * 1024; // bytes nobody has fetched yet: this one gets no more places until they have
 const PIECE = 500; // bytes: a tenth of a second of the radio is 404
@@ -58,6 +59,11 @@ function ours(req: IncomingMessage) {
 
 /** The web knows who is a friend or has keys of their own, and gives them a pass that says until when. */
 const passes = (pass: unknown, id: string) => typeof pass === 'string' && +(signed(pass, `pass ${id} `) || 0) > Date.now();
+/** And who has paid (lib/pay.ts), with which payment. */
+function bought(paid: unknown, id: string): Bought | null {
+  const [until, which] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
+  return +until > Date.now() && which ? { until: +until, which } : null;
+}
 
 /** /admin, by way of the web. */
 function web(req: IncomingMessage) {
@@ -69,11 +75,13 @@ const server = createServer(async (req, res) => {
   if (req.url === '/city') return say(200, city.counts);
   if (!web(req)) return say(404);
   if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers });
-  if (req.url !== '/city/out' || req.method !== 'POST') return say(404);
+  if ((req.url !== '/city/out' && req.url !== '/city/till') || req.method !== 'POST') return say(404);
   try {
     let text = '';
     for await (const some of req) if ((text += some).length > 1000) return say(413), void req.destroy();
-    city.out(String(JSON.parse(text).id), 'admin');
+    const id = String(JSON.parse(text).id);
+    if (req.url === '/city/till') return say(200, { room: city.reserve(id) });
+    city.out(id, 'admin');
     say(200);
   } catch {
     say(400);
@@ -89,13 +97,14 @@ server.on('upgrade', (req, socket, head) => {
   } catch {} // a cookie that cannot be read is none
   if (req.url !== '/city') return refuse('404 Not Found');
   if (!ours(req) || !id) return refuse('403 Forbidden');
-  if (closing || lines.size >= CROWD) return refuse('503 Service Unavailable');
+  if (closing || lines.size >= CROWD || [...lines.values()].filter((l) => l.player === id).length >= EACH) return refuse('503 Service Unavailable');
   sockets.handleUpgrade(req, socket, head, (ws) => connected(ws, id));
 });
 
 function connected(ws: WebSocket, id: string) {
   const l: Line = { ws, player: id, joined: false, tokens: BURST, heard: true };
   lines.set(ws, l);
+  setTimeout(() => l.joined || ws.terminate(), SHY);
   ws.on('pong', () => (l.heard = true));
   ws.on('error', () => {});
   ws.on('close', () => {
@@ -113,19 +122,20 @@ function connected(ws: WebSocket, id: string) {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, pass, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'pass' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
+    const { t, ticket, pass, paid, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'pass' | 'paid' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
       here.set(id, l);
       traffic.forget(id);
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
-      return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id));
+      return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id), bought(paid, id));
     }
     if (here.get(id) !== l) return;
     if (t === 'take') city.take(id);
     else if (t === 'alive') city.alive(id);
     else if (t === 'leave') city.leave(id);
+    else if (t === 'pay') city.pay(id);
     else if (t === 'radio') city.radio(id, on === true);
     else if (t === 'talk') city.talk(id);
     else if (t === 'over') city.over(id);
@@ -165,7 +175,7 @@ const { CITY_LICENCES, CITY_RADIO } = process.env;
 if (CITY_LICENCES || CITY_RADIO) city.change({ ...city.settings, licences: +CITY_LICENCES! || city.settings.licences, radio: +CITY_RADIO! || 0 });
 if (key('DATABASE_URL')) {
   let last = Promise.resolve();
-  const look = () => (last = last.then(async () => city.change(await settled(), (await closed(null, null)) === 'all')).catch((e) => console.warn('[city] settings:', (e as Error).message)));
+  const look = () => (last = last.then(async () => (city.refund(await returned()), city.change(await settled(), (await closed(null, null)) === 'all'))).catch((e) => console.warn('[city] settings:', (e as Error).message)));
   const { default: postgres } = await import('postgres');
   await look();
   const past = () => shifts().then((l) => void (city.shifts = l)).catch((e) => console.warn('[city] shifts:', e.message));

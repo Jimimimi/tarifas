@@ -1,6 +1,7 @@
 // The street network: lookups, lane positions and routes.
 import { Hash, rnd } from '../../tools/geo.mjs';
-import { file } from '../files.js';
+import { load } from '../files.js';
+import { alone, closed, lay } from './tram.js';
 
 export const ZEBRA = 26; // metres: shorter streets have none painted at the lights
 // metres from the edge of the junction, or from the middle of a crossing, to the front of the first car that waits
@@ -8,16 +9,14 @@ const BACK = { zebra: 6.4, plain: 2.9, cross: 5.2 };
 
 export class Nav {
   async load() {
-    const [g, p] = await Promise.all(['graph', 'places'].map((f) => fetch(file(`map/${f}.json`)).then((r) => {
-      if (!r.ok) throw new Error(`${f}.json: HTTP ${r.status}`);
-      return r.json();
-    })));
+    const [g, p] = await Promise.all(['graph', 'places'].map((f) => load(`map/${f}.json`, 'json')));
     return this.read(g, p);
   }
 
   /** graph.json and places.json, already read: tools/robots.mts has no page to fetch them from. */
   read(g, p) {
     this.names = g.names;
+    this.churches = p?.churches || []; // [x, z, how far the walls reach, name]
     this.nodes = g.nodes.map(([x, z, cl, axis]) => ({ x: x / 10, z: z / 10, cl: cl || 0, axis: axis || 0, out: [], hw: 0 }));
     this.hash = new Hash(40);
     this.edges = g.edges.map(([a, b, cls, name, one, hw, speed, main, lanes, flat, walk, park, sides, own = 0], i) => {
@@ -41,6 +40,7 @@ export class Nav {
       return e;
     });
     this.lights();
+    lay(g.tram, this);
     this.places = p;
     this.boundary = [];
     for (let k = 0; k < g.boundary.length; k += 2) this.boundary.push([g.boundary[k] / 10, g.boundary[k + 1] / 10]);
@@ -256,6 +256,8 @@ export class Nav {
 
 /** 0 green, 1 amber, 2 red */
 export function lightState(cluster, phase, t) {
+  const tram = closed(cluster, t);
+  if (tram === 2 || alone(cluster)) return tram;
   const c = 46, u = (t + rnd(cluster, 77) * c + phase * (c / 2)) % c, green = phase === 2 ? 26 : 18; // cars wait less for people than for cars
-  return u < green ? 0 : u < green + 3 ? 1 : 2;
+  return Math.max(tram, u < green ? 0 : u < green + 3 ? 1 : 2);
 }

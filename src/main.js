@@ -10,6 +10,8 @@ import { addLandmarks } from './world/landmarks.js';
 import { addMonuments } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
 import { dressOmonoia } from './world/omonoia.js';
+import { addMetro } from './world/metro.js';
+import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Cabin, EYE } from './cab/cabin.js';
 import { Car } from './cab/drive.js';
@@ -33,6 +35,7 @@ import { Record } from './game/record.js';
 import { warmUp } from './warm.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
+import { Cross } from './cab/cross.js';
 
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
@@ -49,7 +52,15 @@ const clock = new Clock(); // the city's: the hour, the weather and the traffic 
 hud.onTime = (now) => clock.heard(now);
 
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+/** The page cannot become a game: it says so, and nothing further down runs. */
+const stuck = (why, where, e) => (record.fault(where, e), hud.broken(why), new Promise(() => {}));
+const got = (loading) => loading.catch((e) => stuck('net', 'loading', e));
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (e) {
+  await stuck('flat', 'picture', e);
+}
 renderer.toneMapping = THREE.AgXToneMapping;
 {
   const gl = renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info');
@@ -72,7 +83,7 @@ renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
-const mats = await makeMaterials(scene, camera, Q.shadow);
+const mats = await got(makeMaterials(scene, camera, Q.shadow));
 const view = new View(renderer, scene, camera, Q);
 view.csm = mats.csm;
 const sky = new Sky(renderer, scene, mats.csm);
@@ -83,7 +94,8 @@ view.resize();
 
 const city = new City(scene, mats, Q);
 const nav = new Nav();
-await Promise.all([city.init(), nav.load()]);
+city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
+await got(Promise.all([city.init(), nav.load()]));
 if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
 city.parked = (...a) => vehicles.parked(...a);
@@ -95,10 +107,13 @@ people.traffic = traffic; // they look before they cross ...
 traffic.people = people; // ... and drivers stop for them
 people.seat(cabin.scene);
 people.setRider(null);
-const landmarks = (city.landmarks = await addLandmarks(scene, mats));
+const landmarks = (city.landmarks = await got(addLandmarks(scene, mats)));
 addMonuments(scene, city, mats, landmarks);
 city.dressing = dressSyntagma(scene, city, mats);
 city.dressing.glows.push(...dressOmonoia(scene, city, mats));
+const metro = await got(addMetro(scene, city, mats, nav));
+city.lods.push(metro);
+const trams = new Trams(scene, city, mats, nav);
 const signals = new Signals(scene, city, mats);
 const weather = new Weather(scene, city, nav, clock);
 const car = new Car(city, nav);
@@ -116,6 +131,7 @@ const fares = (game.fares = new Fares(game));
 record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
+const cross = (cabin.crosser = new Cross(game, smoke.fingers));
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
 hud.onOpen = () => fares.talk.look();
@@ -125,6 +141,7 @@ hud.onKeys = async (keys) => {
   return wrong;
 };
 hud.onAllow = () => (sound.start(), fares.talk.allow());
+hud.onQuiet = () => fares.talk.without();
 hud.onArrow = () => fares.arrow();
 hud.onAnswer = (i) => fares.answer(i);
 {
@@ -183,6 +200,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.key === '?' || e.code === 'Slash') return record.use('help'), hud.help();
   if (!playing) return;
+  if (map.here && /^(Enter|Space|Key[WASD]|Arrow.*)$/.test(e.code)) return e.preventDefault(), map.toggle(false); // knows where they are, and off they go
   tips.used(e.code);
   if (e.code === 'KeyH') sound.horn(true);
   if (e.code === 'Space') fares.talk.press();
@@ -244,6 +262,7 @@ function readInput(dt) {
     if (gas || brake || steer) record.input = performance.now();
   }
   if (touch) (gas = Math.max(gas, touch.gas)), (brake = Math.max(brake, touch.brake)), (steer = touch.steer || steer);
+  if (map.here && (gas > 0.5 || touch?.gas)) map.toggle(false);
   if (map.open) gas = steer = 0;
   input.gas += (gas - input.gas) * Math.min(1, dt * 7);
   input.brake += (brake - input.brake) * Math.min(1, dt * 11);
@@ -288,7 +307,10 @@ function begin(again) {
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
   hud.keys();
-  if (!again || !was.spot) return;
+  if (again && was.spot) goOn();
+  fares.whereabouts();
+}
+function goOn() {
   last.kept = true;
   const ride = was.spot.ride && revive(was.spot.ride, nav);
   record.note('again', { ride: !!ride });
@@ -328,7 +350,7 @@ function tick(dt, now) {
   else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
   else input.gas = input.brake = input.steer = 0;
 
-  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid]);
+  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid]);
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
@@ -346,7 +368,9 @@ function tick(dt, now) {
   others.update(dt, car, licence.away);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
-  if (playing) fares.update(dt), first.update(dt), tips.update(dt), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
+  trams.update(dt, car, traffic.time, sound);
+  metro.trains.update(car.x, car.z, traffic.time);
+  if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt)), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();
   map.update(others.all);
@@ -391,6 +415,7 @@ function tick(dt, now) {
     sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
   }, sky);
   smoke.update(dt, playing); // smoking: after the cabin, before the sounds
+  cross.update(dt, playing);
   if (now - dialAt > 50) {
     dialAt = now;
     if (playing && Math.abs(car.v) > 1) {
@@ -417,7 +442,7 @@ renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { others, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

@@ -1,24 +1,47 @@
-import type { Question } from './ask';
+import { LOST, type Question } from './ask';
 import type { Quick, Services, Voice } from './services';
 
 export const late = <T,>(ms: number, v?: T) => new Promise<T | undefined>((ok) => setTimeout(ok, ms, v));
 
+/** Whether a recorded word is all the answer that is needed. It costs next to nothing, and the driver can go on at once. */
+export function enough(q: Question, quick: Quick) {
+  if (quick.way) return quick.way !== 'other'; // the map answers these, in the game
+  const said = q.talk.at(-1)?.text || '', drivers = q.talk.filter((l) => l.who === 'd').length;
+  if (q.rhythm === 'give') return quick.reply === false && !!quick.mood && !/[;?]\s*$/.test(said); // in the middle of a story: «πω πω!», and on with it
+  // a recorded question only where it fits what was said, and never two questions in a row
+  if (q.rhythm !== 'ask' || !quick.follow) return false;
+  return quick.reply === false || (!!quick.sure && !/[;?]\s*$/.test(said) && q.asked.length * 5 < drivers);
+}
+
 /** One answer: a quick reaction first, then, if it is due, a line of the passenger's own, as text and as sound. */
 export async function answer(S: Services, q: Question, out: (m: Record<string, unknown>) => void, signal: AbortSignal, voice: Voice | null) {
   const t0 = performance.now(), ms = () => Math.round(performance.now() - t0), can = S.can();
-  const mine = new AbortController(), stop = () => mine.abort();
-  signal.addEventListener('abort', stop);
-  // Claude starts at once. If Jev finds that a quick reaction will do, the unfinished line is dropped.
-  const pieces: string[] = [];
-  let wake = () => {}, over = false, failed: Error | null = null;
-  const writing = (async () => {
-    for await (const p of S.think(q, mine.signal)) pieces.push(p), wake();
-  })().catch((e) => (failed = e)).finally(() => ((over = true), wake()));
+  let pieces: string[] = [], wake = () => {}, over = false, failed: Error | null = null, stop = () => {};
+  signal.addEventListener('abort', () => stop());
+  /** Claude writes a line. Once it is stopped, nothing more is heard of it. */
+  const write = (map?: string) => {
+    const mine = new AbortController(), into: string[] = (pieces = []), now = () => into === pieces;
+    stop = () => mine.abort();
+    if (signal.aborted) stop();
+    return (async () => {
+      for await (const p of S.think({ ...q, map }, mine.signal)) into.push(p), now() && wake();
+    })().catch((e) => now() && (failed = e)).finally(() => now() && ((over = true), wake()));
+  };
+  // Claude starts at once, without the map, which few answers need. If Jev finds that a quick reaction will do, the unfinished line is dropped.
+  const deaf = !can.quick || q.rhythm === 'alone', said = q.talk.at(-1)?.text || '', guess = LOST.test(said) ? q.map : undefined;
+  let writing = write(deaf ? guess : undefined);
   const quick: Quick = (await Promise.race([q.rhythm === 'alone' ? {} : can.quick ? S.quick(q).catch((e) => ({ error: e.message })) : late(0, {}), late(1500, {})])) || {};
-  // a recorded question only where it fits what was said, and never two questions in a row
-  const reply = quick.way ? quick.way === 'other' : quick.reply !== false || !quick.follow || q.rhythm !== 'ask';
+  const reply = !enough(q, quick), map = quick.way ? q.map : !deaf && !quick.marks ? guess : undefined;
   out({ t: 'quick', way: quick.way || null, theme: quick.theme, mood: quick.mood || null, follow: quick.follow || null, marks: quick.marks || null, reply, ms: ms(), error: quick.error });
   if (!reply) return stop(), await writing, out({ t: 'end', ms: ms() });
+  if (map) {
+    // it is about the way after all, or nobody could tell: once more, with the map
+    const first = writing;
+    stop();
+    (over = false), (failed = null);
+    writing = write(map);
+    await first;
+  }
   let heard = 0;
   if (voice) voice.onaudio = (a) => (heard++ || out({ t: 'voice', ms: ms() }), out({ t: 'pcm', a }));
   let text = '', sent = 0, first = 0, ended = false;

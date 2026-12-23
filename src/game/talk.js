@@ -2,11 +2,13 @@
 // The words go to app/talk, which answers in three layers: a recorded reaction at once, a recorded follow-up question
 // or a new line in the passenger's own voice right behind it, and marks for the tip.
 import { MOMENTS } from './moments.js';
+import { Ears } from '../ui/ears.js';
 import { APP, refused } from '../ui/where.js';
 import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } from './tales.js';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
+const NEWS = 1 / 3, FRESH = 600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
 const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const all = (o) => Object.values(o).flat();
@@ -59,6 +61,7 @@ const NO_MIC = {
 
 /** The microphone, as 16 kHz pieces of a tenth of a second. It is open while there is a passenger, but only what is said with the key down goes anywhere. */
 class Mic {
+  id = localStorage.getItem('tarifas-mic') || ''; // the one the driver has chosen
   just = []; // the last moment before the key: people start talking as they press it
   /** However often it is asked for, only one is opened. */
   allow(ctx) {
@@ -68,18 +71,31 @@ class Mic {
     if (this.node) return;
     if (!navigator.mediaDevices) throw Object.assign(new Error('no microphone on this page'), { name: 'NotFoundError' });
     // As it comes. With the browser's own clean-up switched on, Firefox takes the voice for noise and hands over silence.
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(this.id && { deviceId: this.id }) } });
     const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
     this.tracks = stream.getAudioTracks();
-    for (const t of this.tracks) t.onended = () => (this.node?.disconnect(), (this.node = this.tracks = null)); // unplugged: the next press opens another
+    for (const t of this.tracks) t.onended = () => this.drop(); // unplugged: the next press opens another
     this.listen(ctx, ctx.createMediaStreamSource(stream));
+  }
+  drop() {
+    for (const t of this.tracks || []) (t.onended = null), t.stop();
+    this.node?.disconnect();
+    this.node = this.tracks = null;
+  }
+  /** Another one of those that are plugged in. */
+  change(ctx, id) {
+    this.id = id;
+    localStorage.setItem('tarifas-mic', id);
+    this.drop();
+    return this.allow(ctx);
   }
   listen(ctx, source) {
     this.node = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 0 });
     this.node.port.onmessage = ({ data }) => {
       this.air?.(data);
+      this.test?.(data.level);
       if (this.on) this.on(data);
       else this.just = [...this.just, data.pcm].slice(-2);
       if (data.last) this.flushed?.();
@@ -91,7 +107,7 @@ class Mic {
   }
   open(on) {
     this.just = [];
-    for (const t of this.tracks || []) t.enabled = on || !!this.air;
+    for (const t of this.tracks || []) t.enabled = on || !!this.air || !!this.test;
   }
   /** Settles when everything said so far has been handed over. */
   flush() {
@@ -166,7 +182,7 @@ class Ear {
     if (!this.english) f.set('language_code', 'el'), TERMS.forEach((t) => f.append('keyterms', t));
     f.set('file', new Blob(this.all), 'story.pcm');
     const r = await fetch(u, { method: 'POST', body: f, signal: AbortSignal.timeout(5000) });
-    if (!r.ok) throw new Error('scribe ' + r.status);
+    if (!r.ok) throw new Error(`scribe ${r.status} ${(await r.text().catch(() => '')).slice(0, 150)}`);
     return (await r.json()).text.replace(/\[[^\]]*\]/g, '').trim(); // [γέλια] is not something the driver said
   }
   close() {
@@ -186,11 +202,16 @@ export class Talk {
     this.opened = JSON.parse(localStorage.getItem('tarifas-opened') || '[]'); // what was asked lately, on earlier shifts too
     this.tales = JSON.parse(localStorage.getItem('tarifas-tales') || '[]');
     this.log = []; // how long each step took, for tuning
-    this.openers = { greek: OPENERS, tourist: OPENERS_EN };
+    this.openers = { greek: OPENERS, tourist: OPENERS_EN, news: [] };
     ready = fares.g.record.ready;
-    fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k].length) this.openers[k] = v[k]; }).catch(() => {}); // else the ones the game came with
-    this.ready = this.friend().then(() => this.look());
+    this.learn();
+    this.ready = this.friend().then(() => this.bought()).then(() => this.look());
     ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
+  }
+  /** What passengers may bring up. If nobody answers, what the game came with. */
+  learn() {
+    this.learnt = performance.now();
+    fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k]?.length) this.openers[k] = v[k]; }).catch(() => {});
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
   async friend() {
@@ -203,9 +224,20 @@ export class Talk {
     u.searchParams.delete('k');
     history.replaceState(null, '', u);
   }
+  /** Somebody comes back from paying, or has opened the link of their pass in this browser: from now on it is here. */
+  async bought() {
+    const u = new URL(location), id = u.searchParams.get('pay');
+    if (!id) return;
+    const r = await fetch('pay/back', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) }).catch(() => null);
+    this.paying = (r?.ok && (await r.json()).is) || 'failed';
+    this.g.record.note('paid', this.paying);
+    if (APP || this.paying === 'failed' || this.paying === 'wait') return; // it stays in the address, for the next time
+    u.searchParams.delete('pay');
+    history.replaceState(null, '', u);
+  }
   /** Whether conversations are open, and with whose keys. */
   look() {
-    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale }));
+    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale, paying: this.paying }));
   }
   /** The driver's own keys, or null to take them out. Says what is wrong with them, if anything is. */
   async keys(keys) {
@@ -216,7 +248,7 @@ export class Talk {
     return null;
   }
   get on() {
-    return !!this.can.think;
+    return !!this.can.think && !this.quiet;
   }
   /** Somebody is telling something, or an answer is on its way. */
   get busy() {
@@ -229,7 +261,7 @@ export class Talk {
   /** Asks for the microphone, before the shift starts: the game is played by talking. Says what is wrong, if anything is. */
   async allow() {
     await this.ready;
-    if (!this.on || !this.can.hear) return ''; // conversations are closed, and nobody would listen
+    if (!this.can.think || !this.can.hear) return ''; // conversations are closed, and nobody would listen
     try {
       await this.mic.allow(this.g.sound.ctx);
     } catch (e) {
@@ -238,9 +270,35 @@ export class Talk {
       return NO_MIC[e.name] || refused();
     }
     this.g.record.note('mic', 'ok');
+    this.quiet = false;
     this.mic.open(!!this.f.ride?.person);
     if (!this.next) this.pass();
     return '';
+  }
+  /** No microphone, and they drive all the same: passengers keep to their small talk. The talk key asks for it again. */
+  without() {
+    this.quiet = true;
+    this.g.record.note('mic', 'without');
+  }
+  /** A bar that shows whether the microphone hears anything, in the box `into`. Null takes it away. */
+  check(into, good) {
+    if (into && !this.mic.node) into = null;
+    if (!into && !this.ears?.on) return;
+    this.ears ??= new Ears(this);
+    this.mic.test = into && ((level) => this.ears.hear(level));
+    this.ears.show(into, good);
+    this.mic.open(this.on && !!this.f.ride?.person);
+  }
+  get device() {
+    return this.mic.tracks?.[0]?.getSettings?.().deviceId;
+  }
+  /** Says what is wrong with the other microphone, if anything is. */
+  async change(id) {
+    this.stop();
+    const why = await this.mic.change(this.g.sound.ctx, id).then(() => '', (e) => NO_MIC[e.name] || refused());
+    this.g.record.note('mic', why ? 'other: no' : 'other');
+    this.mic.open(this.on && !!this.f.ride?.person);
+    return why;
   }
   /** A one-time pass for the next press, fetched ahead of time. They last fifteen minutes. */
   pass() {
@@ -317,6 +375,7 @@ export class Talk {
 
   update(dt, d) {
     const R = this.f.ride, { hud } = this.g;
+    if (this.quiet && this.can.think && R?.person) hud.mic('quiet', this.g.touch ? 'Tap' : 'Space');
     if (!this.on || !R?.person) return;
     hud.mic(this.state, this.g.touch ? 'Tap' : 'Space', this.loud);
     if (this.state === 'listening') return this.listening(dt);
@@ -354,11 +413,13 @@ export class Talk {
   }
   /** The passenger brings something up. */
   open(R) {
-    const c = this.f.scene(), pool = this.openers[R.tourist ? 'tourist' : 'greek'], suits = (o) => MOMENTS[o.when]?.ok;
+    if (performance.now() - this.learnt > FRESH) this.learn(); // for the next one
+    const c = this.f.scene(), all = this.openers[R.tourist ? 'tourist' : 'greek'], lately = this.opened.filter((id) => all.some((o) => o.id === id)).slice(-Math.max(1, Math.min(26, all.length - 2)));
+    const news = !R.tourist && Math.random() < NEWS ? this.openers.news.filter((o) => !this.opened.includes(o.id) && (!o.old || c.old)) : [], pool = news.length ? news : all, suits = (o) => MOMENTS[o.when]?.ok;
     // the shift always starts at the same place, next to Parliament: the first question does not go by the place
-    const fits = pool.filter((o) => !this.opened.includes(o.id) && (this.begun || o.when !== 'parliament') && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
+    const fits = pool.filter((o) => !lately.includes(o.id) && (this.begun || o.when !== 'parliament') && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
     const now = this.begun ? fits.filter(suits) : [], o = pick(now.length && Math.random() < 0.4 ? now : fits.length ? fits : pool);
-    this.opened = [...this.opened, o.id].slice(-Math.max(1, Math.min(26, pool.length - 2)));
+    this.opened = [...this.opened, o.id].slice(-KEEP);
     this.begun = true;
     this.g.record.note('asks', o.id);
     localStorage.setItem('tarifas-opened', JSON.stringify(this.opened));
@@ -376,6 +437,7 @@ export class Talk {
     const { hud, sound } = this.g, R = this.f.ride;
     if (this.state === 'air') return;
     if (this.state === 'listening') return this.latched && this.release();
+    if (this.quiet && this.can.think) return void this.allow().then((why) => hud.toast(why || 'Τώρα έχετε μικρόφωνο. Μιλήστε στον πελάτη.', 7));
     if (!this.on) return hud.toast('Η κουβέντα είναι κλειστή προς το παρόν');
     if (!R?.person) return this.g.record.use('talk without a passenger'), hud.toast('Δεν έχετε κανέναν να τα πείτε. Βρείτε πρώτα πελάτη.');
     if (!this.mic.node) return void this.allow().then((why) => why && hud.toast(why, 7));
@@ -416,7 +478,7 @@ export class Talk {
     this.mic.on = null;
     this.g.sound.listen(false);
     this.state = 'thinking';
-    const text = held < 0.35 ? '' : await ear.words();
+    const dead = this.most < 0.001, text = held < 0.35 || dead ? '' : await ear.words(); // a dead microphone: there is nothing to wait for
     if (this.ear !== ear || R !== this.f.ride) return;
     ear.close();
     this.ear = null;
@@ -427,8 +489,9 @@ export class Talk {
     if (text.length < 2) {
       this.state = 'idle';
       if (held < 0.35) return this.g.hud.toast(this.finger ? 'Πείτε και κάτι' : 'Κρατήστε το Space όσο μιλάτε');
-      if (this.most < 0.001) return this.g.record.use('dead microphone'), this.g.hud.toast('Το μικρόφωνο δεν δίνει ήχο. Δείτε αν είναι κλειστό, ή διαλέξτε άλλο από τις ρυθμίσεις του browser.', 9);
-      return this.f.say(...pick(PARDON));
+      if (!dead && (this.most > 0.02 || ear.error)) return this.f.say(...pick(PARDON));
+      this.g.record.note('mic', 'silent');
+      return this.check(this.g.hud.deaf(() => this.check(null)), () => setTimeout(() => (this.check(null), this.g.hud.deaf(null)), 1800));
     }
     this.turn(text, heard);
   }
@@ -457,8 +520,8 @@ export class Talk {
     R.questioned = rhythm !== 'give';
     const log = { heard, words: text.length, asks }, t0 = performance.now();
     await this.answer(R, rhythm, log, my);
-    const { react, first, voice } = log; // milliseconds after the words were clear
-    this.g.record.note('answer', { rhythm, react, first, voice, over: Math.round(performance.now() - t0), ...(my.signal.aborted && { cut: true }) });
+    const { react, first, voice, short } = log; // milliseconds after the words were clear
+    this.g.record.note('answer', { rhythm, short, react, first, voice, over: Math.round(performance.now() - t0), ...(my.signal.aborted && { cut: true }) });
     if (rhythm === 'rest') R.run = 0;
     R.openAt = R.t + (rhythm === 'rest' ? 45 : 32) + Math.random() * 20; // the next subject, if this one is over
   }
@@ -486,7 +549,9 @@ export class Talk {
     const alive = () => (clearTimeout(quiet), (quiet = setTimeout(() => net.abort(), 12e3)));
     alive();
     try {
-      const q = { session: this.g.record.session, ride: R.key, prompt: R.topic, who: R.p.voice, english: !!R.tourist, person: R.person, scene: this.ride(R), talk: R.talk.slice(-16), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm };
+      // the oldest lines go twenty at a time: as long as the beginning stays the same, the server has it in its cache
+      const from = Math.max(0, Math.ceil((R.talk.length - 40) / 20) * 20);
+      const q = { session: this.g.record.session, ride: R.key, prompt: R.topic, who: R.p.voice, english: !!R.tourist, person: R.person, scene: this.ride(R), talk: R.talk.slice(from), asked: R.asked, rumour: R.rumour, map: rhythm === 'alone' ? '' : this.f.facts(R), rhythm };
       const res = await post('turn', q, AbortSignal.any([my.signal, net.signal]));
       if (res.status === 429) return this.enough({ message: 'enough', ...(await res.json()) });
       if (!res.ok) throw new Error('talk ' + res.status);
@@ -512,7 +577,7 @@ export class Talk {
           if (m.marks) this.mark(m.marks);
           else this.weigh();
           // a recorded word at once, but only one that fits. When in doubt a small «μμμ», and the answer itself does the rest.
-          if (!m.reply) react(ASK[m.follow], true);
+          if (!m.reply) (log.short = true), rhythm === 'ask' ? react(ASK[m.follow], true) : react(REACT[m.mood]);
           else if (REACT[m.mood] && !log.asks && (m.mood !== 'curious' || rhythm === 'ask')) react(REACT[m.mood]);
           else sound.say(pick(NODS)[R.tourist ? 1 : 0], R.p.voice, 'soft');
         } else if (m.t === 'say') {

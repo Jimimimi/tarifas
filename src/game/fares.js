@@ -27,6 +27,8 @@ export const RANKS = [
 ];
 const MOST = 0.6; // of the tip, however much was asked
 const ARROW = 0.5; // of the fare, for the arrow that shows the way
+// The first ride of all is a lesson: the arrow is free, the passenger gives the first turn unasked, and a wrong way is put right early and costs no stars.
+const EARLY = { stray: 200, sure: 2.5, moan: 20, lead: 3 }; // metres, seconds off the way before a word, seconds between two, turns seen through after one
 
 export const OUCH = [
   ['Προσέχετε, άνθρωπέ μου!', 'Watch it, man!'],
@@ -378,6 +380,12 @@ export class Fares {
     const [k] = this.closest(h.x, h.z), rel = this.bearing(h.x, h.z);
     this.say(`Κέντρο: πελάτης ${bare(st[0])}, κοντά ${k[0]}. ${rel[0]}.`, `Dispatch: passenger on ${bareEn(st[1] || st[0])}, near ${k[1]}. ${rel[1]}.`, 'base');
   }
+  /** A shift begins: the map says where the cab stands. */
+  whereabouts() {
+    const { car, map, nav } = this.g, [k, d] = this.closest(car.x, car.z), at = nav.nearest(car.x, car.z, 40, (e) => e.main && e.name), st = at && nav.names[at.e.name][0];
+    const known = d < 900 || !st;
+    map.begin({ x: car.x, z: car.z, h: car.h }, ['Είστε', known ? `${d < 150 ? '' : 'κοντά '}${k[0]}` : `στην οδό ${bare(st)}`, known && st ? `στην οδό ${bare(st)}` : '']);
+  }
   closest(x, z, not) {
     return this.known.filter((k) => k[1] !== not).map((k) => [k, Math.hypot(k[2] - x, k[3] - z)]).sort((a, b) => a[1] - b[1])[0];
   }
@@ -406,9 +414,12 @@ export class Fares {
     this.queue.length = 0;
     this.hush = 0.7;
     this.tell([dest.ask]);
-    hud.job(dest, !was?.arrow);
+    this.ride.first = !this.done;
+    if (this.ride.first && plan && !was) this.queue.push(Object.assign([], { 3: true, way: () => this.unasked() }));
+    hud.job(dest, !was?.arrow, this.ride.first);
     hud.prompt('');
-    this.g.map.mark = this.rank ? null : { x: dest.px, z: dest.pz }; // later on it takes a question
+    const from = (this.ride.start = was?.start || { x: car.x, z: car.z });
+    this.g.map.ride(from, { x: dest.px, z: dest.pz });
     this.talk.board(this.ride, was);
     this.g.record.board(this.ride);
     this.g.record.note('board', { ride: this.ride.key, metres: Math.round(dist), rank: this.rank, tourist: !!p.tourist, alone: Math.round(this.t - this.freeAt), ...(was && { again: true }) });
@@ -450,7 +461,8 @@ export class Fares {
     this.talk.update(dt, d);
 
     R.moan -= dt;
-    if (R.left > R.best + this.level.stray && R.moan < 0) {
+    if (R.first) this.early(R, dt);
+    else if (R.left > R.best + this.level.stray && R.moan < 0) {
       R.moan = 45;
       R.best = R.left;
       R.lost = (R.lost || 0) + 1;
@@ -472,6 +484,20 @@ export class Fares {
       R.guide = R.lead ? 0.4 : 1.2;
       this.guide(R, d, speed);
     }
+  }
+  /** The same on the first ride: sooner, with the way back, and no harm done. */
+  early(R, dt) {
+    R.off = R.left > R.best + EARLY.stray ? (R.off || 0) + dt : 0;
+    const w = R.off > EARLY.sure && R.moan < 0 && this.way(R);
+    if (!w) return;
+    R.moan = EARLY.moan;
+    R.best = R.left;
+    R.off = 0;
+    R.lead = EARLY.lead;
+    this.g.record.note('astray', { left: Math.round(R.left), early: true });
+    if (!R.arrow) this.g.hud.toast(`Με ${this.g.touch ? 'το «Βέλος ως εκεί»' : 'το T'} βλέπετε προς τα πού είναι. Στην πρώτη κούρσα είναι δωρεάν.`, 6);
+    this.follow(R, w);
+    this.guideTo(R, w, pick([['Μήπως πήρατε λάθος δρόμο;', 'Did you take a wrong turn?'], ['Μα πού πάμε; Απομακρυνόμαστε.', "Where are we going? We're getting further away."]]));
   }
   /** At the kerb: let a story finish, find the wallet, hear what the ride was worth. */
   paying(dt, speed) {
@@ -519,14 +545,14 @@ export class Fares {
   price(R) {
     return R.lead || R.asks < this.level.free ? 0 : Math.max(0, Math.min(this.level.cost, MOST - R.help));
   }
-  /** The button for the lost: an arrow over the road until the cab gets there, for half the fare. */
+  /** The button for the lost: an arrow over the road until the cab gets there, for half the fare. The first one is free. */
   arrow() {
     const R = this.ride;
     if (this.state !== 'ride' || R.arrow) return;
     R.arrow = true;
     this.g.record.note('arrow', { t: Math.round(R.t), left: Math.round(R.left) });
     this.g.hud.job(R.dest, false);
-    this.g.hud.toast('Το βέλος δείχνει τον προορισμό. Η κούρσα πάει μισή.', 4);
+    this.g.hud.toast(`Το βέλος δείχνει τον προορισμό. ${R.first ? 'Στην πρώτη κούρσα είναι δωρεάν.' : 'Η κούρσα πάει μισή.'}`, 4);
   }
   /** Turns the arrow, once the camera has: it goes by what is on the screen, also when the driver looks aside. */
   point(camera) {
@@ -555,7 +581,6 @@ export class Fares {
     this.g.record.note('way', { kind, cost: kind === 'far' || kind === 'again' ? 0 : this.price(R) });
     if (kind === 'again') return this.repeat();
     if (kind !== 'far') this.charge(R);
-    if (kind === 'place') this.g.map.mark = { x: R.dest.px, z: R.dest.pz };
     const lines = Object.assign([], { 3: true, way: () => this.lines(R, kind) });
     this.queue.unshift(lines);
   }
@@ -563,9 +588,17 @@ export class Fares {
     const cost = this.price(R);
     if (cost) this.g.hud.toast(`Η ερώτηση κόβει ${Math.round(cost * 100)}% από το τιπ`);
     R.help += cost;
-    if (!R.lead) R.asks++, (R.lead = this.level.lead); // asking again while being led does not start it over
+    if (!R.lead || R.unasked) R.asks++, (R.lead = this.level.lead), (R.unasked = false); // asking again while being led does not start it over
     const w = this.way(R);
     if (w) this.follow(R, w);
+  }
+  /** The first turn, before anybody has asked for it. */
+  unasked() {
+    const R = this.ride, w = this.way(R);
+    R.lead = 1;
+    R.unasked = true;
+    this.follow(R, w);
+    return this.ways.now(w).slice(0, w.back ? 2 : 1);
   }
   lines(R, kind) {
     const w = this.way(R);
@@ -637,6 +670,7 @@ export class Fares {
       // another street than the one that was meant: just as good, or a small detour
       const longer = w.back || w.dist > N.left + 30;
       if (longer) this.g.record.note('missed');
+      if (R.first) R.best = w.dist; // this is the word about it
       this.follow(R, w);
       this.guideTo(R, w, longer && ['Δεν πειράζει, την περάσαμε.', 'Never mind, we missed it.']);
     } else if (!N.told && Math.abs(car.v) > 0.5 && t.at < 22 + speed * 3.4) t.at > 8 ? this.nudge(R, w) : (N.told = true);
@@ -681,7 +715,7 @@ export class Fares {
     times = this.shown(times);
     const story = Math.round(fare * times * 10) / 10;
     const cut = Math.round((tip + story) * R.help * 10) / 10; // what the questions about the way cost
-    const half = R.arrow ? Math.round(fare * ARROW * 10) / 10 : 0;
+    const half = R.arrow && !R.first ? Math.round(fare * ARROW * 10) / 10 : 0;
     if (R.turns) this.talk.keep(verdict, times);
     const before = this.rank;
     this.money += fare + tip + story - cut - half;
@@ -711,7 +745,7 @@ export class Fares {
     this.queue.length = 0;
     R.ask = null;
     this.answer(null);
-    this.g.map.mark = null;
+    this.g.map.ride(null, null);
     hud.job(null);
     this.empty = 0;
     cabin.drawMeter(0, 1, false);

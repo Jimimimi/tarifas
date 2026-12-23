@@ -11,6 +11,10 @@ export async function shifts() {
     where started_at > now() - interval '30 days' and seen_at < now() - interval '5 minutes' order by started_at desc limit 5000`);
   return l.map((r) => r.m);
 }
+/** The payments whose money went back while they were still good (lib/pay.ts). */
+export async function returned() {
+  return (await rows<{ id: string }>(sql`select id from passes where refunded_at is not null and until > now()`)).map((r) => r.id);
+}
 /** Somebody's turn has come. */
 export async function remember(place: number, [from, to]: Eta, minutes: number) {
   await (await db()).insert(waits).values({ place, from, to, minutes });

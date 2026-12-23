@@ -20,7 +20,7 @@ const ONCE = { model: MODEL, betas: ['server-side-fallback-2026-07-01'], fallbac
 export const DRY = /credit|quota|billing|usage limit/i;
 
 export type Verdict = { absurd: number; real: number; taxi: number; funny: number; mean: boolean; title: string; remark: string };
-export type Quick = { theme?: string | null; way?: string | null; mood?: string | null; follow?: string | null; reply?: boolean; marks?: { absurd: number; real: number; taxi: number; mean: boolean }; error?: string };
+export type Quick = { theme?: string | null; way?: string | null; mood?: string | null; follow?: string | null; sure?: boolean; reply?: boolean; marks?: { absurd: number; real: number; taxi: number; mean: boolean }; error?: string };
 export type Voice = ReturnType<Services['voice']>;
 export type Services = ReturnType<typeof services>;
 type Used = Pick<Anthropic.Beta.BetaUsage, 'input_tokens' | 'output_tokens' | 'cache_creation_input_tokens' | 'cache_read_input_tokens'>;
@@ -78,20 +78,22 @@ export function services(key: (name: string) => string, spent: (what: string, n:
         way: a.lost.noul > 0.38 ? (WHICH.test(said) ? 'turn' : a.way.choice) : null,
         mood: a.mood.confidence > 0.42 ? a.mood.choice : null,
         follow: a.follow.confidence > 0.45 ? a.follow.choice : null,
+        sure: a.follow.confidence > 0.6,
         reply: a.answer.noul > 0.4,
         marks: { absurd: ten(a.absurd), real: ten(a.real), taxi: ten(a.taxi), mean: a.mood.choice === 'cold' && a.mood.confidence > 0.6 },
       };
     },
     /** The passenger's own words, piece by piece. */
     async *think(q: Question, signal: AbortSignal) {
-      const ask = scene(q) + '\n\nWhat do you say next?';
+      const { kept, now } = scene(q), text = (t: string) => ({ type: 'text' as const, text: t }), cache_control = { type: 'ephemeral' as const };
       const s = (await client()).beta.messages.stream({
         ...ONCE, max_tokens: 1500, output_config: { effort: 'low' },
-        // the same for every passenger and every player: whoever asks within five minutes of the last one reads it for a twentieth of the price
-        system: [{ type: 'text', text: PASSENGER, cache_control: { type: 'ephemeral' } }], messages: [{ role: 'user', content: ask }],
+        // two marks for the cache, which keeps things for five minutes: what is the same for every passenger and every player, and this conversation so far
+        system: [{ ...text(PASSENGER), cache_control }],
+        messages: [{ role: 'user', content: [...kept.map((t, i) => ({ ...text(t), ...(i === kept.length - 1 && { cache_control }) })), text(now)] }],
       }, { signal });
       // dropped half way it costs what was read and written until then; before the first word of it arrives, that is a guess
-      let u: Used = { input_tokens: Math.round(ask.length / 3.5), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round(PASSENGER.length / 3.5), output_tokens: 0 };
+      let u: Used = { input_tokens: Math.round((now.length + kept.at(-1)!.length) / 3), cache_creation_input_tokens: 0, cache_read_input_tokens: Math.round((PASSENGER.length + kept.join('').length) / 3), output_tokens: 0 };
       try {
         for await (const e of s) {
           if (e.type === 'message_start') u = { ...e.message.usage, output_tokens: 0 };
@@ -130,11 +132,13 @@ export function services(key: (name: string) => string, spent: (what: string, n:
       const v = {
         onaudio: null as ((base64: string) => void) | null,
         error: undefined as string | undefined,
+        whole: false, // nothing is missing at the end
         over: new Promise<void>((ok) => {
           ws.onmessage = (e) => {
             const m = JSON.parse(e.data);
             if (m.audio) v.onaudio?.(m.audio);
             if (m.error) v.error = m.error;
+            if (m.is_final) v.whole = !m.error;
             if (m.error || m.is_final) ok();
           };
           ws.onerror = () => ok();

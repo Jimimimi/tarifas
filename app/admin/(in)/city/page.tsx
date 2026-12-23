@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireAdmin } from '@/lib/admin';
 import { state, type Driver } from '@/lib/city';
+import { sales, testing } from '@/lib/pay';
 import { MOST, settled } from '@/lib/settings';
 import { guesses } from '@/lib/stats';
 import { expel, silence, wireless } from '../../actions';
@@ -15,11 +16,14 @@ function since(ms: number) {
   return m < 60 ? `Οδηγεί ${m === 1 ? '1 λεπτό' : `${m} λεπτά`}` : `Οδηγεί ${Math.floor(m / 60)} ώ. ${m % 60} λ.`;
 }
 
+const euro = (cents: number) => (cents / 100).toLocaleString('el', { style: 'currency', currency: 'EUR' });
+const time = (d: Date) => d.toLocaleString('el', { timeZone: 'Europe/Athens', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 function Item({ d, radio }: { d: Driver; radio: boolean }) {
   return (
     <li className="item">
       <div>
-        <p className="q">Ταξί {d.licence}</p>
+        <p className="q">Ταξί {d.licence}{d.paid && ', έχει πληρώσει'}</p>
         <p className="soft small">{since(d.since)}{d.away ? ', έχασε τη σύνδεση' : d.idle ? ', λείπει από το τιμόνι' : ''}{radio && (d.quiet ? ', χωρίς δικαίωμα να μιλάει στον ασύρματο' : d.radio ? ', έχει ανοιχτό τον ασύρματο' : ', έχει κλειστό τον ασύρματο')}</p>
       </div>
       <div className="act">
@@ -32,12 +36,12 @@ function Item({ d, radio }: { d: Driver; radio: boolean }) {
 
 export default async function Page() {
   await requireAdmin();
-  const [{ licences, radio }, city, eta] = await Promise.all([settled(), state(), guesses()]);
+  const [{ licences, radio }, city, eta, sold] = await Promise.all([settled(), state(), guesses(), sales()]), usual = city?.drivers.filter((d) => d.licence <= MOST).length || 0, extra = (city?.drivers.length || 0) - usual;
   return (
     <>
       <div className="head">
         <h1>Η πόλη</h1>
-        <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν ${city.drivers.length} από ${city.licences}, περιμένουν ${city.waiting}`}</p>
+        <p className={city?.drivers.length ? 'live' : 'live none'} role="status">{!city ? 'Ο διακομιστής της πόλης δεν απαντάει' : `Οδηγούν ${usual} από ${city.licences}${extra ? `, και ${extra} που πλήρωσαν` : ''}, περιμένουν ${city.waiting}`}</p>
       </div>
       <div className="forms">
         <Licences now={licences} most={MOST} />
@@ -53,6 +57,17 @@ export default async function Page() {
         <section>
           <h2>Στον δρόμο <span className="soft">{city.drivers.length}</span></h2>
           <ul className="list" style={{ marginTop: 12 }}>{city.drivers.map((d) => <Item key={d.id} d={d} radio={!!radio} />)}</ul>
+        </section>
+      )}
+      {sold.last.length > 0 && (
+        <section>
+          <h2>Πληρωμές <span className="soft">{sold.n} τις τελευταίες 30 μέρες, {euro(sold.cents)}{testing() && ', με δοκιμαστικό κλειδί'}</span></h2>
+          <ul className="list" style={{ marginTop: 12 }}>{sold.last.map((p) => (
+            <li key={p.id} className={'item' + (p.refunded ? ' off' : '')}>
+              <div><p className="q">{euro(p.cents)}</p><p className="soft small">{time(p.at)}{p.refunded ? ', τα χρήματα γύρισαν πίσω' : +p.until > Date.now() ? `, παίζει ως ${time(p.until)}` : ''}</p></div>
+            </li>
+          ))}</ul>
+          <p className="soft small" style={{ maxWidth: '60ch', marginTop: 12 }}>Για επιστροφή χρημάτων πηγαίνετε στη σελίδα της Stripe. Όταν επιστρέψετε όλο το ποσό, παύει να ισχύει και η πληρωμή εδώ.</p>
         </section>
       )}
       <Fresh />

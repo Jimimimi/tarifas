@@ -1,7 +1,7 @@
 // What the web asks of the city server (server/index.ts), for /admin. The city believes a request that is signed and a few seconds old at most.
 import { seal } from './guard';
 
-export type Driver = { id: string; licence: number; since: number; idle: boolean; away: boolean; radio: boolean; quiet: boolean };
+export type Driver = { id: string; licence: number; since: number; idle: boolean; away: boolean; paid: boolean; radio: boolean; quiet: boolean };
 export type State = { licences: number; offered: number; waiting: number; drivers: Driver[] };
 export const WEB = 'web to city ', FRESH = 15_000;
 const CITY = process.env.CITY_URL || 'http://localhost:5181';
@@ -13,6 +13,15 @@ export async function state(): Promise<State | null> {
   try {
     const r = await ask('/city/drivers');
     return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+/** Somebody wants to pay to be in at once: whether there is room, which is kept for them for ten minutes. Null when the city does not answer. */
+export async function reserve(id: string): Promise<boolean | null> {
+  try {
+    const r = await ask('/city/till', { method: 'POST', body: JSON.stringify({ id }) });
+    return r.ok ? (await r.json()).room : null;
   } catch {
     return null;
   }

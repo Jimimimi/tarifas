@@ -73,7 +73,8 @@ test('a horn is heard once, and somebody who leaves fades away', () => {
 });
 test('every page has the same hour and the same weather, and it rains now and then', () => {
   assert.equal(hourAt(Date.UTC(2026, 11, 22, 17)), 17); // seven in the evening in Athens
-  assert.equal(hourAt(Date.UTC(2026, 11, 22, 17, 5)), 19);
+  assert.equal(hourAt(Date.UTC(2026, 11, 22, 17, 5)), 23); // five minutes later it is night
+  assert.equal(hourAt(Date.UTC(2026, 11, 22, 17, 20)), 17);
   let wet = 0, n = 0, dry = 0, longest = 0;
   for (let t = 0; t < 7 * 86400; t += 10, n++) {
     const { cover, rain } = skyAt(Date.UTC(2026, 11, 22) + t * 1000);

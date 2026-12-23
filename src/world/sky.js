@@ -152,7 +152,8 @@ export class Sky {
     this.haze = (0.00016 + 0.0003 * (1 - THREE.MathUtils.smoothstep(elev, 4, 30))) * (1 - 0.4 * cover);
     this.exposure = lerp(6) * (1 + 0.62 * day) * (1 + 0.1 * cover);
     this.renderer.toneMappingExposure = this.exposure;
-    if (Math.abs(elev - this.lastElev) > 1.2 || Math.abs(cover - this.lastCover) > 0.07) {
+    if (Math.abs(elev - this.lastElev) > Math.max(1.2, Math.abs(elev) / 10) || // high up, or deep in the night, it changes little
+      Math.abs(cover - this.lastCover) > 0.07) {
       this.lastElev = elev;
       this.lastCover = cover;
       const old = this.env;

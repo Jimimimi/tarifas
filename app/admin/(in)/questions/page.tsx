@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { asc, desc } from 'drizzle-orm';
+import { asc, desc, ne } from 'drizzle-orm';
 import { prompts } from '@/db/schema';
 import { requireAdmin } from '@/lib/admin';
 import { db } from '@/lib/db';
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Ερωτήσεις' };
 export const maxDuration = 120; // writing new ones takes a while
 
 type Prompt = typeof prompts.$inferSelect;
-const FROM = { game: '', ai: 'από AI', own: 'δική σας' };
+const FROM = { game: '', ai: 'από AI', own: 'δική σας', news: '' };
 
 function Item({ p, s }: { p: Prompt; s?: Asked }) {
   const facts = [FROM[p.source], p.moment !== 'any' && MOMENTS[p.moment as keyof typeof MOMENTS]?.el.toLocaleLowerCase('el'), p.old && 'μόνο από μεγάλους', s && `ειπώθηκε ${s.asked === 1 ? '1 φορά' : s.asked + ' φορές'}`, s?.score != null && `μέση ιστορία ×${s.score.toLocaleString('el', { maximumFractionDigits: 1 })}`].filter(Boolean);
@@ -36,7 +36,7 @@ function Item({ p, s }: { p: Prompt; s?: Asked }) {
 
 export default async function Page() {
   await requireAdmin();
-  const [all, asked] = await Promise.all([(await db()).select().from(prompts).orderBy(desc(prompts.createdAt), asc(prompts.id)), questions(3650)]);
+  const [all, asked] = await Promise.all([(await db()).select().from(prompts).where(ne(prompts.source, 'news')).orderBy(desc(prompts.createdAt), asc(prompts.id)), questions(3650)]);
   const s = new Map(asked.map((q) => [q.id, q])), of = (f: (p: Prompt) => boolean) => all.filter(f);
   const groups: [string, Prompt[], string?][] = [
     ['Περιμένουν να τις διαβάσετε', of((p) => p.status === 'draft')],

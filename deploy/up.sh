@@ -14,11 +14,22 @@ fi
 SITE_URL=$(sed -n 's/^SITE_URL=//p' "$SRV/env")
 WEB=$(git rev-parse --short=7 HEAD)
 CITY=$(git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile \
-  src/files.js src/game/{clock,errands,flow,nav,wire}.js tools/geo.mjs public/map/{graph,places}.json | sha1sum | cut -c1-12)
+  src/files.js src/game/{clock,errands,flow,nav,tram,wire}.js tools/geo.mjs public/map/{graph,places}.json | sha1sum | cut -c1-12)
 export WEB CITY SITE_HOST="${SITE_URL#https://}"
 
 say "building $WEB"
 docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$WEB" -t "tarifas:$WEB" .
+# Payments: with a new key, or a new address, Stripe is told where to send word of them, and gives us the secret for it. If that fails the game goes online without.
+STRIPE=$(sed -n 's/^STRIPE_SECRET_KEY=//p' "$SRV/env")
+MADE=$(printf '%s %s' "$STRIPE" "$SITE_URL" | sha256sum | cut -c1-16)
+if [ -n "$STRIPE" ] && [ "$MADE" != "$(cat "$SRV/stripe" 2> /dev/null)" ]; then
+  if HOOK=$(docker run --rm --env-file "$SRV/env" "tarifas:$WEB" node tools/stripe.mjs | grep -m1 "^whsec_"); then
+    sed -i -e '/^STRIPE_WEBHOOK_SECRET=/d' -e '$a\' "$SRV/env" # and a last line that ends
+    printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$HOOK" >> "$SRV/env"
+    echo "$MADE" > "$SRV/stripe"
+    say "payments are on"
+  else say "payments are off: Stripe did not accept the key"; fi
+fi
 docker image inspect "tarifas-city:$CITY" > /dev/null 2>&1 || docker tag "tarifas:$WEB" "tarifas-city:$CITY"
 say "starting $WEB, city $CITY"
 systemctl disable --now hello 2> /dev/null || true # it has port 80

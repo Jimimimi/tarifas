@@ -74,10 +74,10 @@ export class Street {
     }
     if (!on) puffs.lay(), things.cull(this.g.car.x, this.g.car.z, 1);
   }
-  /** The nearest church counts the hour. */
+  /** The nearest church counts the hour. Every third one: an hour is over in less than a minute. */
   strike(hour) {
     const { car } = this.g, [x, z] = [...BELLS].sort((a, b) => Math.hypot(a[0] - car.x, a[1] - car.z) - Math.hypot(b[0] - car.x, b[1] - car.z))[0];
-    if (hour < 8 || hour > 22) return;
+    if (hour < 8 || hour > 22 || hour % 3) return;
     for (let k = 0; k < ((hour + 11) % 12) + 1; k++) this.sounds.bell(x, z, k * 1.5);
   }
 }

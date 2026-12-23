@@ -8,6 +8,7 @@ import { loadPhotos, photographed, streetSheet, leafPhotos, GROUND_SIZE, WALL_SI
 import { SMALL } from '../level.js';
 import { ambient, AMBIENT_GLSL } from './ambient.js';
 import { roads, ROAD_GLSL } from './roads.js';
+import { adverts, hangAdverts } from './ads.js';
 
 /** Uniforms shared by every material; the sky updates them. */
 export const U = {
@@ -97,6 +98,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
   const [facade, photo, sheet, sprays] = await Promise.all([facadeTextures(), ...(NEW ? [loadPhotos(surface), streetSheet(), leafPhotos()] : [])]);
   if (photo) Object.assign(surface, photo.ground);
   const props = propTextures();
+  hangAdverts();
 
   const wallUniforms = photo && { tWall: { value: photo.wall.map }, tWallMat: { value: photo.wall.mat }, uWall: { value: WALL_SIZE.map((v) => 1 / v) } };
 
@@ -151,6 +153,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             return flag == 1 || cell < .6 ? (bld < .45 ? 19 : 10) : 0;
           }
           if (ground && flag == 1) {
+            // whole numbers only, so that bayOf in signs.js comes to the same shops on every graphics card
+            cell = mod(c.x * 29. + seed * 17. + mod(c.x * seed + .5, 13.) * 7., 100.) / 100.;
+            bld = mod(seed * 37. + .5, 100.) / 100.;
             #ifdef PHOTO
               if (style == 0 && abs(c.x + 1. - vBal.w) < .5) return 9;
               if (style == 0 && vBal.w > .5) bld = min(bld, .7); // a house with a front door keeps shops beside it
@@ -760,15 +765,20 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
 
   // ------------------------------------------------------------ balconies, awnings, clutter
   const prop = lit('prop', new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75, alphaTest: 0.45 }), (s) => {
-    s.uniforms.tProp = { value: props };
+    Object.assign(s.uniforms, { tProp: { value: props } }, adverts);
     if (photo) Object.assign(s.uniforms, wallUniforms);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; flat varying int vLayer; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = uv; vWP = (modelMatrix * vec4(position, 1.)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float layer; attribute vec4 tint; uniform vec3 uAds; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLayer = int(layer + .5); vTint = pow(tint.rgb, vec3(2.2)); vB = uv; vWP = (modelMatrix * vec4(position, 1.)).xyz; vAd = 0;
+        if (vLayer == 12) { // which advert: see \`shown\` in posters.js
+          ivec3 c = ivec3(tint.rgb * 255. + .5); int turns = int(uAds.x); float own = (c.r & 3) == 1 ? uAds.y : (c.r & 3) == 2 ? uAds.z : -1.;
+          vAd = own < 0. ? (c.g * 256 + c.b + (c.r >> 4) * ((turns + 1) / 2)) % turns : int(own); vTint = vec3(1.);
+        }`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[15];\n#endif\nuniform sampler2DArray tProp; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\n#ifdef PHOTO\nuniform sampler2DArray tWall; uniform float uWall[15];\n#endif\nuniform sampler2DArray tProp, tAds; uniform sampler2D tNoise; uniform float uNight; flat varying int vLayer, vAd; varying vec3 vTint; varying vec2 vB; varying vec3 vWP;')
       .replace('#include <map_fragment>', `
-        vec4 t = texture(tProp, vec3(vB, float(vLayer)));
+        vec4 t = vLayer == 12 ? texture(tAds, vec3(vB, float(vAd))) : texture(tProp, vec3(vB, float(vLayer)));
         diffuseColor = vec4(t.rgb * vTint * (.82 + .3 * texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .07).r), t.a);
         #ifdef PHOTO
           if (vLayer == 0) {
@@ -780,8 +790,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             diffuseColor.rgb *= mix(vec3(1.), ph * mix(vec3(1.), dirt, .5 * run), mix(.35, .95, grey));
           }
         #endif`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 || vLayer > 14 ? .12 : roughness;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? 4. * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 || vLayer > 14 ? .75 : vLayer == 9 ? .35 : 0.));');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * step(8.5, float(vLayer)) * uNight * (vLayer == 14 ? 4. * vec3(1., .78, .5) : vec3(vLayer == 10 || vLayer == 12 ? .75 : vLayer == 9 ? .35 : 0.)); if (vLayer == 12) diffuseColor.rgb *= 1. - .85 * uNight;'); // the panels are lit from behind: lamps in front of them would wash them out
   });
 
   const signBase = { roughness: 0.55 };
@@ -830,6 +840,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
     }),
   );
   const bark = lit('bark', new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
+  // marble left out in the rain: grey streaks and a dark foot
+  const stone = lit('stone', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz; vUp = position.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; varying vec3 vWP; varying float vUp;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 st = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y * .3) * .23).rgb, each = texture2D(tNoise, vWP.xz * .021).rgb;
+        diffuseColor.rgb *= vec3(.80, .78, .73) * (.62 + .3 * each.g + .28 * st.g) * mix(.66, 1., smoothstep(0., .3, vUp + .1 * st.r));`);
+  });
   const metal = lit('metal', new THREE.MeshStandardMaterial({ color: 0x5f6568, roughness: 0.55, metalness: 0.5 }));
 
   // scooters: paint, rubber and chrome told apart by brightness
@@ -843,5 +862,5 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       #endif`);
   });
 
-  return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, metal };
+  return { csm, lit, gloss, building, ground, paint, litter, prop, sign, leaves, bark, stone, metal };
 }

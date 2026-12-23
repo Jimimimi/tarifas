@@ -32,13 +32,13 @@ const GUIDE = {
   notes: {
     form: '[seconds since the page was opened, what, more]',
     open: 'build, browser, system, app (opened inside another app), size of the window, site they came from',
-    picture: 'level of detail and graphics card', ready: 'loaded, the start button works', start: 'pressed start', mic: 'ok, or why the browser refused it',
+    picture: 'level of detail and graphics card', ready: 'loaded, the start button works', start: 'pressed start', mic: 'ok, or why the browser refused it; without: drives without talking; silent: it gave no sound, and the card about it was shown; other: chose another one',
     trail: 'every 5 seconds: [seconds, x, z, km/h]', speed: 'half a minute: ms for a picture, how many took over 50 ms', used: 'keys and buttons, counted', hit: 'ran into something',
-    board: 'passenger got in. alone: seconds without one before that', arrow: 'paid for the arrow', way: 'asked the way by voice', missed: 'missed a turn the passenger had given', astray: 'passenger complained of the way',
+    board: 'passenger got in. alone: seconds without one before that', arrow: 'asked for the arrow, free on the first ride', way: 'asked the way by voice', missed: 'missed a turn the passenger had given', astray: 'passenger complained of the way. early: on the first ride, after 200 m instead of 700, with the turn to take and no stars lost',
     nobody: 'stood still without a passenger, somebody waving at so many metres', 'drove off': 'left while somebody was coming over', step: 'a step of the first shift was done, or shown for the first time',
     again: 'went on with the last shift; ride: with the same passenger',
     asks: 'passenger brought up a question', silence: 'and got no answer', said: 'let go of the talk key. held: seconds, letters: understood, 0 is nothing; heard: ms until the words were clear; loudest: 0.02 means the microphone gave no sound',
-    answer: 'ms until a recorded reaction, the first word, the live voice, the end. cut: the driver spoke over it', enough: 'conversations used up for the day, for you or all',
+    answer: 'ms until a recorded reaction, the first word, the live voice, the end. short: the recorded reaction was all of it. cut: the driver spoke over it', enough: 'conversations used up for the day, for you or all',
     paid: 'the ride as it ended. stuck: seconds at lights and in queues, left: metres to go, unmarked: no verdict came', tip: 'a hint was shown', late: 'a recording took so many ms to arrive; unheard: the talk had moved on by then', unspoken: 'a line of so many letters was only shown, there is no recording of it', radio: 'station', fault: 'something broke',
     away: 'the page was hidden, and in the middle of what', back: 'and looked at again', gone: 'closed. alone: seconds without a passenger',
   },
@@ -52,7 +52,7 @@ export async function* everything(days: number): AsyncGenerator<string> {
   const from = days ? sql`((${today} - ${days - 1}::int)::timestamp at time zone 'Europe/Athens')` : sql`'-infinity'::timestamptz`;
   yield line('about', { made: new Date(), days: days || 'all', ...GUIDE });
   yield line('questions', { list: await d.select({ id: prompts.id, el: prompts.el, en: prompts.en, moment: prompts.moment, tourist: prompts.tourist, status: prompts.status, source: prompts.source }).from(prompts) });
-  yield line('counts', { list: await d.select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day)) });
+  yield line('counts', { list: await d.select().from(usage).where(and(sql`${usage.key} !~ '^(player|ip|login|paid):'`, days ? sql`${usage.day} > ${today} - ${days}::int` : undefined)).orderBy(asc(usage.day)) });
 
   for (let last: { at: string; id: string } | undefined; ; ) {
     const at = sql<string>`${sessions.startedAt}::text`; // a Date would lose the microseconds and with them the place
