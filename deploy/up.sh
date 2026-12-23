@@ -11,11 +11,19 @@ trap 'say "failed at line $LINENO"' ERR
 if [ ! -f "$SRV/env" ]; then
   (umask 077; printf 'SITE_URL=https://new.tarifas.cab\nDB_PASSWORD=%s\nSESSION_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > "$SRV/env")
 fi
+# The game moves from new. to www. by itself, with the first commit after www. points to this machine
+here() { getent ahostsv4 "$1" | awk '{ print $1; exit }' || true; }
+if grep -qx 'SITE_URL=https://new.tarifas.cab' "$SRV/env" && [ -n "$(here new.tarifas.cab)" ] && [ "$(here new.tarifas.cab)" = "$(here www.tarifas.cab)" ]; then
+  sed -i 's#^SITE_URL=.*#SITE_URL=https://www.tarifas.cab#' "$SRV/env"
+  say "the address is www.tarifas.cab now"
+fi
 SITE_URL=$(sed -n 's/^SITE_URL=//p' "$SRV/env")
 WEB=$(git rev-parse --short=7 HEAD)
 CITY=$(git ls-tree -r HEAD server lib db/schema.ts package-lock.json deploy/Dockerfile \
   src/files.js src/game/{clock,errands,flow,nav,tram,wire}.js tools/geo.mjs public/map/{graph,places}.json | sha1sum | cut -c1-12)
-export WEB CITY SITE_HOST="${SITE_URL#https://}"
+SITE_HOST=${SITE_URL#https://}
+[ "$SITE_HOST" = www.tarifas.cab ] && SITE_HOST=new.tarifas.cab # caddy/Caddyfile has www by name, and new. goes on beside it
+export WEB CITY SITE_HOST
 
 say "building $WEB"
 docker build -q -f deploy/Dockerfile --build-arg SITE_URL="$SITE_URL" --build-arg BUILD_SHA="$WEB" -t "tarifas:$WEB" .
