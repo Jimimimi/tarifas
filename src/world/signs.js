@@ -1,4 +1,4 @@
-// What is written over the shops. The map knows the names of some shops; for the rest there are only plain
+// What is written over the shops, and the traffic signs. The map knows the names of some shops; for the rest there are only plain
 // words and invented families here, no real firms.
 
 const fract = (x) => x - Math.floor(x);
@@ -171,4 +171,59 @@ export function paintCross(g, S) {
     for (const [x, y] of [[a, d], [b, d], [b, a], [z, a], [z, b], [b, b], [b, z], [a, z], [a, b], [d, b], [d, a], [a, a]]) g.lineTo(x * S, y * S);
     g.closePath(), g.stroke();
   }
+}
+
+// ---------------------------------------------------------------- traffic signs, as in the Greek highway code
+const ROUND = Array.from({ length: 12 }, (_, k) => [Math.cos((k + 0.5) * Math.PI / 6), Math.sin((k + 0.5) * Math.PI / 6)]), OCT = Array.from({ length: 8 }, (_, k) => [Math.cos((k + 0.5) * Math.PI / 4) / 0.924, Math.sin((k + 0.5) * Math.PI / 4) / 0.924]);
+const DOWNWARD = [[0, -0.86], [0.99, 0.86], [-0.99, 0.86]], BOX = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+/** Kinds as in tools/signs.mjs: outline and half the width in metres. */
+export const PLATES = { 1: [OCT, 0.33], 2: [DOWNWARD, 0.42], 3: [ROUND, 0.32], 4: [BOX, 0.29], 5: [ROUND, 0.3], 6: [ROUND, 0.3], 7: [ROUND, 0.32], 8: [BOX, 0.31], 9: [ROUND, 0.31] };
+// darker than on paper: in full sun the picture bleaches whatever is bright
+const BLUE = '#0b3f8c', RED = '#9a0d14', PALE = '#d3d4d1';
+
+/** One sign on S by S pixels. The colour goes on to the corners, which its outline cuts off. */
+export function paintPlate(g, S, kind, value) {
+  const c = S / 2, fill = (col) => ((g.fillStyle = col), g.fillRect(0, 0, S, S)), disc = (r, col) => ((g.fillStyle = col), g.beginPath(), g.arc(c, c, r * c, 0, 7), g.fill());
+  const shape = (col, ...pts) => ((g.fillStyle = col), g.beginPath(), pts.forEach(([x, y]) => g.lineTo(x * S, y * S)), g.fill());
+  g.textAlign = 'center';
+  if (kind === 1) {
+    const oct = (r, col) => shape(col, ...OCT.map(([x, y]) => [0.5 + x * r * 0.5, 0.5 + y * r * 0.5]));
+    fill(PALE), oct(0.93, RED);
+    g.fillStyle = PALE, g.font = `700 ${S * 0.33}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`, g.fillText('STOP', c, S * 0.615, S * 0.8);
+  } else if (kind === 2) fill(RED), shape(PALE, [0.5, 0.75], [0.8, 0.2], [0.2, 0.2]);
+  else if (kind === 3) fill(PALE), disc(0.93, RED), (g.fillStyle = PALE), g.fillRect(S * 0.15, S * 0.41, S * 0.7, S * 0.18);
+  else if (kind === 4) fill(PALE), (g.fillStyle = BLUE), g.fillRect(S * 0.04, S * 0.04, S * 0.92, S * 0.92), shape(PALE, [0.5, 0.12], [0.76, 0.42], [0.59, 0.42], [0.59, 0.88], [0.41, 0.88], [0.41, 0.42], [0.24, 0.42]);
+  else if (kind === 5 || kind === 6) {
+    fill(RED), disc(0.77, BLUE);
+    g.save(), g.beginPath(), g.arc(c, c, c * 0.8, 0, 7), g.clip(), (g.strokeStyle = RED), (g.lineWidth = S * 0.095);
+    for (const a of kind === 5 ? [1] : [1, -1]) g.beginPath(), g.moveTo(0, a > 0 ? 0 : S), g.lineTo(S, a > 0 ? S : 0), g.stroke();
+    g.restore();
+  } else if (kind === 7) fill(RED), disc(0.74, PALE), (g.fillStyle = '#15171a'), (g.font = `700 ${S * 0.42}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`), g.fillText(value, c, S * 0.65, S * 0.6);
+  else if (kind === 8) {
+    fill(PALE), (g.fillStyle = BLUE), g.fillRect(S * 0.04, S * 0.04, S * 0.92, S * 0.92), shape(PALE, [0.5, 0.14], [0.88, 0.82], [0.12, 0.82]);
+    // somebody on the stripes
+    g.fillStyle = g.strokeStyle = '#15171a', g.lineCap = 'round', g.beginPath(), g.arc(S * 0.51, S * 0.35, S * 0.038, 0, 7), g.fill();
+    for (const [w, ...pts] of [[0.06, [0.5, 0.42], [0.49, 0.55]], [0.038, [0.49, 0.55], [0.55, 0.64], [0.56, 0.73]], [0.038, [0.49, 0.55], [0.45, 0.64], [0.39, 0.71]], [0.028, [0.42, 0.53], [0.49, 0.43], [0.57, 0.51]]])
+      (g.lineWidth = w * S), g.beginPath(), pts.forEach(([x, y]) => g.lineTo(x * S, y * S)), g.stroke();
+    for (let k = 0; k < 5; k++) g.fillRect(S * (0.21 + k * 0.125), S * 0.755, S * 0.07, S * 0.035);
+  } else if (kind === 9) fill(BLUE), (g.strokeStyle = PALE), (g.lineWidth = S * 0.03), g.beginPath(), g.arc(c, c, c * 0.95, 0, 7), g.stroke(), g.save(), g.translate(c, c), g.rotate(Math.PI * 0.75), shape(PALE, [0, -0.36], [0.23, -0.08], [0.085, -0.08], [0.085, 0.34], [-0.085, 0.34], [-0.085, -0.08], [-0.23, -0.08]), g.restore();
+}
+
+/** The big blue ones: an arrow and a place on each line, Greek above, Latin below. */
+export function paintWay(g, W, H, lines) {
+  g.fillStyle = '#ffffff', g.fillRect(0, 0, W, H);
+  g.fillStyle = BLUE, g.fillRect(5, 5, W - 10, H - 10);
+  const row = (H - 10) / lines.length;
+  lines.forEach(([dir, greek, latin], k) => {
+    const y = 5 + row * k, right = dir === 'r', x = right ? W - 36 : 36, s = right ? 1 : -1;
+    g.fillStyle = '#ffffff';
+    if (k) g.fillRect(5, y - 1.5, W - 10, 3);
+    g.save(), g.translate(x, y + row / 2), g.rotate(right ? Math.PI / 2 : 0), g.beginPath();
+    for (const [a, b] of [[0, -25], [17, -5], [6, -5], [6, 25], [-6, 25], [-6, -5], [-17, -5]]) g.lineTo(a, b);
+    g.fill(), g.restore();
+    g.textAlign = right ? 'right' : 'left';
+    const tx = x - s * 32;
+    line(g, greek, tx, y + row * 0.5, 34, W - 86, SANS);
+    line(g, latin, tx, y + row * 0.85, 24, W - 86, SANS, 500);
+  });
 }

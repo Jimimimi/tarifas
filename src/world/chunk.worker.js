@@ -2,7 +2,7 @@
 import earcut from 'earcut';
 import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
 import { file } from '../files.js';
-import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, shine } from './signs.js';
+import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 
 const KERB = 0.14;
 const Q = 1 / 50;
@@ -848,6 +848,26 @@ function signsMesh(c, ox, oz, P, shops) {
     P.box(p(u, (deep + 0.1) / 2, v), n, [-r[0], -r[1]], (deep + 0.1) / 2, 0.02, 0.05, L.plain, 0x3a3d40);
     if (out === 'cross') for (const bar of CROSS) both(want('cross', 80, 80, (g) => paintCross(g, 80)), bx, by, bz, n, v, v, 1.6, bar, 0.05);
     else both(want('b' + s.word + s.col + out, 64, 64, (g) => paintBlade(g, 64, s)), bx, by, bz, n, v, v, s.lit ? shine(s.col) : 0, SQUARE, 0.05);
+  }
+  // traffic signs: on thin posts by the kerb, facing whoever comes along
+  const back = () => want('back', 8, 8, (g) => ((g.fillStyle = '#8d9193'), g.fillRect(0, 0, 8, 8)));
+  for (const [sx, sz, a, on] of c.traffic || []) {
+    const x = sx * Q, z = sz * Q, u = Math.cos(a / 1000), v = Math.sin(a / 1000), r = [-v, u], f = [-u, -v], y = H(ox + x, oz + z) + KERB, away = [v, -u];
+    const plate = (j, h, hw, hh, pts, lit) => flat(j, x + f[0] * 0.045, h, z + f[1] * 0.045, r, hw, hh, lit, pts), rear = (h, hw, hh, pts) => flat(back(), x + f[0] * 0.038, h, z + f[1] * 0.038, away, hw, hh, 0, pts);
+    if (on[0][0] === 10) {
+      const lines = on[0][1], h = 0.2 + 0.62 * lines.length, hw = 1.1, rows = lines.length * 80 + 10;
+      for (const s of [-0.8, 0.8]) P.box([x + r[0] * s, y - 0.1, z + r[1] * s], r, f, 0.038, 0.034, 2.5 + h, L.plain, 0x83888b);
+      plate(want('w' + lines, 280, rows, (g) => paintWay(g, 280, rows, lines)), y + 2.4 + h / 2, hw, h / 2, SQUARE, 0.15), rear(y + 2.4 + h / 2, hw, h / 2, SQUARE);
+      continue;
+    }
+    let top = y + 2.95 + 0.08 * rnd(sx, sz, 3);
+    const foot = top;
+    for (const [kind, value] of on) {
+      const [pts, hw] = PLATES[kind], hh = hw;
+      plate(want('t' + kind + (value || ''), 80, 80, (g) => paintPlate(g, 80, kind, value)), top - hh, hw, hh, pts, 0.08), rear(top - hh, hw, hh, pts);
+      top -= hh * 2 + 0.04;
+    }
+    P.box([x, y - 0.1, z], r, f, 0.026, 0.026, foot - y + 0.05, L.plain, 0x83888b);
   }
   if (!jobs.length) return null;
   // the tallest first, side by side in rows

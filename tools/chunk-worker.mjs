@@ -8,6 +8,7 @@ import * as G from './geo.mjs';
 import { MULBERRY, OASA, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
 import { graves } from './cemetery.mjs';
+import { BOARD } from './signs.mjs';
 import { ZEBRA } from '../src/game/nav.js';
 
 const SC = 100; // clipper works in whole centimetres
@@ -340,9 +341,11 @@ function build(c) {
   const line = (x0, z0, x1, z1, w, type) => {
     if (mine((x0 + x1) / 2, (z0 + z1) / 2)) mark.push(rel(x0, ox), rel(z0, oz), rel(x1, ox), rel(z1, oz), Math.round(w * 100), type);
   };
+  const onZebra = (x, z, r) => c.crossings.some((q) => Math.abs((x - q.x) * q.dx + (z - q.z) * q.dz) < r && Math.abs((x - q.x) * q.dz - (z - q.z) * q.dx) < q.hw + 0.5);
   const runLine = (e, off, from, to, dash, gap, w, type) => {
     for (let d = from; d < to - 0.4; d += dash + gap) {
       const a = along(e.pts, d), b = along(e.pts, Math.min(d + dash, to));
+      if (onZebra((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.7 + dash / 2)) continue;
       line(a[0] - a[3] * off, a[1] + a[2] * off, b[0] - b[3] * off, b[1] + b[2] * off, w, type);
     }
   };
@@ -355,7 +358,7 @@ function build(c) {
   }
   const plant = (x, z, gap, head = 1.4) => {
     for (const v of views.query(x - 1.5, z - 1.5, x + 1.5, z + 1.5)) if (segDist(x, z, [v[0], v[1]], [v[2], v[3]]) < head) return false;
-    if (lampNear(x, z, 1.2)) return false;
+    if (lampNear(x, z, 1.2) || postNear(x, z, 1.1)) return false;
     for (const t of planted.query(x - gap, z - gap, x + gap, z + gap)) if (Math.hypot(t[0] - x, t[1] - z) < gap) return false;
     planted.insert(x, z, x, z, [x, z]);
     return true;
@@ -372,6 +375,35 @@ function build(c) {
       lampAt.insert(px, pz, px, pz, [px, pz]);
       if (mine(px, pz)) lamps.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(-dx * s, dz * s)), e.cls <= 2 ? 1 : 0);
     }
+  }
+  // then the traffic signs, near where they are wanted: on the pavement, clear of houses, lamps and the way to a traffic light
+  const traffic = [], postAt = new G.Hash(8), postNear = (x, z, r) => [...postAt.query(x - r, z - r, x + r, z + r)].find((p) => Math.hypot(p.x - x, p.z - z) < r);
+  for (const s of c.signposts.sort((a, b) => b.w - a.w)) {
+    const [u, v] = [s.dx, s.dz], big = s.s[0][0] === BOARD, half = big ? 1.15 : 0.36, out = s.left ? -1 : 1;
+    const fits = (x, z) => {
+      if (inB(x, z) || lampNear(x, z, big ? 1.5 : 0.6) || postNear(x, z, big ? 3 : 1.2)) return false;
+      for (const k of [-half, half]) if (inB(x - v * k, z + u * k) || roadDist(x - v * k, z + u * k) < (s.nose ? 0.02 : -0.12)) return false;
+      if (c.fences.some((f) => segDist(x, z, [f[0], f[1]], [f[2], f[3]]) < half + 0.15)) return false;
+      return !c.lights.some((l) => Math.hypot(l.x - x, l.z - z) < half + 0.6 || segDist(x, z, [l.sight[0], l.sight[1]], [l.sight[2], l.sight[3]]) < half + 0.4);
+    };
+    let at = null;
+    if (s.nose) for (let d = 1.5; d < s.nose && !at; d += 0.4) { const p = [s.x + u * d, s.z + v * d]; if (roadDist(...p) > 0.42) { if (fits(...p)) at = p; break; } }
+    else {
+      const other = big ? null : postNear(s.x - v * out * 0.4, s.z + u * out * 0.4, 2.6);
+      if (other && other.u * u + other.v * v > 0.9 && other.s.length < 2 && other.s[0][0] !== BOARD && !other.s.some((q) => q[0] === s.s[0][0])) { other.s.push(...s.s); continue; }
+      for (const d of [0, -0.8, 0.8, -1.6, 1.6, -2.6, 2.6, -4, 4, -6]) {
+        for (const o of big ? [1.45, 1.8] : [0.42, 0.62, 0.9]) {
+          const p = [s.x + u * d - v * out * o, s.z + v * d + u * out * o];
+          if (roadDist(...p) > 0.2 && fits(...p)) { at = p; break; }
+        }
+        if (at) break;
+      }
+    }
+    if (!at) continue;
+    const [x, z] = at, p = { x, z, u, v, s: [...s.s] };
+    postAt.insert(x, z, x, z, p);
+    if (mine(x, z)) traffic.push(p);
+    if (s.w > 2) { const w = [x - u * 9 + v * out * 2, z - v * 9 - u * out * 2, x, z]; views.insert(Math.min(w[0], x) - 1.5, Math.min(w[1], z) - 1.5, Math.max(w[0], x) + 1.5, Math.max(w[1], z) + 1.5, w); }
   }
   for (const e of c.edges) {
     if (e.cls >= 6) continue;
@@ -421,7 +453,7 @@ function build(c) {
         const [x, z, dx, dz] = along(e.pts, d + (r - 0.3) * 0.5);
         const off = s * (e.hw - 1.0 - r * 0.12);
         const px = x - dz * off, pz = z + dx * off;
-        if (!mine(px, pz) || kerbDist(px, pz, e) < 2.6 || inB(px, pz)) continue;
+        if (!mine(px, pz) || kerbDist(px, pz, e) < 2.6 || inB(px, pz) || onZebra(px, pz, 4.3)) continue;
         const back = s < 0 && !e.one ? Math.PI : 0;
         cars.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(dz, dx) + back + (r - 0.3) * 0.06), Math.floor(G.rnd(e.i, k, s + 90) * 1000));
       }
@@ -431,7 +463,7 @@ function build(c) {
       for (let d = Math.max(from, 1) + 3.4, k = 0; d < to - 4.4; k++) {
         const r = G.rnd(e.i, k, 61), r2 = G.rnd(e.i, k, 62), [x, z, dx, dz] = along(e.pts, d), off = e.hw - 0.98 - r * 0.06, px = x - dz * off, pz = z + dx * off;
         d += 4.75 + r2 * 0.9;
-        if (G.rnd(e.i, k, 63) < 0.17 || !mine(px, pz) || kerbDist(px, pz, e) < 2.6 || inB(px, pz)) continue;
+        if (G.rnd(e.i, k, 63) < 0.17 || !mine(px, pz) || kerbDist(px, pz, e) < 2.6 || inB(px, pz) || onZebra(px, pz, 4.3)) continue;
         cars.push(rel(px, ox), rel(pz, oz), q3(Math.atan2(dz, dx) + (r2 - 0.5) * 0.03 + (G.rnd(e.i, k, 64) < 0.1 ? Math.PI : 0)), Math.floor(G.rnd(e.i, k, 65) * 1000));
       }
     }
@@ -524,7 +556,7 @@ function build(c) {
       let x = 0, z = 0, ok = false;
       for (let o = 0.7; o < 2.4 && !ok; o += 0.15) {
         const wa = (a.hw + o) / Math.sin(th), wb = (b.hw + o) / Math.sin(th);
-        (x = n.x + Math.cos(a.ang) * wb + Math.cos(b.ang) * wa), (z = n.z + Math.sin(a.ang) * wb + Math.sin(b.ang) * wa), (ok = roadDist(x, z) > 0.25);
+        (x = n.x + Math.cos(a.ang) * wb + Math.cos(b.ang) * wa), (z = n.z + Math.sin(a.ang) * wb + Math.sin(b.ang) * wa), (ok = roadDist(x, z) > 0.25 && !postNear(x, z, 0.9));
         if (inB(x, z)) break;
       }
       if (!ok || inB(x, z)) continue;
@@ -660,6 +692,7 @@ function build(c) {
   for (let k = 0; k < trees.length; k += 4) spot(ox + trees[k] / Q, oz + trees[k + 1] / Q, 0.45);
   for (let k = 0; k < lamps.length; k += 4) spot(ox + lamps[k] / Q, oz + lamps[k + 1] / Q, 0.3);
   for (let k = 0; k < signals.length; k += 5) spot(ox + signals[k] / Q, oz + signals[k + 1] / Q, 0.5);
+  for (const p of traffic) spot(p.x, p.z, 0.3);
   for (const k of kiosks) spot(ox + k[0] / Q, oz + k[1] / Q, 2.6);
   const put = (x, z, a, type, r, kerb = r) => {
     if (!mine(x, z) || inB(x, z) || roadDist(x, z) < kerb) return false;
@@ -756,7 +789,7 @@ function build(c) {
   sections.bld = Int16Array.from(bld);
 
   // ---- write
-  const head = { s: {}, nb, signs, shops, kiosks };
+  const head = { s: {}, nb, signs, shops, kiosks, traffic: traffic.map((p) => [rel(p.x, ox), rel(p.z, oz), q3(Math.atan2(p.v, p.u)), p.s]) };
   let off = 0;
   const parts = [];
   for (const [k, a] of Object.entries(sections)) {
@@ -775,7 +808,7 @@ function build(c) {
   fs.writeFileSync(path.join(workerData.out, `${c.i}_${c.j}.bin`), file);
   return [{
     MB: file.length / 1e6, buildings: nb, surfaceTris: tris, kerbs: kerb.length / 4, marks: mark.length / 6, cars: cars.length / 4,
-    trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, astray, signs: signs.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, tombs: tombs.length / 4, wires: wires.length / 6,
+    trees: trees.length / 4, lamps: lamps.length / 4, signals: signals.length / 5, astray, signs: signs.length, traffic: traffic.length, shops: shops.length, kiosks: kiosks.length, stuff: stuff.length / 4, tombs: tombs.length / 4, wires: wires.length / 6,
   }, paths];
 }
 

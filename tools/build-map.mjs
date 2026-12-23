@@ -13,6 +13,7 @@ import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
+import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
 
 const RAW = path.resolve('data/raw');
@@ -291,6 +292,7 @@ for (const e of els.values()) {
   ways.push({
     nodes, pts: p, cls: cls[0], speed: parseInt(t.maxspeed) || cls[2], hw, one, lanes,
     name: (t.name || '').trim(), en: (t['name:en'] || t.int_name || '').trim(),
+    tags: t,
     priv: /^(private|no)$/.test(t.access || t.motor_vehicle || ''), wire: t.trolley_wire === 'yes' ? 1 : 0, bus: t.oneway === '-1' ? 0 : busLanes(t),
   });
   nodes.forEach((n, i) => nodeUse.set(n, (nodeUse.get(n) || 0) + (i === 0 || i === nodes.length - 1 ? 2 : 1)));
@@ -324,7 +326,7 @@ for (const w of ways) {
     for (let k = 1; k < pts.length; k++) len += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
     if (len > 0.3) {
       const a = nodeId(w.nodes[start], pts[0]), b = nodeId(w.nodes[i], pts[pts.length - 1]);
-      const ed = { i: edges.length, a, b, pts, len, cls: w.cls, name: ni, one: w.one, lanes: w.lanes, hw: w.hw, speed: w.speed, priv: w.priv, wire: w.wire, bus: w.bus };
+      const ed = { i: edges.length, a, b, pts, len, cls: w.cls, name: ni, one: w.one, lanes: w.lanes, hw: w.hw, speed: w.speed, priv: w.priv, wire: w.wire, bus: w.bus, tags: w.tags };
       edges.push(ed);
       gNodes[a].e.push(ed);
       gNodes[b].e.push(ed);
@@ -436,6 +438,7 @@ const graph = (sides) => ({
 });
 const nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
 hashEdges(); // some streets are in two now
+const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, nearestEdge, log });
 
 // ---------------------------------------------------------------- places
 const inTown = (x, z) => G.pointInRing(x, z, boundary);
@@ -670,7 +673,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
       if (i < 0 || j < 0 || i >= G.NCX || j >= G.NCZ) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [] }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [] }));
       c[field].push(v);
     }
 };
@@ -695,6 +698,8 @@ for (const p of parks) bin(...bbOf(p.ring), 'parks', p);
 for (const p of trees) bin(p[0], p[1], p[0], p[1], 'trees', p);
 for (const f of fences) bin(Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]), 'fences', f);
 for (const p of pois) bin(p.x, p.z, p.x, p.z, 'pois', p);
+for (const p of signposts) bin(p.x, p.z, p.x, p.z, 'signposts', p);
+for (const p of zebras) bin(p.x, p.z, p.x, p.z, 'crossings', p);
 gNodes.forEach((n, id) => {
   if (n.deg < 3) return;
   const arms = n.e.filter((e) => e.cls < 6).map((e) => {
