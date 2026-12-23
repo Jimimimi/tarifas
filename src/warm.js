@@ -10,7 +10,7 @@ const breath = (ms) => new Promise((go) => setTimeout(go, ms));
 const LOT = SMALL ? 5e6 : 24e6; // bytes
 
 /** Until the card has done all it was told, or two seconds. */
-async function done(gl) {
+export async function done(gl) {
   const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush();
   for (const end = performance.now() + 2000; mark && performance.now() < end; ) {

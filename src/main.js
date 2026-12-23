@@ -32,7 +32,7 @@ import { First } from './game/first.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
 import { Record } from './game/record.js';
-import { warmUp } from './warm.js';
+import { done, warmUp } from './warm.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
@@ -453,7 +453,7 @@ function tick(dt, now) {
 
   street.update(dt, playing);
   mats.csm.update();
-  if (NEW) ambient.update(camera.position.x, camera.position.z);
+  if (NEW && (warm || !ambient.laid)) ambient.update(camera.position.x, camera.position.z); // not while the card is busy with the shaders: the sun never stands still, so this never ends
   if (!warm || (door.open && wasReady)) return; // nobody sees it
   renderer.info.reset();
   view.render(dt, mirror);
@@ -467,4 +467,5 @@ if (DEBUG) {
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
 await warmUp(renderer, [[view.current, scene, camera], [view.cab, cabin.scene, cabin.camera]], () => ((view.frame = 2), view.render(0.016, mirror)));
+if (NEW) await ambient.catchUp(camera.position.x, camera.position.z, () => done(renderer.getContext()));
 warm = true;

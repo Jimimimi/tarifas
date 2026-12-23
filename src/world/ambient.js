@@ -212,6 +212,12 @@ export class Ambient {
     this.uniforms.uAmb.value.set(U.uOrg.value.x, U.uOrg.value.y, 0, 1);
   }
 
+  /** Three sweeps at once, for the first picture. rest: waits for the card in between. */
+  async catchUp(x, z, rest) {
+    this.wait = 0;
+    for (let i = 0; i < 3 * HEIGHTS.length; i++) this.update(x, z), await rest();
+  }
+
   run(target, q) {
     const r = this.r, old = r.getRenderTarget(), auto = r.autoClear;
     r.autoClear = false;
