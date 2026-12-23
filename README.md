@@ -12,14 +12,14 @@ Keys go in `.env.keys` (see `.env.example`). Without them you can drive, but nob
 
 The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells everybody where the others are. `npm run robots -- --n 120` fills it with pretend drivers, `CITY_LICENCES=1 npm run city` lets one person with two browsers try the queue, and `http://localhost:5180/?alone` plays without it (only at home, for tests and screenshots). `npm test` runs the tests of the city and of how the other cabs move.
 
-`deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`). Keys and passwords are in `/srv/env` there; after changing them: `rm /srv/tried && systemctl start follow`.
+`deploy/` puts everything on a server of our own. `first-boot.sh` goes into the "user data" of a new droplet, which then puts every new commit of its branch online by itself (`up.sh`). Keys and passwords are in `/srv/env` there; after changing them: `rm /srv/tried && systemctl start follow`. For payments put `STRIPE_SECRET_KEY` there (first a test key): `up.sh` then tells Stripe where to send word of them, and adds `STRIPE_WEBHOOK_SECRET` itself.
 
 ## Where things are
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
-- `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics and keys for friends, `app/(text)/aporrito` what is kept and how to delete it.
+- `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics and keys for friends, `app/(text)/aporrito` what is kept and how to delete it, `app/(text)/oroi` what one gets for two euros.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up.
-- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
+- `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `pay.ts` the two euros for getting in at once, `talk/` the voices and Claude, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
 - `public/map`, `public/photo`, `public/voices` and `public/icons/athens.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 

@@ -5,7 +5,7 @@ import { PLAYER, closed, seal, signed } from '../lib/guard';
 import { FRESH, WEB } from '../lib/city';
 import { key, secret } from '../lib/keys';
 import { settled } from '../lib/settings';
-import { City, type ToPlayer } from './city';
+import { type Bought, City, type ToPlayer } from './city';
 import { remember, shifts } from './past';
 import { Streets, streets } from './traffic';
 import { SOUND } from '../src/game/wire.js';
@@ -58,6 +58,11 @@ function ours(req: IncomingMessage) {
 
 /** The web knows who is a friend or has keys of their own, and gives them a pass that says until when. */
 const passes = (pass: unknown, id: string) => typeof pass === 'string' && +(signed(pass, `pass ${id} `) || 0) > Date.now();
+/** And who has paid (lib/pay.ts), with which payment. */
+function bought(paid: unknown, id: string): Bought | null {
+  const [until, which] = ((typeof paid === 'string' && signed(paid, `paid ${id} `)) || '').split(' ');
+  return +until > Date.now() && which ? { until: +until, which } : null;
+}
 
 /** /admin, by way of the web. */
 function web(req: IncomingMessage) {
@@ -68,7 +73,7 @@ const server = createServer(async (req, res) => {
   const say = (code: number, what: object = {}) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(what));
   if (req.url === '/city') return say(200, city.counts);
   if (!web(req)) return say(404);
-  if (req.url === '/city/drivers') return say(200, { ...city.counts, drivers: city.drivers });
+  if (req.url === '/city/drivers') return say(200, { ...city.counts, room: city.room, drivers: city.drivers });
   if (req.url !== '/city/out' || req.method !== 'POST') return say(404);
   try {
     let text = '';
@@ -113,19 +118,20 @@ function connected(ws: WebSocket, id: string) {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, pass, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'pass' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
+    const { t, ticket, pass, paid, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'pass' | 'paid' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
       here.set(id, l);
       traffic.forget(id);
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
-      return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id));
+      return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id), bought(paid, id));
     }
     if (here.get(id) !== l) return;
     if (t === 'take') city.take(id);
     else if (t === 'alive') city.alive(id);
     else if (t === 'leave') city.leave(id);
+    else if (t === 'pay') city.pay(id);
     else if (t === 'radio') city.radio(id, on === true);
     else if (t === 'talk') city.talk(id);
     else if (t === 'over') city.over(id);

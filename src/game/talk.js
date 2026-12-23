@@ -189,7 +189,7 @@ export class Talk {
     this.openers = { greek: OPENERS, tourist: OPENERS_EN };
     ready = fares.g.record.ready;
     fetch('prompts').then((r) => r.json()).then((v) => { for (const k in this.openers) if (v[k].length) this.openers[k] = v[k]; }).catch(() => {}); // else the ones the game came with
-    this.ready = this.friend().then(() => this.look());
+    this.ready = this.friend().then(() => this.bought()).then(() => this.look());
     ready.then((on) => on || (this.can = {})); // nobody to write it down: no conversations
   }
   /** Somebody came with a friend's link: the key in it goes into a cookie, and out of the address. */
@@ -203,9 +203,20 @@ export class Talk {
     u.searchParams.delete('k');
     history.replaceState(null, '', u);
   }
+  /** Somebody comes back from paying, or has opened the link of their pass in this browser: from now on it is here. */
+  async bought() {
+    const u = new URL(location), id = u.searchParams.get('pay');
+    if (!id) return;
+    const r = await fetch('pay/back', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) }).catch(() => null);
+    this.paying = (r?.ok && (await r.json()).is) || 'failed';
+    this.g.record.note('paid', this.paying);
+    if (APP || this.paying === 'failed' || this.paying === 'wait') return; // it stays in the address, for the next time
+    u.searchParams.delete('pay');
+    history.replaceState(null, '', u);
+  }
   /** Whether conversations are open, and with whose keys. */
   look() {
-    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale }));
+    return fetch('talk/status').then((r) => (r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : {})).catch(() => ({})).then((v) => (this.can = { ...v, stale: this.stale, paying: this.paying }));
   }
   /** The driver's own keys, or null to take them out. Says what is wrong with them, if anything is. */
   async keys(keys) {

@@ -7,6 +7,7 @@ import { PLAYER, cookie, count, crowded, limited, ours, sweep, seal, signed } fr
 import { secret } from '@/lib/keys';
 import { Log, keep } from '@/lib/log';
 import { drop } from '@/lib/own';
+import { held } from '@/lib/pay';
 import { Beat, Board, Ride, Start, beat, board, finish, forget, start } from '@/lib/play';
 
 const ok = (v: object = {}) => Response.json(v, { headers: { 'cache-control': 'no-store' } });
@@ -30,7 +31,7 @@ export async function POST(req: Request, { params }: RouteContext<'/play/[what]'
       return ok({ session: s.session });
     }
     if (!player) return Response.json({ error: 'who?' }, { status: 403 });
-    if ((what === 'board' || what === 'ride') && (await limited('ride', player, req.headers, { friend: await friend(jar) }))) return Response.json({ error: 'enough' }, { status: 429 });
+    if ((what === 'board' || what === 'ride') && (await limited('ride', player, req.headers, { friend: await friend(jar), paid: await held(player) }))) return Response.json({ error: 'enough' }, { status: 429 });
     if (what === 'beat') {
       const b = Beat.parse(q);
       await Promise.all([beat(player, b), b.log && keep(b.log, req.headers)]);

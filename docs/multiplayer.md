@@ -74,7 +74,7 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 - **No limit on a shift.** Whoever is driving drives for as long as they like, however many are waiting. A licence comes free only when its driver stops, goes idle or loses the connection.
 - If the city server restarts, everybody comes back with a signed ticket saying what they had. For the first 20 seconds only those are let in.
 - **If it does not answer**, whoever is driving goes on, with the other cabs gone, and the page keeps trying. Whoever wants to start sees «Η πόλη δεν απαντάει, ξαναδοκιμάζουμε…». Nobody starts without a licence, not even then.
-- The queue is sorted by `priority`, then by time. `priority` is always 0 until people can pay.
+- The queue is sorted by time. Only whoever has paid and found no room comes before the others.
 - Players with their own keys need a licence as well: it is about room in the city, not money.
 - The daily limit on conversations stays. When it is reached nobody new is let in, and the queue shows the countdown to 7. Friends with a key, and players with keys of their own, still get in: the web gives them a signed pass.
 
@@ -86,14 +86,25 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 
 It is a pure function, `server/eta.ts`. In simulated evenings it is right 7 to 9 times out of 10, because the range is rounded outwards. What was promised and what happened goes into the table `waits`, and `/admin` shows how often it was right.
 
+## Paying to be in at once
+
+Two euros: in at once, and 24 hours without a queue and without being put out. Nothing on the page mentions it unless both keys of Stripe are there.
+
+- **Nobody in the queue loses by it.** Whoever has paid gets one of 20 extra licences, 21 to 40. If those are all taken they are first in the queue, and `/pay/start` sells nothing while there is no room.
+- **Uninterrupted:** they are never idle, a lost connection keeps its place for ten minutes, and after that the pass lets them in again at once. When the conversations of the day are used up theirs go on, up to 450 answers for a pass.
+- **The money is Stripe's business.** The page sends them to Stripe's own page and never sees a card. Stripe tells `/pay/hook`, signed, and the way back to the game asks Stripe as well, so one of the two may fail. The table `passes` holds who has paid and until when, and nothing else.
+- **There are no accounts**, so a pass belongs to a browser. Its link (`/?pay=…`, in the menu) takes it to another one, and it is in one cab at a time.
+- Whoever goes to pay from the queue keeps their place for ten minutes.
+- Money back is given on Stripe's page. The pass then ends by itself.
+
 ## Seeing each other
 
 - **Drawing costs next to nothing.** Other cabs go into the instanced pools that already draw traffic, as taxis, with brake lights, indicators and the number. The roof light is on when they are free.
 - **Smooth movement:** every position comes with the moment it was taken, and they are drawn about 0.1 s in the past: more when the connection is uneven, less when it is not. Without news they roll on for half a second. Height comes from the terrain everybody has.
 - **Collisions:** each page pushes its own cab out of the others. Whoever hits stops at the other cab, so the other page would see nothing: it is told about the blow (`bump`), and takes its half. After 3 seconds of contact, in the first 5 seconds after starting, or when the other is idle, cabs pass through each other, so nobody can block a street.
-- **One clock and one weather for all**, from the server. A day lasts an hour, as now. The weather is not that of the real Athens: it is worked out from the city's clock, by two slow waves of 17 and 7 minutes that never meet the same way twice, so every page has the same rain without being told. Over a simulated month it rains 22% of the time, in showers of 2 to 4 minutes with 4 to 17 dry minutes between them, at any hour of the day alike. Choosing the hour and the weather goes from the menu, and a shift that is picked up again (`last.js`) takes the city's.
+- **One clock and one weather for all**, from the server. A day lasts 20 minutes: ten of light and ten of night. The weather is not that of the real Athens: it is worked out from the city's clock, by two slow waves of 17 and 7 minutes that never meet the same way twice, so every page has the same rain without being told. Over a simulated month it rains 22% of the time, in showers of 2 to 4 minutes with 4 to 17 dry minutes between them, at any hour of the day alike. Choosing the hour and the weather goes from the menu, and a shift that is picked up again (`last.js`) takes the city's.
 - **Traffic lights** depend only on the time (`lightState` in `nav.js`), and the time is the city's.
-- **Starting points:** Σύνταγμα, Ζάππειο, Προπύλαια, Κλαυθμώνος, Ομόνοια, Βαρβάκειος, Κολωνάκι, Μουσείο Μπενάκη, Καλλιμάρμαρο, Ευαγγελισμός, Μουσείο Ακρόπολης. Each has a main road right there (checked against the map). A new driver gets the free one closest to somebody else, but at least 40 m away.
+- **Starting points:** Σύνταγμα, Ζάππειο, Προπύλαια, Κλαυθμώνος, Ομόνοια, Βαρβάκειος, Κολωνάκι, Μουσείο Μπενάκη, Καλλιμάρμαρο, Ευαγγελισμός, Μουσείο Ακρόπολης. Each has a main road right there (checked against the map). A new driver gets the free one closest to somebody else, but at least 40 m away. The shift begins with the map open and the place named. Later the map no longer shows where the driver is.
 
 ## The same traffic for everybody
 
@@ -194,13 +205,13 @@ Vercel puts online whatever is pushed to `main`, and there it could not work. So
 
 9. **The same traffic for everybody. Done.** Not tried yet: a slow mobile connection, and more than two real pages at once.
 
-**Not now:** paying to move up, shared pedestrians, notifications when it is your turn, nicknames and a leaderboard.
+**Not now:** shared pedestrians, notifications when it is your turn, nicknames and a leaderboard.
 
 ## What could go wrong
 
 - **There is no way back to playing alone.** If multiplayer has a bad evening, so has the game. That is why robots fill the city before people do.
 - **An empty city is sadder than no city.** With 3 players nobody meets. The menu keeps quiet about the others below 3, as now, and new drivers start near somebody.
-- **A full evening can mean a long wait.** With no limit on shifts, 20 people who play for an hour hold the city for an hour. The ETA says so honestly. If it happens often, raise the licences or start with paying to move up.
+- **A full evening can mean a long wait.** With no limit on shifts, 20 people who play for an hour hold the city for an hour. The ETA says so honestly. If it happens often, raise the licences.
 - **Money.** 20 cabs at one answer a minute use up the 3000 answers of the day in two and a half hours. Look at the real rate after the first evening and set the licences by it.
 - **Strangers talking live**, some of them children. That is why the radio is off, unrecorded and easy to leave. The privacy page has its part about it, shown only while it is on.
 - **We look after the server now.** Updates install themselves, and something outside checks every minute that the game answers.

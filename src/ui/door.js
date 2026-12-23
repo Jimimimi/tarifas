@@ -1,5 +1,6 @@
 // The black screen between the menu and the street: who else is out there, the place in the queue, and why somebody was put out.
 import { dots } from './cabs.js';
+import { euros, till } from './pay.js';
 
 const OUT = {
   idle: ['Η άδειά σας πέρασε στον επόμενο.', 'Λείπατε, και περίμενε κόσμος.'],
@@ -17,7 +18,7 @@ export class Door {
     this.e = document.createElement('div');
     this.e.className = 'door';
     this.e.setAttribute('role', 'dialog');
-    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="athens"></div><button class="go"></button><button class="also"></button><button class="back"></button></div>';
+    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><button class="go"></button><button class="also"></button><button class="back"></button><div class="athens"></div></div>';
     root.append(this.e);
     const at = (s) => this.e.querySelector(s);
     Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), map: at('.athens'), go: at('.go'), also: at('.also'), back: at('.back') });
@@ -68,24 +69,25 @@ export class Door {
   calling(late) {
     this.show('calling', { head: late ? 'Η πόλη δεν απαντάει.' : 'Μπαίνουμε στην πόλη…', says: [late && 'Ξαναδοκιμάζουμε μόνοι μας, μην κλείσετε τη σελίδα.'], back: late ? 'Πίσω στο μενού' : '' });
   }
-  waiting({ place, of, shut, soon, eta }, licences, extra) {
+  /** sale: { cents, busy, wrong }, if one can pay to get in at once. */
+  waiting({ place, of, shut, soon, eta }, licences, extra, sale) {
     if (soon) return this.show('calling', { head: 'Η πόλη μόλις ξανάνοιξε.', says: ['Όσοι οδηγούσαν παίρνουν πρώτοι πίσω τα ταξί τους. Μπαίνετε σε λίγα δευτερόλεπτα.'], back: 'Πίσω στο μενού' });
     const behind = of - place;
     this.show('waiting', {
       sign: place, head: place === 1 ? 'Είστε ο επόμενος στην ουρά.' : `Είστε στη θέση ${place} της ουράς.`,
       says: shut ? ['Οι κουβέντες της ημέρας τελείωσαν. Μόλις ανοίξουν οι καινούργιες, η ουρά συνεχίζει από εκεί που έμεινε.']
-        : [licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says],
-      also: extra?.button, back: 'Βγαίνω από την ουρά',
+        : [licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και την έχει άλλος.' : `Η πόλη έχει ${licences} άδειες ταξί, και τις έχουν όλες άλλοι.`, eta && `<b>Μάλλον ${span(eta)}</b> θα έχετε ταξί.`, `Όταν έρθει η σειρά σας θα ακούσετε κόρνα. Μπορείτε ως τότε να ανοίξετε άλλη καρτέλα${behind > 0 ? `: πίσω σας ${behind === 1 ? 'περιμένει ένας ακόμη' : `περιμένουν ${behind}`}` : ''}.`, extra?.says, sale && `Αλλιώς <b>μπαίνετε τώρα με ${euros(sale.cents)}</b> και παίζετε 24 ώρες, χωρίς ουρά και χωρίς διακοπή. Όσο πληρώνετε, κρατάμε τη θέση σας εδώ. <a href="/oroi" target="_blank">Όροι</a>`, sale?.wrong && `<b>${sale.wrong}</b>`],
+      go: sale && (sale.busy ? 'Ανοίγει η σελίδα πληρωμής…' : `Μπείτε τώρα, με ${euros(sale.cents)}`), also: extra?.button, back: 'Βγαίνω από την ουρά',
     });
   }
   /** The licence, and what there is to know about the city. short: they have read it before. more: another page follows. */
-  offer(licence, licences, short, more) {
+  offer(licence, licences, short, more, until) { // until: when what they have paid for ends
     this.show('offer', {
-      sign: licence, head: licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και είναι δική σας.' : `Η πόλη έχει ${licences} άδειες ταξί. Η δική σας είναι η ${licence}.`,
+      sign: licence, head: until ? `Η άδειά σας είναι η ${licence}, ως ${till(until)}.` : licences === 1 ? 'Η πόλη έχει μία άδεια ταξί, και είναι δική σας.' : `Η πόλη έχει ${licences} άδειες ταξί. Η δική σας είναι η ${licence}.`,
       says: short ? [] : [
         'Τα ταξί με <b>αριθμό στην οροφή</b> τα οδηγούν άλλοι παίκτες, αυτή τη στιγμή. Στον χάρτη βλέπετε πού βρίσκονται. Τα υπόλοιπα αυτοκίνητα είναι του παιχνιδιού.',
         'Όσα λέτε στους πελάτες <b>δεν τα ακούν</b> οι άλλοι οδηγοί.',
-        'Οδηγείτε όσο θέλετε. Μόνο όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά.',
+        until ? 'Οδηγείτε όσο θέλετε. Επειδή πληρώσατε, <b>η άδεια μένει δική σας</b> και αν λείψετε. Αν κλείσετε τη σελίδα, ξαναμπαίνετε αμέσως.' : 'Οδηγείτε όσο θέλετε. Μόνο όταν περιμένει κόσμος, η άδεια περνάει στον επόμενο αν λείψετε 3 λεπτά.',
       ],
       go: more ? 'Συνέχεια' : 'Πάμε',
     });

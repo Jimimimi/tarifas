@@ -1,6 +1,7 @@
 import { dots } from './cabs.js';
 import { DRUMS, show } from './drums.js';
 import { restarted } from '../level.js';
+import { BACK, euros, pay, till } from './pay.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
 
@@ -90,16 +91,22 @@ export class Hud {
     this.ad.innerHTML = `${line ? `<b>${esc(line[0])}</b>` : ''}${go ? `<p>«${esc(go[0])}»</p>` : ''}`;
     this.adT = setTimeout(() => this.ad.classList.remove('on'), go ? 16000 : 9000);
   }
-  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. */
-  talks({ think, full, own, friend, stale, opens, wait }) {
+  /** For the menu: whether anybody can talk now, why not and for how long, and with whose keys. cents: what it costs to be in at once. paid: { until, link }. */
+  talks({ think, full, own, friend, stale, opens, wait, cents, paid, paying }) {
     const m = this.root.querySelector('.menu');
     if (!m) return;
     clearInterval(this.waitT);
     m.classList.toggle('mute', !think && !full);
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
+    m.classList.toggle('sale', !!cents && !DEAF);
+    if (cents) for (const e of m.querySelectorAll('.price')) e.textContent = euros(cents);
+    m.querySelector('.carry').hidden = !paid;
+    this.pass = paid;
     let pal = '';
-    if (friend && think) pal = 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
+    if (paid) pal = `Έχετε πληρώσει: παίζετε ως ${till(paid.until)}, χωρίς ουρά.`;
+    else if (BACK[paying]) pal = BACK[paying];
+    else if (friend && think) pal = 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
     else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
     m.querySelector('.pal').textContent = pal;
     m.querySelector('.own summary').textContent = own ? 'Παίζετε με δικά σας κλειδιά' : full ? 'Παίξτε τώρα, με δικά σας κλειδιά' : 'Παίξτε με δικά σας κλειδιά';
@@ -139,6 +146,22 @@ export class Hud {
     };
     this.waitT = setInterval(tick, 1000);
     tick();
+  }
+  /** The buttons for paying, and for taking to another device what has been paid. */
+  till(m) {
+    for (const b of m.querySelectorAll('.pay')) b.onclick = async () => {
+      b.disabled = true;
+      const wrong = await pay();
+      for (const e of m.querySelectorAll('.wrong')) e.textContent = wrong;
+      if (wrong) b.disabled = false;
+    };
+    const c = m.querySelector('.carry'), says = c.textContent;
+    c.onclick = async () => {
+      const ok = await navigator.clipboard?.writeText(this.pass.link).then(() => true, () => false);
+      if (!ok) return void prompt('Ανοίξτε τον στην άλλη συσκευή:', this.pass.link);
+      c.textContent = 'Αντιγράφηκε. Ανοίξτε τον στην άλλη συσκευή, και θα παίζετε από εκεί.';
+      setTimeout(() => (c.textContent = says), 6000);
+    };
   }
   /** The form for the driver's own keys. */
   own(m) {
@@ -299,8 +322,9 @@ export class Hud {
         <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</p>
         <ul class="tales"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
-        <p class="pal" role="status"></p>
-        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div></section>
+        <p class="pal" role="status"></p><button class="carry" hidden>Σύνδεσμος για άλλη συσκευή</button>
+        <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
+          <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <button class="go start" disabled>Φορτώνει η Αθήνα…</button>${was ? '<button class="other" disabled></button>' : ''}
@@ -311,6 +335,9 @@ export class Hud {
           <p><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
           <p>Χαθήκατε; Ρωτήστε τον πελάτη, ή <span class="for-keys">πατήστε <kbd>T</kbd></span><span class="for-touch">πατήστε «Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα.</p>
           <p class="all for-keys">${keyList()}</p></details>
+        <details class="fast"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
+          <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και παίζετε για 24 ώρες. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
+          <button class="pay">Πληρωμή <span class="price"></span></button><p class="wrong" role="status"></p></details>
         <details class="own"><summary>Παίξτε με δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
           <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
           <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
@@ -327,6 +354,7 @@ export class Hud {
     this.root.append(m);
     this.others(m);
     this.own(m);
+    this.till(m);
     const b = m.querySelector('.start'), need = m.querySelector('.need'), other = m.querySelector('.other');
     if (DEAF) m.querySelector('.lead').after(need); // the first thing to know
     let again = !!was, go = '';

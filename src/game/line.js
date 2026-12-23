@@ -36,11 +36,11 @@ export class Line {
   send(bytes) {
     if (this.up) this.ws.send(bytes);
   }
-  /** Only the web can say who we are, and whether we may talk also when everybody's conversations are used up. */
+  /** Only the web can say who we are, whether we may talk also when everybody's conversations are used up, and whether we have paid. */
   async who() {
     const r = await fetch('talk/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (!r.ok) throw new Error('join ' + r.status);
-    this.pass = (await r.json()).pass;
+    ({ pass: this.pass, paid: this.paid } = await r.json());
     this.known = true;
   }
   async call() {
@@ -56,7 +56,7 @@ export class Line {
     ws.onopen = () => {
       this.up = true;
       this.tries = 0;
-      this.say({ t: 'join', ticket: this.ticket, pass: this.pass });
+      this.say({ t: 'join', ticket: this.ticket, pass: this.pass, paid: this.paid });
       this.hear({ t: 'up' });
     };
     ws.onmessage = ({ data }) => {

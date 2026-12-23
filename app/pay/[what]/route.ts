@@ -1,0 +1,51 @@
+// Paying to be in the city at once. lib/pay.ts knows how; here is who may ask.
+import { randomUUID } from 'node:crypto';
+import { cookies } from 'next/headers';
+import { z } from 'zod';
+import { state } from '@/lib/city';
+import { maybeDb } from '@/lib/db';
+import { PLAYER, cookie, crowded, ours, seal, signed } from '@/lib/guard';
+import { secret } from '@/lib/keys';
+import { checkout, claim, hear, sells } from '@/lib/pay';
+
+const json = (v: object, status = 200) => Response.json(v, { status, headers: { 'cache-control': 'no-store' } });
+
+/** Stripe itself. What it does not get a 200 for it sends again, for three days. */
+async function hook(req: Request) {
+  if (!sells()) return json({ error: 'closed' }, 404);
+  const text = await req.text(), signature = req.headers.get('stripe-signature') || '';
+  try {
+    await hear(text, signature);
+    return json({ ok: true });
+  } catch (e) {
+    console.warn('[pay] hook:', (e as Error).message.split('\n')[0]);
+    return json({ error: 'failed' }, 400);
+  }
+}
+
+export async function POST(req: Request, { params }: RouteContext<'/pay/[what]'>) {
+  const { what } = await params;
+  if (what === 'hook') return hook(req);
+  if (!ours(req)) return json({ error: 'not yours' }, 403);
+  try {
+    if (!secret() || !(await maybeDb())) return json({ error: 'closed' }, 503);
+    if (await crowded(req.headers, 'pay')) return json({ error: 'enough' }, 429);
+    const jar = await cookies();
+    let player = signed(jar.get(PLAYER)?.value, 'player');
+    if (!player) jar.set(PLAYER, seal((player = randomUUID()), 'player'), { ...cookie, maxAge: 365 * 86400 });
+    if (what === 'start') {
+      if (!sells()) return json({ error: 'closed' }, 503);
+      const city = await state();
+      if (!city?.room) return json({ error: city ? 'full' : 'closed' }, 503); // nobody pays for a city that has no room for them
+      return json({ url: await checkout(player) });
+    }
+    if (what === 'back') {
+      const q = z.object({ id: z.string().max(300) }).safeParse(await req.json());
+      return q.success ? json({ is: await claim(q.data.id, player) }) : json({ is: 'unknown' });
+    }
+    return json({ error: 'no such thing' }, 404);
+  } catch (e) {
+    console.warn('[pay]', what, (e as Error).message.split('\n')[0]);
+    return json({ error: 'failed' }, 502);
+  }
+}

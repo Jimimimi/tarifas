@@ -115,6 +115,17 @@ export const friends = pgTable('friends', {
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
 });
 
+/** Who has paid to get in at once, and until when that is good. See lib/pay.ts. Stripe has the rest: here is no name, no card and no address. */
+export const passes = pgTable('passes', {
+  id: text().primaryKey(), // of the Checkout Session at Stripe. Whoever has it can take the pass to another browser
+  playerId: uuid('player_id'), // who has it now. Not tied to `players`: the payment stays on the books also after they have had everything else deleted
+  createdAt: now('created_at'),
+  until: timestamp({ withTimezone: true }).notNull(),
+  cents: integer().notNull(),
+  payment: text(), // finds it again when Stripe says that the money went back
+  refundedAt: timestamp('refunded_at', { withTimezone: true }),
+}, (t) => [index('passes_player').on(t.playerId), index('passes_payment').on(t.payment)]);
+
 /** Counts by day: what the conversations used, for the limits, and how often the page was opened. */
 export const usage = pgTable('usage', {
   day: date().notNull(),
