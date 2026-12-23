@@ -6,5 +6,5 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 ARG SITE_URL BUILD_SHA
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-RUN SITE_URL=$SITE_URL BUILD_SHA=$BUILD_SHA npx next build
+RUN SITE_URL=$SITE_URL BUILD_SHA=$BUILD_SHA npx next build && rm -rf .next/cache
 USER node

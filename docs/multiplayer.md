@@ -32,7 +32,7 @@ These shift lengths are assumptions. The real one is in `/admin`, "Λεπτά α
 
 ## Where it runs
 
-One droplet, Docker Compose, four containers. Vercel cannot keep the connections open that `city` needs.
+One droplet, Docker Compose, four containers, and twice as many of `web` and `city` while a new version takes over (see «Zero downtime»). Vercel cannot keep the connections open that `city` needs.
 
     www.tarifas.cab ── caddy ─┬─ /city ── city   Node + ws: licences, queue, positions, radio
                               └─ rest ─── web    Next.js as today: the page, /talk, /play, /admin
@@ -72,7 +72,7 @@ One droplet, Docker Compose, four containers. Vercel cannot keep the connections
 - Connection lost: the licence, or the place in the queue, is kept for 60 seconds. A reload costs nothing.
 - **Somebody waiting and a driver idle for 3 minutes:** a warning, 30 seconds, then the licence moves on. A hidden tab counts as idle.
 - **No limit on a shift.** Whoever is driving drives for as long as they like, however many are waiting. A licence comes free only when its driver stops, goes idle or loses the connection.
-- If the city server restarts, everybody comes back with a signed ticket saying what they had. For the first 20 seconds only those are let in.
+- A new version of the city server takes everything over from the old one (see «Zero downtime»). If it crashes instead, everybody comes back with a signed ticket saying what they had, and for the first 20 seconds only those are let in.
 - **If it does not answer**, whoever is driving goes on, with the other cabs gone, and the page keeps trying. Whoever wants to start sees «Η πόλη δεν απαντάει, ξαναδοκιμάζουμε…». Nobody starts without a licence, not even then.
 - The queue is sorted by time. Only whoever has paid and found no room comes before the others.
 - Players with their own keys need a licence as well: it is about room in the city, not money.
@@ -191,7 +191,28 @@ On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Ve
 - **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here, and old friends' links do not open.
 - **Going back** means deleting the two A records: Vercel then answers again, with the game of the 22nd. What was played on the droplet in between would be missing there.
 - **Still to do:** a `pg_dump` every night to somewhere other than the droplet, and one restore tried. `tarifas-theta.vercel.app` still runs the old game.
-- **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch` and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server. `city` restarts only when its files changed.
+- **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch` and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server.
+
+## Zero downtime
+
+Web and city have two places each, blue and green (`deploy/compose.yaml`). `deploy/up.sh` starts the new version in the place that is free, next to the one that is online, and sends people there once it is healthy. A version that does not build, does not migrate or never gets healthy is not seen by anybody: `journalctl -u follow` says what was wrong, and the old one goes on.
+
+- **Who is online stands in one line,** `/srv/game/deploy/caddy/now`: `import online <web> <the web before> <city>`. Caddy reads it as part of its configuration, and reading that again cuts nobody off.
+- **The old web stays for an hour.** A page that was opened before the change still asks for its own code and its own map. The new web does not have them, says 404, and Caddy asks the old one.
+- **The city is touched only when its files or `/srv/env` changed.** There is never more than one that hands out licences. The new one gets a copy first, to know the streets and to see whether everything fits. Then it asks for the real thing: from that moment the old one does nothing any more and tells every page to call again, and the new one goes on from there, with who drives, the queue in its order, and every car where it was. Lights and trams follow from the time alone. For four seconds nothing is handed out, so that the quickest page does not get what belongs to the first in line. Who only listens to the radio, from the menu, is called over as well. Who is speaking on it at that moment has to press again.
+- **If the two do not understand each other** (`HAND` in `server/index.ts`, a field that is missing, a crash) people come back with their tickets, as after a restart, and the cars are new ones. A car whose street has changed on the map stays behind.
+
+**The database changes while the old version is online,** and `up.sh back` leads to that version as well. So a migration may only add: a table, an index, a column that may be empty or has a default. What is no longer needed goes one deploy after the last version that used it, in a migration with the line `-- unused since: <commit>`. To rename something: add the new one, write both, read the new one, and drop the old one a deploy later. `npm test` looks out for it (`lib/migrations.test.ts`). A migration that has to wait for a table for more than five seconds gives up, and so does the deploy.
+
+On the droplet, as root:
+
+- `/srv/game/deploy/up.sh back` returns to the version before, in seconds and without building. Once more, and it is forward again. The next push goes online as usual, so put the mistake right there too. The database stays as it is.
+- `rm /srv/tried && systemctl start follow` tries the newest commit once more: after a failure, or when `/srv/env` changed.
+- `/srv/game/deploy/up.sh tidy` stops the old web before its hour is over.
+
+`npm run watch -- --url https://www.tarifas.cab --drivers 0 --waiting 0 --secs 600` shows what visitors notice meanwhile: it asks for the page and its files all the time. Without the two zeros it also holds the lines of 20 people who drive and 8 who wait. That is for a copy on another machine: on the real site it would take everybody's licences.
+
+**What can still interrupt somebody:** a new version of Caddy or Postgres, and a new `SITE_HOST`, restart those two. A crash is a crash: the city comes back within seconds, by tickets. A page that was opened two versions ago, within the hour, no longer finds its old files. And building takes both processors for a while: people get everything, but slower. Whoever connects in the very few milliseconds in which Caddy reads its configuration again may have to try twice.
 
 ## Order of work
 
@@ -199,7 +220,7 @@ On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Ve
 
 1. **The old address** sends people on. Goes to `main` at once.
 2. **City server and robots. Done.** `npm run city`, and `npm run robots -- --n 120`: pretend drivers who follow the roads, so that one person can test a full city. With 20 driving and 100 waiting, a restart lost nobody and moved nobody back in the queue; the server used 4% of one processor and 90 MB. Without a `DATABASE_URL` the city runs with 20 licences and no radio.
-3. **The droplet**, with `new.tarifas.cab`. Early, because nothing can go online without it. `deploy/` is ready and was tried in full on another machine: a new page leaves the city alone, and restarting the city lost none of 40 robots. *Done when today's game runs there with voice.*
+3. **The droplet**, with `new.tarifas.cab`. Early, because nothing can go online without it. `deploy/` is ready and was tried in full on another machine: a new page leaves the city alone, and restarting the city lost none of 40 robots. Since then neither of them stops for a new version. *Done when today's game runs there with voice.*
 4. **Seeing each other. Done.** Shared clock, starting points, cabs in the traffic pools, collisions, the paper map. Between two real browsers on one computer the other cab is drawn 0.1 s late and within 5 cm of an even movement 95% of the time. When the city is restarted a shift goes on without the others, and has them back after a few seconds.
    - *Not tried yet:* real phones, a slow mobile connection, two cars that ram each other at speed.
 5. **Licences, queue, black screen, admin tab. Done.** *Done when the 21st player waits, gets in, and an idle one is replaced.*

@@ -13,6 +13,7 @@ if (url) {
   const client = postgres(url, { max: 1, prepare: false, onnotice() {} });
   db = drizzle({ client });
   close = () => client.end();
+  await db.execute(sql`set lock_timeout = '5s'`); // the version before is online while this runs, and everybody would have to stand in line behind a change that waits for a table
   await migrate(db, where);
 } else if (process.env.VERCEL) {
   console.log('No DATABASE_URL: the game will run, but without conversations, transcripts or statistics.');

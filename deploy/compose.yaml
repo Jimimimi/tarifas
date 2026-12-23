@@ -1,12 +1,25 @@
-# The game on its own server. Started by deploy/up.sh, which fills in the names in ${…}: the passwords come from /srv/env.
+# The game on its own server. deploy/up.sh starts what is needed of it and fills in the names in ${…}: the passwords come from /srv/env.
+# Web and city are here twice. Of each one is online and the other one is the next, or the one before: `docker compose up` for everything would start both.
 name: tarifas
 x-app: &app
   restart: unless-stopped
-  env_file: /srv/env
+  env_file: ${SRV:-/srv}/env
   environment: &env
     DATABASE_URL: postgres://tarifas:${DB_PASSWORD}@db:5432/tarifas
   depends_on: { db: { condition: service_healthy } }
   logging: &logging { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+x-web: &web
+  <<: *app
+  image: tarifas:${WEB:-none}
+  environment: { <<: *env, CITY_URL: "http://caddy:5181" } # Caddy knows which city is online
+  command: node_modules/.bin/next start -H 0.0.0.0 -p 5180
+  healthcheck: { test: ["CMD", "node", "-e", "Promise.all(['', 'live', 'map/places.json'].map((f) => fetch('http://localhost:5180/' + f))).then((l) => process.exit(l.every((r) => r.ok) ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
+x-city: &city
+  <<: *app
+  image: tarifas-city:${CITY:-none} # has a name of its own, which changes only with its files: a new page touches nothing in the city
+  command: node --import tsx server/index.ts # not through tsx itself, so that it hears at once when it has to stop
+  environment: { <<: *env, CITY_HOST: 0.0.0.0, CITY_FROM: "${CITY_FROM:-}" } # from whom it takes over: http://city-blue:5181
+  healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5181/city').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
 services:
   caddy:
     image: caddy:2
@@ -15,18 +28,10 @@ services:
     environment: { SITE_HOST: "${SITE_HOST}" }
     volumes: ["./caddy:/etc/caddy:ro", "caddy:/data"]
     logging: *logging
-  web:
-    <<: *app
-    image: tarifas:${WEB}
-    environment: { <<: *env, CITY_URL: "http://city:5181" }
-    command: sh -c "node tools/db.mjs && exec node_modules/.bin/next start -H 0.0.0.0 -p 5180"
-    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5180/live').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
-  city:
-    <<: *app
-    image: tarifas-city:${CITY} # has a name of its own, which changes only with its files: a new page throws nobody out of the city
-    command: node --import tsx server/index.ts # not through tsx itself, so that it hears at once when it has to stop
-    environment: { <<: *env, CITY_HOST: 0.0.0.0 }
-    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://localhost:5181/city').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"], interval: 5s, timeout: 5s, retries: 24 }
+  web-blue: *web
+  web-green: *web
+  city-blue: *city
+  city-green: *city
   db:
     image: postgres:18
     restart: unless-stopped

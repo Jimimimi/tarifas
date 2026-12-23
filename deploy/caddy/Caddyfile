@@ -7,26 +7,62 @@
 http://localhost:5999 {
 	respond 200
 }
+# Web and city each have two places, blue and green. {args[0]} is the web that is online, {args[1]} the one before it, {args[2]} the city:
+# deploy/up.sh writes them into the file `now` and has this read again, which cuts nobody off.
 (game) {
 	handle /city {
-		reverse_proxy city:5181
+		reverse_proxy {args[2]}:5181 {
+			stream_close_delay 48h # who is in the city stays there when only the web changes. Without this every change here would cut them off
+		}
+	}
+	# A page that was opened before the last change still wants its own files. The web before this one has them, for an hour.
+	# After that it gets what there is: the map of today, and no longer to be kept under the name of the old one.
+	@files path /_next/static/* /map/* /photo/* /voices/*
+	handle @files {
+		reverse_proxy {args[0]}:5180 {
+			@none status 404
+			handle_response @none {
+				reverse_proxy {args[1]}:5180 {
+					@neither status 404
+					handle_response @neither {
+						import today {args[0]}
+					}
+				}
+			}
+		}
 	}
 	handle {
-		reverse_proxy web:5180
+		reverse_proxy {args[0]}:5180
+	}
+	handle_errors 502 {
+		handle @files {
+			import today {args[0]}
+		}
 	}
 }
-{$SITE_HOST} {
-	@trial host new.tarifas.cab
-	header @trial X-Robots-Tag noindex
-	import game
+(today) {
+	uri query -v
+	reverse_proxy {args[0]}:5180
 }
-# The real address. The certificate is asked for with the first visitor, so it does not matter when the names begin to point here.
-www.tarifas.cab {
-	tls {
-		on_demand
+(online) {
+	{$SITE_HOST} {
+		@trial host new.tarifas.cab
+		header @trial X-Robots-Tag noindex
+		import game {args[:]}
 	}
-	import game
+	# The real address. The certificate is asked for with the first visitor, so it does not matter when the names begin to point here.
+	www.tarifas.cab {
+		tls {
+			on_demand
+		}
+		import game {args[:]}
+	}
+	# for the web, which talks to whichever city is online. Nobody outside gets here: the port is not open
+	http://:5181 {
+		reverse_proxy {args[2]}:5181
+	}
 }
+import now
 # Money, stars and rank are in the browser, and belong to www
 tarifas.cab {
 	tls {
