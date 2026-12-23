@@ -125,8 +125,8 @@ export class Sound {
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
     const f = 26 + car.rpm * 21, sp = Math.abs(car.v);
     for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
-    set(this.eng.gain, 0.05 + 0.055 * gas + car.rpm * 0.009);
-    set(this.engLp.frequency, 210 + car.rpm * 105 + gas * 260);
+    set(this.eng.gain, (0.05 + 0.055 * gas + car.rpm * 0.009) * car.tune.noise);
+    set(this.engLp.frequency, (210 + car.rpm * 105 + gas * 260) * (0.5 + 0.5 * car.tune.noise));
     const air = this.open || 0; // the driver's window, from 0 to 1
     set(this.town.gain, 0.05 + air * 0.07);
     set(this.road.gain, Math.min(0.11, sp * 0.0052) * (1 + air * 0.7));
