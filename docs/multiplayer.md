@@ -173,32 +173,19 @@ A tab «Πόλη»: licences (1 to 20; fewer than are driving throws nobody out)
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 
-## Moving off Vercel
+## Off Vercel
 
-What depends on Vercel today:
+On 23 December 2026 `www.tarifas.cab` and `tarifas.cab` moved to the droplet. Vercel keeps only the DNS, with two A records. It deploys nothing that is pushed any more (`git.deploymentEnabled` in `vercel.json`), so its last copy of the game stays as it was on the 22nd.
 
-| | |
-|---|---|
-| `lib/guard.ts` | secure cookies are decided by `VERCEL` |
-| `lib/guard.ts`, `where()` | trusts the first `x-forwarded-for`. On our own server anybody could fake that and get around the limits: Caddy must overwrite it |
-| `lib/keys.ts`, `lib/db.ts`, `tools/db.mjs` | `VERCEL` means "in production" |
-| `lib/site.ts` | the address comes from Vercel |
-| `app/play` | the country comes from `x-vercel-ip-country`; we need a small table of our own |
-
-The address stays **www.tarifas.cab**. It is live on Vercel already, and its DNS is at Vercel too. Money, stars and rank live in the browser, tied to the exact address, and the player's cookie is signed with `SESSION_SECRET`. With the same address and the same secret nobody who plays there loses anything. So `www` stays the main one: moving to the bare `tarifas.cab` would lose it all.
-
-1. **The old address, now.** `tarifas-theta.vercel.app` still runs the game, so progress is being made in two places. It becomes a page that sends people to www.tarifas.cab and carries their money, stars, rank and cookie along. This needs no droplet, and the sooner the better.
-2. The droplet runs next to Vercel at `new.tarifas.cab`, with its own empty database. Try it for real: voice, microphone, admin, phones.
-3. **The switch, in an afternoon while the game is closed**, before it opens at 7: `pg_dump` from Neon, restore, compare the row counts, point `www` and `tarifas.cab` at the droplet. The day before, the DNS time to live goes from 30 minutes to one.
-
-- **Going back** means pointing the DNS at Vercel again. Vercel and Neon stay as they are for two weeks. What was played on the droplet in between would be missing there.
-- **Backups:** `pg_dump` every night to somewhere other than the droplet, and one restore tried before the switch.
-- **Deploying** stays "push": every minute the droplet asks GitHub for the newest commit of its branch and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server. `city` restarts only when its files changed.
-- **No Cloudflare at first.** It would need other name servers, which can take a day, and 4 TB is plenty. It can come later, in front of everything.
+- **The address stays www.tarifas.cab.** Money, stars and rank live in the browser, tied to the exact address, so nobody lost any. The bare name leads to www. `new.tarifas.cab` is out of use.
+- **Not moved yet: the database at Neon,** with the shifts and stories of the first days, the friends' links and the questions as they were edited there. The droplet began with its own. `SESSION_SECRET` is another one too, so a player's old cookie is not known here, and old friends' links do not open.
+- **Going back** means deleting the two A records: Vercel then answers again, with the game of the 22nd. What was played on the droplet in between would be missing there.
+- **Still to do:** a `pg_dump` every night to somewhere other than the droplet, and one restore tried. `tarifas-theta.vercel.app` still runs the old game.
+- **Deploying** is "push": every minute the droplet asks GitHub for the newest commit of the branch in `/srv/branch` and puts it online (`deploy/first-boot.sh`). It reads the repository with a key of its own that cannot write. Nobody outside holds a key to the server. `city` restarts only when its files changed.
 
 ## Order of work
 
-Vercel puts online whatever is pushed to `main`, and there it could not work. So all of this stays on its branch and runs on `new.tarifas.cab` until the switch. `main` stays the game of today, and can still be fixed.
+`main` and the droplet's branch are the same since the switch.
 
 1. **The old address** sends people on. Goes to `main` at once.
 2. **City server and robots. Done.** `npm run city`, and `npm run robots -- --n 120`: pretend drivers who follow the roads, so that one person can test a full city. With 20 driving and 100 waiting, a restart lost nobody and moved nobody back in the queue; the server used 4% of one processor and 90 MB. Without a `DATABASE_URL` the city runs with 20 licences and no radio.
