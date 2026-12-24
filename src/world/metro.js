@@ -14,7 +14,7 @@ import { here } from '../../tools/cities.mjs';
 
 const KERB = 0.14, WALL = 0.3, RISE = 0.16, RUN = 0.31, DEPTH = 4.4; // of the passage under the street
 const WHITE = 0xeceae3, SAND = 0xd9c9a6, GREY = 0x9a9a98, CHROME = 0xb4b7b8, GREEN = 0x16352a, TILE = 0x7fb8a2, BLACK = 0x101113, CONCRETE = 0xa9a69e;
-const LINE = here({ athens: { 1: '#00843d', 2: '#d5281b', 3: '#1f4fa3' }, thessaloniki: { 1: '#d5281b', 2: '#1f6fd0' } });
+const LINE = here({ athens: { 1: '#00843d', 2: '#d5281b', 3: '#1f4fa3' }, thessaloniki: { 1: '#d5281b', 2: '#1f6fd0' }, xanthi: {} });
 // Line 2 got marble; the stations that came later have glass and steel.
 // Those of Thessaloniki are all of glass and steel.
 const GLASS = new Set(here({

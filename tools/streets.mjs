@@ -42,4 +42,4 @@ export function busLanes(t) {
 // ΟΑΣΑ, painted in the lane, or ΟΑΣΘ: strokes in a box one wide and one high.
 const O = [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], A = [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.22, 0.36, 0.78, 0.36]], S = [[1, 1, 0, 1], [0, 1, 0.55, 0.5], [0.55, 0.5, 0, 0], [0, 0, 1, 0]], TH = [...O, [0.25, 0.5, 0.75, 0.5]];
 /** Its strokes in metres, across the lane (from the middle) and along it, to be read by who drives over them. */
-export const LANE = [O, A, S, here({ athens: A, thessaloniki: TH })].flatMap((letter, k) => letter.map(([a, b, c, d]) => [(k - 1.5) * 0.66 + (a - 0.5) * 0.46, b * 2.4, (k - 1.5) * 0.66 + (c - 0.5) * 0.46, d * 2.4]));
+export const LANE = [O, A, S, here({ athens: A, thessaloniki: TH, xanthi: A })].flatMap((letter, k) => letter.map(([a, b, c, d]) => [(k - 1.5) * 0.66 + (a - 0.5) * 0.46, b * 2.4, (k - 1.5) * 0.66 + (c - 0.5) * 0.46, d * 2.4]));
