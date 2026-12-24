@@ -39,7 +39,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
                                            └──── db     Postgres
 
 - **`web` and `city` are two processes**, so that putting a new page online does not throw anybody out of the city.
-- **`city` keeps everything in memory.** It reads two things from Postgres: the settings, and how long past shifts lasted.
+- **`city` keeps everything in memory.** It reads three things from Postgres: the settings, how long past shifts lasted, and the radio's adverts.
 - **Next.js stays.** It builds the game and runs `/admin` well. Replacing it would be a rewrite that brings players nothing.
 - **At home** Postgres runs in Docker too. PGlite allows one process only, and now there are two, so `lib/db.ts` loses its second driver.
 - **Size:** `s-2vcpu-4gb` in `fra1`, $24 a month with 4 TB of traffic. Positions for 20 cabs, full day and night, are about 0.3 TB; the cars around them add about as much again, and twice that with 40.
@@ -57,6 +57,7 @@ One droplet, Docker Compose, four containers, and twice as many of `web` and `ci
 | `hit car`, `walk [[x, z, heading, speed], …]`, `tail` | the cars around, 10 a second; `tail` |
 | `talk`, `over`, voice | `air {licence}`, voice |
 | `radio on/off`, `mute licence` | `out {why}`, `settings` |
+| `dial on/off`, `heard at` | `ad {at, in, hash, secs, gain}` |
 
 - **Who is who:** the signed `tarifas` cookie we already have. `/play/join` gives one to new players before the socket opens. The server checks `Origin`, the size of messages and how many arrive.
 - **One licence per player.** A second tab takes over from the first.
@@ -155,6 +156,15 @@ In Greek it is **ο ασύρματος**. «Ραδιόφωνο» is already the 
 - **Three ways to be rid of it:** choose «Χωρίς ασύρματο» before starting, switch it off at any time (the server then stops sending), or mute one driver.
 - **Nothing is recorded.** If three drivers mute the same one, that one is off the air for 10 minutes without anybody having to watch. An admin can take somebody off the air for a day, or switch the whole thing off, which works at once.
 
+## Adverts on the car's radio
+
+The one with the music. An admin uploads a recording in `/admin/radio`, says how often it plays and switches it on, or plays it at once by hand.
+
+- **Everybody hears the same one at the same moment.** The page says when its radio is on (`dial`). `server/adverts.ts` picks the advert and tells those pages 6 seconds before its first word, so that they can fetch it. Who turns the radio on in the middle hears the rest.
+- **The page does the rest** (`src/game/onair.js`): the station goes down within a second, the advert plays, and the station comes back.
+- **Between two that the clock starts are at least 3 minutes,** and nothing starts before some radio has been on for 20 seconds. If nobody listens nothing goes out, and nothing is counted.
+- **Counted as heard** is what a page has played from the first word to the last, with nobody talking over it for more than a fifth of the time. `airings` has every time one went out, `hearings` who heard it whole. A new city server reads from there when each was last on.
+
 ## The black screen
 
 Shown before every first shift, and again whenever the radio has been switched on since. Drafts:
@@ -187,7 +197,7 @@ The waiting room is the same screen with the place, the ETA and a live map of th
 
 ## Admin
 
-A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
+A tab «Πόλη»: licences (1 to 50; fewer than are driving throws nobody out), how many drive and wait, and who is driving, with a button that takes the licence away. The web asks the city for that with signed requests (`lib/city.ts`), which do not get in from outside. The same way «Ραδιόφωνο» asks how many radios are on, and has an advert played at once. With the radio come its switch, off by default, and a button that takes it from one driver; with the ETA, how good it was.
 
 One new table, `settings (key, value)`. A change reaches the city server at once through Postgres `LISTEN`.
 

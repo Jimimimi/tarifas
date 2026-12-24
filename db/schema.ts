@@ -188,3 +188,31 @@ export const ads = pgTable('ads', {
   createdAt: now('created_at'),
   updatedAt: now('updated_at'),
 }, (t) => [index('ads_hash').on(t.hash)]);
+
+/** Adverts for the cars' radios, set up in /admin/radio. See lib/radio.ts. */
+export const radioAds = pgTable('radio_ads', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  on: boolean('playing').notNull().default(false),
+  every: integer().notNull(), // minutes
+  secs: real().notNull(),
+  gain: real().notNull().default(1), // makes it as loud as the others
+  hash: text().notNull(), // of the recording: its address changes with it
+  sound: bytes().notNull(),
+  createdAt: now('created_at'),
+  updatedAt: now('updated_at'),
+}, (t) => [index('radio_ads_hash').on(t.hash)]);
+
+/** Every time one went out (server/adverts.ts). */
+export const airings = pgTable('airings', {
+  at: timestamp({ withTimezone: true }).primaryKey(), // its first word: there is only ever one on air, so pages and city server call it by this
+  adId: text('ad_id').notNull().references(() => radioAds.id, { onDelete: 'cascade' }),
+  byHand: boolean('by_hand').notNull().default(false),
+  radios: integer().notNull(), // how many were on
+}, (t) => [index('airings_ad').on(t.adId)]);
+
+/** And everybody who heard it from beginning to end. */
+export const hearings = pgTable('hearings', {
+  at: timestamp({ withTimezone: true }).notNull().references(() => airings.at, { onDelete: 'cascade' }),
+  playerId: uuid('player_id').notNull().references(() => players.id, { onDelete: 'cascade' }),
+}, (t) => [primaryKey({ columns: [t.at, t.playerId] }), index('hearings_player').on(t.playerId)]);

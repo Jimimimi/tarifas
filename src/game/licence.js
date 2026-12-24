@@ -146,7 +146,9 @@ export class Licence {
       return this.paint();
     }
     if (m.t === 'offer') return this.offer(m);
+    if (m.t === 'ad') return g.onair.hear(m);
     if (m.t === 'seat' || m.t === 'back') {
+      this.dial = false; // whoever has just let us in knows nothing of our radio
       if (m.t === 'back' && this.state !== 'drive' && !this.moved) this.go(this.at || (m.at ? { x: m.at[0], z: m.at[1], h: m.at[2] } : null)); // the page was loaded again meanwhile
       return this.drive(m.licence, m.t === 'back');
     }
@@ -266,6 +268,7 @@ export class Licence {
     this.extra?.update();
     if (this.state !== 'drive' || !this.started || !this.line.up) return;
     if (record.input > this.alive && now - this.alive > ALIVE) (this.alive = now), this.line.say({ t: 'alive' });
+    if (sound.dialAt >= 0 !== this.dial) this.line.say({ t: 'dial', on: (this.dial = !this.dial) }); // the car's radio: who has it on hears the adverts
     if (now - this.said < EVERY) return;
     this.said = now;
     const turn = Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0;

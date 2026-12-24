@@ -30,6 +30,7 @@ import { LEVEL, LEVELS, lower, restart } from './level.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
+import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
@@ -216,9 +217,13 @@ else atSyntagma();
 
 // ---- controls
 const keys = new Set();
+let station = null;
+const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state);
+const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: face, note: (...a) => record.note(...a) }));
 const tune = (to) => sound.dial((st, state) => {
   if (state !== 'tuning') record.note('radio', st ? st.name : 'off');
-  cabin.drawRadio(st, state);
+  station = { st, state };
+  face();
   hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
 }, to);
 const nextStation = () => tune();

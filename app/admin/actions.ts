@@ -8,14 +8,16 @@ import { friends, prompts, rides } from '@/db/schema';
 import { KINDS, SPANS, allow as allowPass, drop as dropPass, give, shown } from '@/lib/codes';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
 import { divide, hangUp, light, takeDown } from '@/lib/ads';
-import { putOut } from '@/lib/city';
+import { broadcast, putOut } from '@/lib/city';
 import { db } from '@/lib/db';
 import { count, shut } from '@/lib/guard';
 import { generate } from '@/lib/generate';
 import { refresh } from '@/lib/news';
 import { voiced } from '@/lib/prompts';
+import { drop as dropAd, keep, turnOn } from '@/lib/radio';
 import { MOST, settle, settled } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
+import { LIMIT as HEAVY } from '@/src/game/onair.js';
 import { LIMIT, MOST as PANELS } from '@/src/world/posters.js';
 
 export type Told = { ok?: string; error?: string } | null;
@@ -207,4 +209,32 @@ export async function unhang(f: FormData) {
   await requireAdmin();
   await takeDown(text(f, 'id', 20));
   revalidatePath('/admin/ads');
+}
+
+/** An advert for the car radio, new or changed. */
+export async function radioAd(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const file = f.get('sound'), sent = file instanceof File && file.size > 0 ? file : null, was = text(f, 'id', 20);
+  const error = await keep({ id: was || undefined, name: text(f, 'name', 60), every: +text(f, 'every', 9), gain: +text(f, 'gain', 24), sound: sent ? Buffer.from(await sent.slice(0, HEAVY + 1).arrayBuffer()) : undefined });
+  revalidatePath('/admin/radio');
+  return error ? { error } : { ok: was ? 'Αποθηκεύτηκε.' : 'Ανέβηκε, και είναι σβηστή. Ακούστε την και ανάψτε την.' };
+}
+export async function switchRadio(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  await turnOn(text(f, 'id', 20), text(f, 'to') === 'on');
+  revalidatePath('/admin/radio');
+  return null;
+}
+export async function dropRadio(f: FormData) {
+  await requireAdmin();
+  await dropAd(text(f, 'id', 20));
+  revalidatePath('/admin/radio');
+}
+/** By hand: on every radio that is on, whatever the clock says. */
+export async function broadcastAd(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const r = await broadcast(text(f, 'id', 20)).catch((e) => (console.warn('[admin] radio:', (e as Error).message), undefined));
+  revalidatePath('/admin/radio');
+  if (!r) return { error: r === null ? 'Δεν υπάρχει πια.' : 'Ο διακομιστής της πόλης δεν απαντάει. Δοκιμάστε ξανά σε λίγο.' };
+  return r.radios ? { ok: `Παίζει σε ${r.secs} δευτερόλεπτα, σε ${r.radios === 1 ? '1 ραδιόφωνο' : `${r.radios} ραδιόφωνα`}.` } : { error: 'Κανείς δεν έχει ανοιχτό το ραδιόφωνο αυτή τη στιγμή.' };
 }

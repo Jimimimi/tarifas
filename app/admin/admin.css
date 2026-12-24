@@ -124,7 +124,7 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space:
 .item p { max-width: 74ch; text-wrap: pretty; }
 .item .q { font-size: 17px; line-height: 1.4; font-weight: 500; }
 .item.off .q { color: var(--soft); }
-.item .act { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.item .act { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: flex-end; }
 .item details { grid-column: 1 / -1; }
 .item details[open] > .form { padding: 16px 0 8px; max-width: 640px; }
 .item summary { font-size: 14px; color: var(--soft); width: max-content; }
