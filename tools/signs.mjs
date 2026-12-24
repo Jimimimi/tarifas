@@ -18,6 +18,11 @@ const PLACES = here({ athens: {
   kavala: ['Καβάλα', 'Kavala', 23.40, 40.72, /^Καβάλα/], harbour: ['Λιμάνι', 'Port', 22.9270, 40.6360, /^Λιμ[άε]/], station: ['Σιδ. Σταθμός', 'Railway Station', 22.9292, 40.6451, /Σταθμός/], kalamaria: ['Καλαμαριά', 'Kalamaria', 22.9530, 40.5820, /^Καλαμαριά/],
   thermi: ['Θέρμη', 'Thermi', 23.0200, 40.5470, /^Θέρμη/], panorama: ['Πανόραμα', 'Panorama', 23.0310, 40.5880, /^Πανόραμα/], toumba: ['Τούμπα', 'Toumba', 22.9750, 40.6150, /Τούμπα/], sykies: ['Συκιές', 'Sykies', 22.9500, 40.6480, /^Συκιές/],
   evosmos: ['Εύοσμος', 'Evosmos', 22.9080, 40.6690, /^Εύοσμος/], stavroupoli: ['Σταυρούπολη', 'Stavroupoli', 22.9330, 40.6680, /^Σταυρούπ/], anopoli: ['Άνω Πόλη', 'Ano Poli', 22.9560, 40.6410, /^(Άνω Πόλη|Κάστρα)/], fair: ['ΔΕΘ', 'Int. Fair', 22.9560, 40.6280, /^ΔΕΘ/],
+}, patras: {
+  centre: ['Κέντρο', 'Centre', 21.7351, 38.2462, /^(Πάτρα|Κέντρο)$/], athens: ['Αθήνα', 'Athina', 21.99, 38.30, /^[ΑA]θήνα|^Κόρινθος/], pyrgos: ['Πύργος', 'Pyrgos', 21.60, 38.16, /^Πύργος/], ioannina: ['Ιωάννινα', 'Ioannina', 21.7720, 38.3330, /^(Ιωάννινα|Αγρίνιο|Αντίρριο)/],
+  bridge: ['Γέφυρα Ρίου', 'Rio Bridge', 21.7760, 38.3120, /[Γγ][έε]φυρα/], rio: ['Ρίο', 'Rio', 21.7850, 38.3010, /^(Ρίο|Pio)$/], ferry: ['Ρίο - Πορθμείο', 'Rio Ferry', 21.7780, 38.3080, /Πορθμείο/], university: ['Πανεπιστήμιο', 'University', 21.7870, 38.2890, /^Πανεπιστήμιο/],
+  hospital: ['Νοσοκομείο', 'Hospital', 21.7955, 38.2950, /Νοσοκομείο/], south: ['Νότιος Λιμένας', 'South Port', 21.7210, 38.2260, /Νότιος/], north: ['Λιμάνι', 'Port', 21.7310, 38.2490, /^Λιμ|Βόρειος/], station: ['Σιδ. Σταθμός', 'Railway Station', 21.7351, 38.2499, /Σταθμός/],
+  castle: ['Κάστρο', 'Castle', 21.7416, 38.2449, /^Κάστρο/], eglykada: ['Εγλυκάδα', 'Eglykada', 21.7570, 38.2330, /^Εγλυκάδα/], stadium: ['Στάδιο', 'Stadium', 21.7520, 38.2218, /^(Παμπελοπ|Στάδιο)/], claus: ['Σαραβάλι', 'Saravali', 21.7620, 38.2000, /^Σαραβάλι|Κλάους/],
 } });
 for (const p of Object.values(PLACES)) p.at = [G.toX(p[2]), G.toZ(p[3])];
 
@@ -32,6 +37,11 @@ const AVENUES = here({ athens: [
   [/^Αγίου Δημητρίου$/, 'anopoli station centre'], [/^Μοναστηρίου$/, 'athens evosmos station'], [/^26ης Οκτωβρίου$/, 'athens harbour centre'], [/^Λαγκαδά$|^Μίκη Θεοδωράκη$/, 'stavroupoli kavala centre'], [/Περιφερειακή/, 'kavala airport chalkidiki athens'], [/Καραμανλή$/, 'airport thermi centre'],
   [/^Παπαναστασίου$|Παπαναστασίου$/, 'airport thermi centre'], [/^Γρηγορίου Λαμπράκη$/, 'toumba fair'], [/^(Παπάφη|Κατσιμίδη)$/, 'toumba centre'], [/Νέα Μουδανιά$/, 'airport chalkidiki centre'], [/^Εθνικής Αντιστάσεως$/, 'airport kalamaria centre'], [/^(Θεμιστοκλή Σοφούλη|Πόντου)$/, 'kalamaria centre'],
   [/^Επταπυργίου$/, 'anopoli sykies centre'], [/^Γ' Σεπτεμβρίου$/, 'fair toumba'], [/^Παλαιού Σταθμού$/, 'athens centre'], [/^Βούλγαρη$/, 'airport kalamaria toumba'], [/^Ανδρέα Παπανδρέου$/, 'stavroupoli sykies centre'], [/^Γιαννιτσών$/, 'athens centre'],
+], patras: [
+  [/^Κορίνθου$/, 'pyrgos centre station'], [/^Κανακάρη/, 'athens rio castle'], [/^Όθωνος-Αμαλίας$/, 'north south pyrgos'], [/^Ακτή Δυμαίων$/, 'south pyrgos centre'], [/^Γούναρη$/, 'castle pyrgos centre'], [/^Ηρώων Πολυτεχνείου$/, 'rio ferry centre'],
+  [/^Παναγιώτη Κανελλόπουλου$/, 'rio university athens centre'], [/^Πανεπιστημίου$/, 'university hospital athens centre'], [/^Αθηνών$/, 'athens rio centre'], [/^Ελευθερίου Βενιζέλου$/, 'pyrgos athens south centre'], [/^Περιμετρική/, 'athens pyrgos ioannina centre'],
+  [/^Κορίνθου - Πατρών$/, 'athens centre'], [/^Μικρής Περιμετρικής$/, 'athens pyrgos castle'], [/^Πατρών Κλάους$/, 'claus stadium centre'], [/^Ακρωτηρίου$/, 'pyrgos centre'], [/^Γεωργίου Παπανδρέου$/, 'eglykada centre'], [/^Ιπποκράτους$/, 'hospital university athens'],
+  [/^Εγνατίας$|^Σώμερσετ$|^Ποσειδώνος$/, 'ferry bridge centre'], [/^Ι[όο]ν[ίι]α Οδός$/, 'ioannina bridge rio'], [/^Εγλυκάδος$/, 'eglykada centre'],
 ] });
 
 const along = (pts, d) => {

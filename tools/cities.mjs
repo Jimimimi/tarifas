@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  patras: {
+    id: 'patras', el: 'Πάτρα', in: 'στην Πάτρα', the: 'η Πάτρα', of: 'της Πάτρας', real: 'στην αληθινή Πάτρα', en: 'Patras',
+    lat: 38.2462, lon: 21.7351, // Georgiou I Square, in front of the Apollon theatre
+    x0: -2000, z0: -7750, ncx: 30, ncz: 43, // from the new port in the south along the shore to Rio, where the bridge begins
+    map: 'map-patras', raw: 'data/patras',
+    relation: 2182851, box: { s: 38.213, w: 21.708, n: 38.320, e: 21.803 },
+    around: { s: 37.95, w: 21.25, n: 38.65, e: 22.20 }, peak: 3000,
+    start: [-10, 62, /Κορίνθου/],
+    picture: { x: -3800, z: -7800, size: 11200 },
+    lights: 5000,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */
