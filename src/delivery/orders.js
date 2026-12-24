@@ -11,6 +11,7 @@ const euro = (v) => v.toFixed(2).replace('.', ',') + ' €';
 const DOORS = ['Το κουδούνι δεν δουλεύει, κατεβαίνω', 'Μη χτυπήσετε, κοιμάται το μωρό', 'Απέναντι από το περίπτερο', 'Έχετε ρέστα από πενηντάρικο;', 'Αν γαβγίζει, δεν δαγκώνει', 'Γρήγορα, αρχίζει ο αγώνας'];
 const REACH = 13, STOP = 0.7; // metres and m/s: near enough, and standing
 const PACE = 7, SPARE = 75; // m/s that the app counts on, and seconds on top
+const OPEN = 900; // seconds that the street of a shop or a door has to stay open: longer than an order takes
 const PATIENCE = 20; // seconds that an offer stays
 
 export class Orders {
@@ -26,7 +27,7 @@ export class Orders {
     const { nav, people } = this.g, P = nav.places.addresses;
     for (let k = 0; k < 3000; k++) {
       const [name, number, x, z, i, px, pz] = pick(P), d = Math.hypot(x / 10 - from.x, z / 10 - from.z), e = nav.edges[i];
-      if (d < min || d > max || e.cls > 5 || e.cls < 2) continue;
+      if (d < min || d > max || e.cls > 5 || e.cls < 2 || nav.shut.off(e, OPEN)) continue;
       const hit = nav.nearest(x / 10, z / 10, 25, (o) => o === e);
       if (!hit) continue;
       const [ax, az, dx, dz] = nav.at(e, hit.s, 1), side = (pz / 10 - az) * dx - (px / 10 - ax) * dz > 0 ? 1 : -1, [wx, wz] = people.side(e, hit.s, side, 0.5);
@@ -101,6 +102,7 @@ export class Orders {
     if (O?.left !== undefined) O.left -= dt;
     if (O?.on) harm(O, this.g.car, dt);
     this[this.state](dt, O);
+    this.g.fares.detour.update(dt); // says which street is closed, and why
     this.walkOff(dt);
     this.phone.update(dt, () => this.screen());
   }
