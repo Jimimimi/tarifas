@@ -6,8 +6,10 @@ import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
 import { CITY } from './cities.mjs';
+import { TOWN } from './towns.mjs';
 import { LANE, MULBERRY, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
+import { FIELD } from './country.mjs';
 import { graves } from './cemetery.mjs';
 import { BOARD } from './signs.mjs';
 import { fitted, place } from './rail.mjs';
@@ -252,7 +254,7 @@ function build(c) {
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
-  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
+  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1, FIELD]]]) {
     const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
     if (!ps.length) continue;
     const shape = op(ctDifference, op(ctUnion, ps), used);
@@ -499,7 +501,7 @@ function build(c) {
   for (const { x, z, dx, dz, hw } of c.crossings)
     for (let l = -hw + 0.5; l <= hw - 0.4; l += 1) line(x - dz * l - dx * 1.5, z + dx * l - dz * 1.5, x - dz * l + dx * 1.5, z + dx * l + dz * 1.5, 0.5, 0);
   for (const l of c.stopLines) line(...l, 0.4, 0);
-  const open = c.parks.filter((p) => p.kind === 3 || p.kind === 4), bare = (x, z) => open.some((p) => G.pointInRing(x, z, p.ring)); // water, playing fields
+  const open = c.parks.filter((p) => p.kind === 3 || p.kind === 4), bare = (x, z) => open.some((p) => G.pointInRing(x, z, p.ring)) || !!TOWN.bare?.(x, z); // water, playing fields, a river's bed
   for (const [x, z, kind] of c.trees)
     if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && !bare(x, z) && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), kind, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
   // oleanders on the medians

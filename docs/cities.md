@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has three: Athens (`athens`), Thessaloniki (`thessaloniki`) and Xanthi (`xanthi`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -30,7 +30,7 @@ The map is part of the project: the site cannot be built without it. The first d
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
 2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/xanthi.mjs` for Xanthi, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
@@ -44,3 +44,10 @@ Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contri
 - Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
 - Its local radio stations: only the ones heard in the whole country play.
 - Closed streets: the street markets and the marches (`src/game/shut.js`) are only in Athens.
+
+## Xanthi
+
+- OpenStreetMap has about 600 of its houses. The other 9,600 or so come from Overture Maps (building footprints by Microsoft, ODbL), as `building=yes` ways in a second tile, `data/xanthi/tile_1_0.json`, without those that OpenStreetMap has already. `credit` in `tools/cities.mjs` names the source on the map.
+- `country: true` in `tools/towns.mjs` makes everything away from the houses grass instead of paving (`tools/country.mjs`), `woods` adds the slopes of the gorge.
+- The Kosynthos is one line in the map data. `tools/kosynthos.mjs` holds that line, where its bridges are and how high the bed lies; `src/world/xanthi.js` lays stones and water in it. A road over the river lies on a dam with arches, not on a real bridge.
+- It has no recorded voices, local radio or closed streets either.

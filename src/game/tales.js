@@ -76,8 +76,27 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  xanthi: {
+    greek: [
+      { id: 'xa-clock', el: 'Το ρολόι της πλατείας σήμερα πάει πέντε λεπτά μπροστά. Ποιος το πειράζει;', en: 'The clock on the square is five minutes fast today. Who keeps touching it?', go: ['Ανεβαίνει κάποιος κάθε νύχτα και…', 'Somebody climbs up every night and…'] },
+      { id: 'xa-tobacco', el: 'Στις παλιές καπναποθήκες, τη νύχτα, ανάβει ένα φως. Τι κάνουν εκεί μέσα;', en: 'There is a light in the old tobacco warehouses at night. What are they doing in there?', go: ['Βρήκαν ένα δέμα καπνό του 1912, και μέσα…', 'They found a bale of tobacco from 1912, and inside it…'] },
+      { id: 'xa-tzaros', el: 'Τον Τζάρο τον καίμε κάθε χρόνο στις Αποκριές. Κι αυτός πάλι εδώ είναι. Πώς γίνεται;', en: 'Every carnival we burn the Tzaros. And every year he is back. How is that possible?', go: ['Αυτός που καίμε δεν είναι ο αληθινός. Ο αληθινός…', 'The one we burn is not the real one. The real one…'] },
+      { id: 'xa-river', el: 'Ο Κόσυνθος το καλοκαίρι πού πάει; Μένουν μόνο οι πέτρες.', en: 'Where does the Kosynthos go in summer? Only the stones are left.', go: ['Τον νοικιάζουν στη…', 'They rent it out to…'] },
+      { id: 'xa-karioka', el: 'Η συνταγή της καριόκας, η σωστή, σε ποιο συρτάρι είναι κλειδωμένη;', en: 'The recipe for the karioka, the real one: which drawer is it locked in?', go: ['Την ξέρουν δύο ζαχαροπλάστες που δεν μιλιούνται…', 'Two confectioners know it, and they are not on speaking terms…'] },
+      { id: 'xa-colours', el: 'Χίλια χρώματα, λέει, έχει η πόλη. Ποιος κάθισε και τα μέτρησε;', en: 'A thousand colours, they say this town has. Who sat down and counted them?', go: ['Εγώ έφτασα μέχρι τα εννιακόσια ενενήντα εννιά, και τότε…', 'I got as far as nine hundred and ninety-nine, and then…'] },
+      { id: 'xa-mansion', el: 'Στα αρχοντικά, πίσω από τις τοιχογραφίες, λένε ότι υπάρχει πέρασμα. Αληθεύει;', en: 'They say there is a passage behind the wall paintings in the mansions. Is it true?', go: ['Βγάζει κατευθείαν στο μοναστήρι, αλλά στη μέση…', 'It comes out right at the monastery, but halfway along…'] },
+      { id: 'xa-students', el: 'Οι φοιτητές του Πολυτεχνείου, εκεί στα Κιμμέρια, τι χτίζουν στα κρυφά;', en: 'The engineering students out at Kimmeria: what are they building in secret?', go: ['Μια γέφυρα που δεν τελειώνει πουθενά, γιατί…', 'A bridge that ends nowhere, because…'] },
+      { id: 'xa-forest', el: 'Στο δάσος πάνω από τα μοναστήρια κάποιος σφυρίζει τα βράδια. Τον έχετε ακούσει;', en: 'Someone whistles at night in the woods above the monasteries. Have you heard him?', go: ['Μια φορά τον πήρα κούρσα, και στο κάθισμα άφησε…', 'I once had him as a fare, and on the seat he left…'] },
+      { id: 'xa-love', el: 'Έχει γεννηθεί ποτέ κανένας έρωτας μέσα σε αυτό το ταξί;', en: 'Has anyone ever fallen in love in this cab?', go: ['Μπήκαν δύο άγνωστοι στο Ρολόι, και μέχρι την Παλιά Πόλη…', 'Two strangers got in at the clock, and by the Old Town…'] },
+    ],
+    tourist: [
+      { id: 'xa-e1', en: 'Who lived in all these enormous houses?', el: 'Ποιοι έμεναν σε όλα αυτά τα τεράστια σπίτια;', go: ['Καπνέμποροι. Αλλά ο ένας από αυτούς…', 'Tobacco merchants. But one of them…'] },
+      { id: 'xa-e2', en: 'Are those monasteries up on the hill? What do they see from there?', el: 'Μοναστήρια είναι αυτά στον λόφο; Τι βλέπουν από εκεί;', go: ['Βλέπουν τα πάντα. Μια φορά με πήραν τηλέφωνο…', 'They see everything. Once they rang me up…'] },
+      { id: 'xa-e3', en: 'Is there anything under these cobbled streets?', el: 'Υπάρχει τίποτα κάτω από αυτά τα καλντερίμια;', go: ['Κάτω από αυτή την πέτρα ακριβώς…', 'Right under this very stone…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, xanthi: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

@@ -52,6 +52,14 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], xanthi: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, όλη η πόλη μύριζε καπνό.', 'In my day, my child, the whole town smelled of tobacco.'], ['Τον καλό, τον μπασμά. Όχι αυτά τα ηλεκτρονικά.', 'The good kind, the basma. Not these electronic things.']] },
+    { id: 'bazaar', say: [['Σάββατο, παζάρι. Μην περάσετε από κει, θα βγούμε Τρίτη.', "Saturday means the bazaar. Don't go that way, we'd be out by Tuesday."]], ask: [
+      [['Θέλω κι εγώ ντομάτες.', 'I need tomatoes myself.'], [['Τότε πάρτε και για μένα δυο κιλά.', 'Then get me two kilos as well.']], 1],
+      [['Ξέρω εγώ από πού θα πάω.', 'I know which way to go.'], [['Αυτό είπε και ο προηγούμενος. Τον ψάχνουν.', 'So did the last one. They are still looking for him.']], 1]] },
+    { id: 'karioka', say: [['Καριόκα ή σουτζούκ λουκούμ; Προσέξτε τι θα πείτε.', 'Karioka or soutzouk loukoum? Careful what you answer.']], ask: [
+      [['Καριόκα. Πάντα.', 'Karioka. Always.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
+      [['Και τα δύο.', 'Both.'], [['Βλέπω έναν άνθρωπο με εμπειρία.', 'I can see you have done this before.']], 1]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +113,13 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], xanthi: [
+    { id: 'xclock', when: near(/clock tower/, 260), say: [['Το ρολόι ήταν δίπλα σε τζαμί. Το τζαμί κάηκε, το ρολόι έμεινε.', 'The clock stood next to a mosque. The mosque burned down, the clock stayed.'], ['Από τότε δίνουμε όλοι ραντεβού εδώ, και όλοι αργούμε.', 'We have all arranged to meet here ever since, and we are all late.']] },
+    { id: 'xoldtown', when: near(/Old Town|Folklore|Metropolis/, 330), say: [['Ένα σπίτι στην Παλιά Πόλη, λένε, βάφεται σε όποιο χρώμα θέλεις.', 'You can paint a house in the Old Town any colour you like, they say.'], ['Αρκεί να το εγκρίνουν τρεις επιτροπές.', 'As long as three committees approve.']] },
+    { id: 'xmansion', when: near(/Folklore/, 260), say: [['Βλέπετε το διπλό αρχοντικό; Δύο αδέλφια, δύο ίδια σπίτια, για να μη μαλώνουν.', 'See the double mansion? Two brothers, two identical houses, so they would not fight.'], ['Εμείς με τον αδελφό μου μοιραστήκαμε ένα γκαράζ. Δεν μιλιόμαστε.', 'My brother and I shared a garage. We are not speaking.']] },
+    { id: 'xtobacco', old: true, when: near(/tobacco/, 330), say: [['Στις καπναποθήκες δούλευε η γιαγιά μου. Χιλιάδες κόσμος, κάθε πρωί.', 'My grandmother worked in the tobacco warehouses. Thousands of people, every morning.'], ['Τώρα δουλεύουν μόνο τα περιστέρια.', 'Now only the pigeons work there.']] },
+    { id: 'xriver', when: near(/Samakov|Kosynthos/, 320), say: [['Αυτός είναι ο Κόσυνθος. Μη γελάτε. Τον χειμώνα γίνεται ποτάμι.', "That's the Kosynthos. Don't laugh. In winter it becomes a river."]] },
+    { id: 'xmonastery', when: near(/monastery/i, 420), say: [['Από την Αρχαγγελιώτισσα βλέπεις όλο τον κάμπο, μέχρι τη θάλασσα.', 'From the Archangeliotissa you can see the whole plain, down to the sea.'], ['Εγώ βλέπω πάντα πού έχω αφήσει το αυτοκίνητο. Λάθος, συνήθως.', 'I always see where I left my car. In the wrong place, usually.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +135,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], xanthi: [
+    { id: 't1', say: [['Συγγνώμη, όλα αυτά τα σπίτια… ποιος διάλεξε τα χρώματα;', 'Excuse me, all these houses… who chose the colours?']], ask: [
+      [['Οι καπνέμποροι. Με μεγάλο πορτοφόλι.', 'The tobacco merchants. With a big wallet.'], [['Και με μεγάλο κουτί μπογιές.', 'And a big box of paints.']], 1],
+      [['Η πεθερά μου.', 'My mother-in-law.'], [['Χαχα! Έχει πολύ θάρρος η κυρία.', 'Haha! A very brave lady.']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],
