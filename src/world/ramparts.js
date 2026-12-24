@@ -16,7 +16,7 @@ const MASONRY = /* glsl */ `
   float near = 1. - smoothstep(.04, .3, fwidth(q.y)), own = fract(sin(dot(vec2(floor(across), course), vec2(12.9898, 78.233))) * 43758.5);
   float gapS = smoothstep(.0, .11, min(st.x, 1. - st.x)) * smoothstep(.0, .15, min(st.y, 1. - st.y)), gapB = smoothstep(.0, .22, min(br.y, 1. - br.y));
   vec3 n1 = texture2D(tNoise, vWall * .031).rgb;
-  vec3 stone = mix(vec3(.50, .43, .33), vec3(.70, .63, .50), mix(.5, own, near)), brick = mix(vec3(.40, .21, .14), vec3(.52, .30, .20), fract(own * 7.3));
+  vec3 stone = mix(vec3(.50, .43, .33), vec3(.70, .63, .50), mix(.5, own, near)), brick = mix(vec3(.38, .25, .18), vec3(.50, .35, .26), fract(own * 7.3));
   vec3 wall = mix(stone * mix(1., mix(.62, 1., gapS), near), brick * mix(1., mix(.75, 1., gapB), near), band * smoothstep(.3, .45, n1.r) * vKind);
   // weather: dark streaks from above, grass and damp at the foot
   wall *= mix(.72, 1.12, n1.g) * mix(.8, 1., smoothstep(0., 1.4, vWall.y));

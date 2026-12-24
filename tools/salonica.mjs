@@ -52,7 +52,7 @@ function whiteTower(S) {
 
 /** The Rotunda of Galerius, 306: a drum of brick six metres thick under a shallow tiled cone, and the only minaret left in town. */
 function rotunda(S) {
-  const [x, z] = [1020.9, -124.7], o = { pat: [ROUGH, 0.9, 0.35], flood: 0.7, lit: 0 }, wall = 0xbd8d6d;
+  const [x, z] = [1020.9, -124.7], o = { pat: [ROUGH, 0.9, 0.35], flood: 0.7, lit: 0 }, wall = 0xb4967c;
   S.prism(circle(x, z, 18.6, 40), 0, 2.2, RUBBLE, o);
   S.prism(circle(x, z, 18.2, 40), 2.2, 15.2, wall, { ...o, roof: 0xa8674c });
   for (let k = 0; k < 8; k++) {
@@ -82,7 +82,7 @@ function rotunda(S) {
 
 /** The Arch of Galerius, 303, "Kamara": two piers with their marble pictures, a brick arch between them, and what is left of a third. */
 function kamara(S) {
-  const F = S.face([938.7, -5.3], [923.4, 15.1], [945, 20]), L = 25.6, m = 11.2, D = [-5.6, 0], o = { pat: [ROUGH, 0.8, 0.34], flood: 0.95, lit: 0 }, relief = 0xc9c0b0, brick = 0xb07a5c;
+  const F = S.face([938.7, -5.3], [923.4, 15.1], [945, 20]), L = 25.6, m = 11.2, D = [-5.6, 0], o = { pat: [ROUGH, 0.8, 0.34], flood: 0.95, lit: 0 }, relief = 0xc9c0b0, brick = 0xa98d78;
   S.y = Math.min(S.H(941, -8.6), S.H(921, 8.6)) + 0.1;
   const pier = (u0, u1, top, stone = 6.4) => {
     F.box(u0 - 0.25, u1 + 0.25, D[0] - 0.25, D[1] + 0.25, 0, 1.3, 0xd6cfc0, { flood: 0.9 });
@@ -353,7 +353,7 @@ const customs = (S, own) => {
 const W = [0xf0e2c6, 0xf4ead4, 0xecdcbc, 0xf2dfbe], front = (ids, k = 0) => ids.map((id, i) => ['Αριστοτέλους', [id], hebrard({ wall: W[(i + k) % 4] })]);
 /** Name, footprints it replaces, recipe; and an outline for what the map does not count among the buildings. */
 export const SALONICA = [
-  ['Λευκός Πύργος', ['w730026417'], whiteTower],
+  ['Λευκός Πύργος', [], whiteTower, circle(641.3, 652.2, 11.4, 24)],
   ['Ροτόντα', ['w59559434'], rotunda],
   ['Καμάρα', [], kamara, [[941.1, -8.6], [936.3, -12.1], [920.9, 8.6], [925.8, 12.2]]],
   ['Electra Palace', ['w144215746'], hebrard({ sea: true, name: 'ELECTRA PALACE' })],

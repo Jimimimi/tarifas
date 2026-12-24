@@ -17,6 +17,7 @@ const RIPPLES = /* glsl */ `
   o += (a * .16 + b * .13) * (.35 + 1.3 * gust) / (1. + far * 2.5);
   normal = normalize((viewMatrix * vec4(o.x, 1., o.y, 0.)).xyz);`;
 
+/** It mirrors the sky alone: the light that is kept for streets ends a few steps from the quay. */
 function water(rings, mats) {
   const pos = [], idx = [];
   // islands turn the other way round
@@ -38,7 +39,7 @@ function water(rings, mats) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, mats.lit('sea', new THREE.MeshStandardMaterial({ color: 0x16353f, roughness: 0.13, metalness: 0.02 }), (s) => {
+  const m = new THREE.Mesh(g, mats.lit('sea', new THREE.MeshStandardMaterial({ color: 0x16353f, roughness: 0.13, metalness: 0.02, defines: { STANDARD: '', AMBIENT_READ: '' } }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = position;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uTime; uniform sampler2D tNoise; varying vec3 vSea;')
