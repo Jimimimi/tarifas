@@ -273,6 +273,12 @@ export class Hud {
     if (!name) return;
     this.plate.innerHTML = `<b>${esc(name[0])}</b>`;
   }
+  /** The year turns: the last ten seconds one after the other, 0 for the wish, null for nothing. */
+  turn(n) {
+    this.tn ??= this.root.appendChild(el('div', 'turn'));
+    if (n !== null) (this.tn.textContent = n || 'Καλή χρονιά!'), this.tn.classList.toggle('wish', !n);
+    this.tn.classList.toggle('on', n !== null);
+  }
   toast(text, secs = 2.6) {
     this.to ??= this.root.appendChild(el('div', 'toast'));
     this.to.textContent = text;
@@ -373,7 +379,8 @@ export class Hud {
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
-        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i>Οι πελάτες σάς ακούν και απαντούν. Για 24 ώρες, χωρίς ουρά, με μικρόφωνο.</i></span><em class="price"></em></button><p class="wrong" role="status"></p></section>
+        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i>Μιλάτε στο μικρόφωνο και οι πελάτες απαντούν. Όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</i></span><em><span class="price"></span><small>24 ώρες</small><small>χωρίς ουρά</small></em>
+          <span class="tells"><span><q>Δεν ξέρω, δεν ασχολούμαι.</q><strong><span>τιπ </span>×0</strong></span><span><q>Ένας μουστακαλής μού έπιασε το μπούτι!</q><strong><span>τιπ </span>×3</strong></span></span></button><p class="wrong" role="status"></p></section>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
           <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
           <p class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>

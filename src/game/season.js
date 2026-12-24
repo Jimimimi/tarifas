@@ -54,22 +54,22 @@ function random(seed) {
   };
 }
 export const KINDS = ['ball', 'willow', 'ring', 'palm', 'crackle'];
-const HUES = [[1, 0.24, 0.16], [1, 0.72, 0.28], [0.3, 1, 0.42], [0.32, 0.55, 1], [0.86, 0.36, 1], [1, 0.95, 0.85], [0.3, 0.95, 1]];
+const HUES = [[1, 0.24, 0.16], [1, 0.72, 0.28], [0.3, 1, 0.42], [0.32, 0.55, 1], [0.86, 0.36, 1], [1, 0.42, 0.68], [0.3, 0.95, 1]];
 /** Every shell of the night: when it leaves the hill (seconds after midnight), how long it climbs, where it bursts, and what it becomes. Always the same list. */
 export const SHELLS = (() => {
   const r = random(2412), out = [], add = (at, k, big = 1) => {
     const [x, z, top] = HILLS[k], up = 1.7 + r() * 0.9, kind = KINDS[Math.floor(r() * KINDS.length)], hue = HUES[Math.floor(r() * HUES.length)];
     const from = [x + (r() - 0.5) * 60, top, z + (r() - 0.5) * 60];
-    out.push({ at, up, hill: k, from, to: [from[0] + (r() - 0.5) * 130, top + 90 + r() * 170, from[2] + (r() - 0.5) * 130], kind, hue, hue2: HUES[Math.floor(r() * HUES.length)], size: (46 + r() * 34) * big, seed: r() });
+    out.push({ at, up, hill: k, from, to: [from[0] + (r() - 0.5) * 220, top + 130 + r() * 210, from[2] + (r() - 0.5) * 220], kind, hue, hue2: HUES[Math.floor(r() * HUES.length)], size: (82 + r() * 58) * big, seed: r() });
   };
   const [[, a1], [b0, b1]] = SHOW;
   // both hills at once, on the stroke: the first shells have climbed already
   for (const k of [0, 1]) for (let i = 0; i < 3; i++) add(-1.7, k, 1.25), (out.at(-1).up = 1.7);
   for (let t = 1.5; t < a1 - 5; t += 1.1 + r() * 1.3) add(t, Math.floor(r() * 2));
   // the show: it comes in waves, and at the end everything they have left
-  for (let t = b0; t < b1 - 22; t += (Math.sin((t - b0) / 9) > 0.2 ? 0.55 : 1.5) + r() * 0.9) add(t, Math.floor(r() * 2), 1 + (r() < 0.15 ? 0.4 : 0));
+  for (let t = b0; t < b1 - 22; t += (Math.sin((t - b0) / 9) > 0.2 ? 0.25 : 0.9) + r() * 0.8) add(t, Math.floor(r() * 2), 1 + (r() < 0.15 ? 0.4 : 0));
   for (let t = b1 - 21; t < b1 - 5; t += 0.24 + r() * 0.2) add(t, Math.floor(r() * 2), 1.2);
-  return out.sort((a, b) => a.at - b.at);
+  return out.sort((a, b) => a.at - b.at).map((s, n) => ({ ...s, n }));
 })();
 export const LIFE = 4.6; // seconds from the burst until the last spark is out
 /** Which shells are in the air or about to be, `now` in seconds after midnight. */

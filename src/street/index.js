@@ -15,6 +15,7 @@ import { SHOUTS } from './lines.js';
 import { dayAt, decked } from '../game/season.js';
 import { Xmas } from './xmas.js';
 import { Kalanta } from './kalanta.js';
+import { Fireworks } from './fireworks.js';
 import { fir } from './fir.js';
 export { STREET_LINES } from './lines.js';
 
@@ -49,7 +50,7 @@ export class Street {
     const { now } = this.clock;
     this.month = dayAt(now).m - 1; // from 0
     this.december = decked(now);
-    if (this.december && this.places) this.xmas ??= new Xmas(this), this.kalanta ??= new Kalanta(this, this.xmas); // made before they are wanted: at midnight somebody is driving
+    if (this.december && this.places) this.xmas ??= new Xmas(this), this.kalanta ??= new Kalanta(this, this.xmas), this.fireworks ??= new Fireworks(this); // made before they are wanted: at midnight somebody is driving
   }
   /** Call when the driver has told a story; a little later the city proves it. Unknown themes are ignored. */
   omen(theme) { return this.omens.tell(theme); }
@@ -66,6 +67,7 @@ export class Street {
     this.places.update(dt, playing ? 0.7 : 4);
     this.xmas?.update(this.frame, playing);
     this.kalanta?.update(dt, playing);
+    this.fireworks?.update(playing);
     this.wheels.update(playing ? dt : 0);
     this.omens.update(dt, playing);
     this.omens.trails.update(dt);
@@ -82,7 +84,8 @@ export class Street {
   /** Draws one empty copy of everything behind the title, so that no shader is built while somebody is driving. */
   warm(on) {
     const { pigeons, dusk, puffs, folk, things, omens: { trails } } = this;
-    for (const m of [pigeons.mesh, dusk.mesh, puffs.mesh, trails.mesh, things.blob, folk.sit.p.mesh, folk.hold.p.mesh]) {
+    for (const m of [pigeons.mesh, dusk.mesh, puffs.mesh, trails.mesh, things.blob, folk.sit.p.mesh, folk.hold.p.mesh, this.fireworks?.mesh]) {
+      if (!m) continue;
       if (on && m.isInstancedMesh) m.count ||= 1;
       else if (on && m.geometry.isInstancedBufferGeometry) m.geometry.instanceCount ||= 1;
       m.visible = on;

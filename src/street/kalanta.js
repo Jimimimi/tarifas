@@ -1,11 +1,11 @@
 // Two or three children with a triangle. While the cab stands still and nobody has anything important to say they run up to the driver's
 // window: «Να τα πούμε;». Yes costs a coin. They belong to this cab alone, like the people who hail it; what they sing follows the city's date.
 import { look } from '../actors/people.js';
-import { COIN, lasts, may, mouth, SAY, SONGS, sung } from '../game/carols.js';
+import { beware, COIN, lasts, may, mouth, SAY, SONGS, sung } from '../game/carols.js';
 import { carol } from '../game/season.js';
 
 const STORE = 'tarifas-kalanta', RUN = 2.5, PATIENCE = 11; // m/s; seconds until they give up
-const WINDOW = [[1.7, -1.42], [0.85, -1.4], [2.5, -1.75]]; // where they stand: metres ahead of the middle of the cab and to its right. The first can be seen without turning the head
+const WINDOW = [[1.1, -1.45], [1.9, -1.5], [2.6, -1.85]]; // where they stand: metres ahead of the middle of the cab and to its right. The triangle is seen past the wing mirror without turning the head
 const COATS = [0xb3261e, 0x1e5fa8, 0xd8a31f, 0x2f7d4f, 0x7a3f8c, 0xd9652b], CAPS = 0.92; // how tall the cap sits, of a child
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const VOWEL = { a: [1000, 1650, 3500], e: [690, 2450, 3500], i: [410, 2950, 3900], o: [620, 1180, 3300], u: [450, 1020, 3200] }; // of small mouths
@@ -116,9 +116,10 @@ export class Kalanta {
       hud.choices([['Πείτε τα!'], ['Όχι τώρα']]);
     } else if (S === 'ask' && this.t > PATIENCE) this.answer(1);
     else if (S === 'sing') {
-      const { words, quaver } = this.song, line = words.findLastIndex(([at]) => at * quaver <= this.t);
+      // by the same time as the sound, which does not wait for a slow machine
+      const { words, quaver } = this.song, t = (performance.now() - this.began) / 1000, line = words.findLastIndex(([at]) => at * quaver <= t);
       if (line > this.line) this.line = line, hud.subtitle(`♪ ${words[line][1].replace(/,$/, '')} ♪`, 'Τα παιδιά', (line + 1 < words.length ? words[line + 1][0] * quaver : lasts(this.song)) - words[line][0] * quaver + 0.5);
-      if (this.t > lasts(this.song) + 0.7) this.paid();
+      if (t > lasts(this.song) + 0.7) this.paid();
     } else if (S === 'bye' && this.t > 2.6 && (this.t > 10 || v > 0.9 || this.calm(this.kids[0].home))) this.leave();
   }
   /** The driver's answer; true if it was for them. */
@@ -127,7 +128,7 @@ export class Kalanta {
     this.g.hud.choices(null);
     if (i) return this.say('no'), this.note({ yes: false }), this.go('bye'), true;
     this.song = SONGS[carol(this.g.clock.now)] || SONGS.birth;
-    this.line = -1;
+    (this.line = -1), (this.began = performance.now());
     this.sing();
     return this.go('sing'), true;
   }
@@ -156,19 +157,18 @@ export class Kalanta {
     if (!this.kids.length) return;
     const { car, nav, city } = this.g, c = Math.cos(car.h), s = Math.sin(car.h);
     for (const k of this.kids) {
-      const to = k.way[0], dx = to ? to[0] - k.x : car.x + c * -0.2 + s * 0.4 - k.x, dz = to ? to[1] - k.z : car.z + s * -0.2 - c * 0.4 - k.z, d = Math.hypot(dx, dz), want = to ? RUN : 0;
+      const { wait, push } = beware((k.x - car.x) * c + (k.z - car.z) * s, (k.z - car.z) * c - (k.x - car.x) * s, car.v, dt);
+      (k.x -= s * push), (k.z += c * push);
+      const to = wait && k.off ? null : k.way[0], dx = to ? to[0] - k.x : car.x + c * -0.2 + s * 0.4 - k.x, dz = to ? to[1] - k.z : car.z + s * -0.2 - c * 0.4 - k.z, d = Math.hypot(dx, dz), want = to ? RUN : 0;
       k.v += (want - k.v) * Math.min(1, dt * 7);
       const th = Math.atan2(dz, dx) - k.h, turn = Math.atan2(Math.sin(th), Math.cos(th));
       if (d > 0.05) k.h += turn * Math.min(1, dt * 9);
       if (to) {
-        const go = Math.min(d, k.v * dt);
+        const go = push ? 0 : Math.min(d, k.v * dt);
         (k.x += (dx / (d || 1)) * go), (k.z += (dz / (d || 1)) * go);
         if (d < 0.12 + go) k.way.shift();
         if (!k.way.length && !k.off && k.first) this.hold(k, true);
       }
-      // a cab that moves off finds nobody in its way
-      const u = (k.x - car.x) * c + (k.z - car.z) * s, v = (k.z - car.z) * c - (k.x - car.x) * s;
-      if (Math.abs(u) < 2.75 && Math.abs(v) < 1.3) { const o = (v < 0 ? -1.3 : 1.3) - v; (k.x -= s * o), (k.z += c * o); }
       const sings = this.step === 'sing' && !to;
       k.phase += sings ? dt * 7.4 : k.v * dt * 5.6;
       k.stride += ((to ? 0.95 : sings ? 0.16 : 0) - k.stride) * Math.min(1, dt * 8);
