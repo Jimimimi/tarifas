@@ -1,5 +1,5 @@
-// A small sum, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
-// There is a second pass, dearer and finer (src/game/fine.js): the same, and a better cab for as long as its own hours last.
+// A small sum, and somebody is in the city at once and for a day, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
+// There is a second pass, dearer and finer (src/game/fine.js): the same for longer, and a better cab for as long as its own hours last.
 import { and, desc, eq, getTableColumns, gt, isNull, lt, ne, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { passes } from '../db/schema';
@@ -23,15 +23,15 @@ export const testing = () => /^[a-z]+_test_/.test(key('STRIPE_SECRET_KEY'));
 /** A page at Stripe where this player can pay. Stripe is the seller («Sold through Link», Managed Payments): it charges and pays the VAT of every country,
     sends the receipt and answers for refunds, for 3.5% more. So it refuses custom_text and adaptive_pricing, and wants to know what kind of thing this is. */
 export async function checkout(player: string, fine = false, at = stripe()) {
-  const metadata = { what: WHAT, ...(fine && { pass: PASS }) };
+  const metadata = { what: WHAT, ...(fine && { pass: PASS }) }, hours = fine ? FINE.HOURS : HOURS;
   const s = await at.checkout.sessions.create({
     mode: 'payment',
     managed_payments: { enabled: true },
     line_items: [{ quantity: 1, price_data: {
       currency: 'eur', unit_amount: fine ? FINE.CENTS : CENTS, tax_behavior: 'inclusive', // the price is the price: left out, the VAT comes on top
       product_data: {
-        name: `${fine ? FINE.NAME : 'Ταρίφας'}: ${HOURS} ώρες με κουβέντα και χωρίς ουρά`, tax_code: 'txcd_10201003', // a video game, streamed, for a limited time
-        description: `Οι πελάτες σάς ακούν και απαντούν, και μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν.${fine ? ` ${FINE.MORE}` : ''} Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${HOURS} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
+        name: `${fine ? FINE.NAME : 'Ταρίφας'}: ${hours} ώρες με κουβέντα και χωρίς ουρά`, tax_code: 'txcd_10201003', // a video game, streamed, for a limited time
+        description: `Οι πελάτες σάς ακούν και απαντούν, και μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν.${fine ? ` ${FINE.MORE}` : ''} Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${hours} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
       },
     } }],
     client_reference_id: player,
@@ -49,25 +49,31 @@ export async function checkout(player: string, fine = false, at = stripe()) {
 type Session = Pick<Stripe.Checkout.Session, 'id' | 'payment_status' | 'client_reference_id' | 'metadata' | 'amount_total' | 'payment_intent'>;
 const name = (o: string | { id: string } | null) => (typeof o === 'string' ? o : o?.id || null);
 
-/** Somebody has paid: writes it down, once, however often and from however many sides we hear of it. Which pass it was says the session, as we have made it. A second one begins where the first one ends;
-    the extras of the finer one are there from now on until its own end, so whoever has a plain one gets them at once. After a code that was given it does not wait: that may be good for a year. False if there is nothing to write down (yet). */
+/** Somebody has paid: writes it down, once, however often and from however many sides we hear of it. Which pass it was says the session, as we have made it. Either way they can play that many hours more. False if there is nothing to write down (yet).
+    A plain one begins where the last of what they have ends. The finer one is good from now on, also for what is left of those that were paid for. What lasts longer than that waits until it is over:
+    a code that was given may be good for a year, and the extras are not. The hours of such a code grow along, so that they still say when it was first typed in. */
 export async function grant(s: Session) {
   if (s.metadata?.what !== WHAT || s.payment_status === 'unpaid') return false;
-  const who = s.client_reference_id, fine = s.metadata.pass === PASS;
-  await (await db()).insert(passes).values({
-    id: s.id, code: make(), kind: 'paid', fine, hours: HOURS, playerId: who, cents: s.amount_total ?? (fine ? FINE.CENTS : CENTS), payment: name(s.payment_intent),
-    until: sql`greatest(now(), (select max(until) from passes where player_id = ${who}::uuid and refunded_at is null and (kind = 'paid' or not ${fine}))) + ${HOURS} * interval '1 hour'`,
-  }).onConflictDoNothing({ target: passes.id }); // the same code twice is an error, and Stripe tells us again
+  const who = s.client_reference_id, fine = s.metadata.pass === PASS, hours = fine ? FINE.HOURS : HOURS, theirs = sql`player_id = ${who}::uuid and refunded_at is null and until > now()`;
+  const from = fine ? sql`now() + (select coalesce(sum(until - greatest(now(), until - hours * interval '1 hour')), interval '0') from passes where ${theirs} and kind = 'paid')`
+    : sql`greatest(now(), (select max(until) from passes where ${theirs}))`;
+  await rows(sql`
+    with bought as (
+      insert into passes (id, code, kind, fine, hours, player_id, cents, payment, until)
+      values (${s.id}, ${make()}, 'paid', ${fine}, ${hours}, ${who}::uuid, ${s.amount_total ?? (fine ? FINE.CENTS : CENTS)}, ${name(s.payment_intent)}, ${from} + ${hours} * interval '1 hour')
+      on conflict (id) do nothing returning until - hours * interval '1 hour' as starts, hours as more)
+    update passes set until = until + more * interval '1 hour', hours = case kind when 'paid' then hours else hours + more end from bought
+    where ${fine} and ${theirs} and until > starts returning id`); // the same code twice is an error, and Stripe tells us again
   return true;
 }
-/** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). What was bought on top of it begins that much sooner.
+/** The money went back, or the bank took it back. Also when it was only some of it: who changes their mind gets the hours that are left, and those are over (app/(text)/oroi). What was bought on top of it begins that much sooner, and so does a code that has waited for it.
     The city looks at once, or whoever is in would stay until the pass runs out. */
 export async function revoke(payment: string) {
   await rows(sql`
     with gone as (update passes set refunded_at = now() where payment = ${payment} and refunded_at is null
-                  returning player_id as who, until as ends, until - greatest(now(), until - hours * interval '1 hour') as rest)
+                  returning player_id as who, fine as finer, created_at as born, until as ends, until - greatest(now(), until - hours * interval '1 hour') as rest)
     update passes set until = until - rest from gone
-    where player_id = who and rest > interval '0' and refunded_at is null and until - hours * interval '1 hour' >= ends returning id`);
+    where player_id = who and rest > interval '0' and refunded_at is null and (until - hours * interval '1 hour' >= ends or (finer and kind <> 'paid' and until > ends and until - hours * interval '1 hour' < born)) returning id`);
   await rows(sql`select pg_notify('city', '')`);
 }
 

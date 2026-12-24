@@ -67,7 +67,7 @@ export async function GET(_: Request, { params }: RouteContext<'/talk/[what]'>) 
     const { fine, radio, talk } = await settled(), air = { ...(radio && { air: radio }), ...(!talk && { apart: true }) }; // no radio: not a word about it. apart: conversations are only for those with a pass
     const pass = paid && { until: paid.until, free: paid.free, ...(paid.fine && { fine: paid.fine, name: FINE.NAME }), ...(paid.code && { code: shown(paid.code), link: link(paid.code) }) };
     /** What is for sale. Whoever has a plain pass can still have the finer one; while an admin has it closed there is not a word about it. */
-    const till = (open: boolean) => open && sells() ? { ...(!paid && { cents: CENTS }), ...(fine && !paid?.fine && { fine: { cents: FINE.CENTS, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }) } : {};
+    const till = (open: boolean) => open && sells() ? { ...(!paid && { cents: CENTS }), ...(fine && !paid?.fine && { fine: { cents: FINE.CENTS, hours: FINE.HOURS, name: FINE.NAME, more: FINE.WITH, brief: FINE.BRIEF } }) } : {};
     if (S) return json({ ...S.can(), ...air, own: true, opens: OPENS, paid: pass, ...till(true) });
     const pal = await friend(jar), full = await closed(player, pal, paid), can = HOUSE.can();
     // nobody pays for passengers who do not answer, unless it is not real money

@@ -126,6 +126,7 @@ export class Hud {
     m.classList.toggle('shut', !!full);
     m.classList.toggle('mine', !!own);
     m.classList.toggle('sale', !!cents && !DEAF);
+    m.classList.toggle('two', !!fine && !!cents && plain && !DEAF); // both passes are on offer
     m.classList.toggle('up', !!fine && !cents && !DEAF); // they have a plain pass, and can have the dearer one
     finer(m, !DEAF && fine, !!paid);
     if (cents) for (const e of m.querySelectorAll('.price')) e.textContent = euros(cents);
@@ -134,7 +135,8 @@ export class Hud {
     m.querySelector('.code').hidden = !!paid || DEAF;
     this.pass = paid;
     let pal = '';
-    if (paid) pal = `${paid.name ? `Έχετε το ${paid.name}` : paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, ${think ? 'με κουβέντα και ' : ''}χωρίς ουρά.${paid.until - paid.fine > 60e3 ? ` Το καλύτερο ταξί το έχετε ως ${till(paid.fine)}.` : ''}`;
+    if (paid?.name && paid.until - paid.fine > 60e3) pal = `Έχετε το ${paid.name} ως ${till(paid.fine)}, και παίζετε ως ${till(paid.until)}.`; // a plain one goes on after it
+    else if (paid) pal = `${paid.name ? `Έχετε το ${paid.name}` : paid.free ? 'Ο κωδικός σας ισχύει' : 'Έχετε πληρώσει'}: παίζετε ως ${till(paid.until)}, ${think ? 'με κουβέντα και ' : ''}χωρίς ουρά.`;
     else if (told) pal = told;
     else if (friend && think) pal = apart ? 'Έχετε κλειδί φίλου: οι πελάτες σάς ακούν και απαντούν.' : 'Έχετε κλειδί φίλου: παίζετε και όταν είναι κλειστά.';
     else if (stale) pal = 'Το κλειδί του συνδέσμου δεν ισχύει πια.';
@@ -369,7 +371,7 @@ export class Hud {
         <p class="pal" role="status"></p>
         <div class="stub" hidden><span>Κωδικός για άλλη συσκευή</span><b></b><button>Αντιγραφή</button></div>
         <section class="shutter"><div role="status"><h2></h2><p></p></div><div class="clock" role="timer">${DRUMS}</div>
-          <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button>${TICKET}<p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
+          <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p>${TICKET}<p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
@@ -384,8 +386,8 @@ export class Hud {
           <p>Χαθήκατε; <span class="with-talk">Ρωτήστε τον πελάτη, ή πατήστε</span><span class="no-talk">Πατήστε</span> <span class="for-keys"><kbd>T</kbd></span><span class="for-touch">«Βέλος ως εκεί»</span> και ακολουθήστε το βέλος, με μισή κούρσα. Στην πρώτη είναι δωρεάν.</p>
           <p class="all for-keys">${keyList()}</p></details>
         <details class="fast with-talk"><summary>Χωρίς ουρά, με <span class="price"></span></summary>
-          <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν, και παίζετε για 24 ώρες. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
-          <button class="pay">Πληρωμή <span class="price"></span></button>${TICKET}<p class="wrong" role="status"></p></details>
+          <p>Μπαίνετε αμέσως, όσοι κι αν περιμένουν. Η άδεια μένει δική σας και αν λείψετε, και οι κουβέντες σας δεν σταματούν όταν τελειώνουν οι δωρεάν της ημέρας. <a href="/oroi" target="_blank">Όροι</a></p>
+          <button class="pay">Πληρωμή <span class="price"></span> για 24 ώρες</button>${TICKET}<p class="wrong" role="status"></p></details>
         <details class="own"><summary>Δικά σας κλειδιά</summary><form method="post" action="/talk/keys">
           <div class="enter"><p>Θέλει λογαριασμό με credits στην Anthropic και στην ElevenLabs. Πληρώνετε εκεί όσα λέτε: γύρω στο 1,5 σεντ η απάντηση, συν τη φωνή.</p>
           <label for="k-anthropic">Κλειδί Anthropic</label> <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Πού το βρίσκω</a>
