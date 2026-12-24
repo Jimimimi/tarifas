@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  serres: {
+    id: 'serres', el: 'Σέρρες', in: 'στις Σέρρες', the: 'οι Σέρρες', of: 'των Σερρών', real: 'στις αληθινές Σέρρες', en: 'Serres',
+    lat: 41.0911, lon: 23.5500, // Eleftherias Square, beside the Bezesteni
+    x0: -2250, z0: -1500, ncx: 17, ncz: 15,
+    map: 'map-serres', raw: 'data/serres',
+    relation: 2346623, box: { s: 41.0660, w: 23.5180, n: 41.1090, e: 23.5790 },
+    around: { s: 40.78, w: 23.10, n: 41.42, e: 24.02 }, peak: 2300,
+    start: [40, -50, /Εθνικής Αντίστασης/],
+    picture: { x: -2300, z: -1700, size: 4350 },
+    lights: 20000, overture: true, // some houses are from Overture Maps, which the map then has to say
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

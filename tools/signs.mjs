@@ -18,6 +18,10 @@ const PLACES = here({ athens: {
   kavala: ['Καβάλα', 'Kavala', 23.40, 40.72, /^Καβάλα/], harbour: ['Λιμάνι', 'Port', 22.9270, 40.6360, /^Λιμ[άε]/], station: ['Σιδ. Σταθμός', 'Railway Station', 22.9292, 40.6451, /Σταθμός/], kalamaria: ['Καλαμαριά', 'Kalamaria', 22.9530, 40.5820, /^Καλαμαριά/],
   thermi: ['Θέρμη', 'Thermi', 23.0200, 40.5470, /^Θέρμη/], panorama: ['Πανόραμα', 'Panorama', 23.0310, 40.5880, /^Πανόραμα/], toumba: ['Τούμπα', 'Toumba', 22.9750, 40.6150, /Τούμπα/], sykies: ['Συκιές', 'Sykies', 22.9500, 40.6480, /^Συκιές/],
   evosmos: ['Εύοσμος', 'Evosmos', 22.9080, 40.6690, /^Εύοσμος/], stavroupoli: ['Σταυρούπολη', 'Stavroupoli', 22.9330, 40.6680, /^Σταυρούπ/], anopoli: ['Άνω Πόλη', 'Ano Poli', 22.9560, 40.6410, /^(Άνω Πόλη|Κάστρα)/], fair: ['ΔΕΘ', 'Int. Fair', 22.9560, 40.6280, /^ΔΕΘ/],
+}, serres: {
+  centre: ['Κέντρο', 'Centre', 23.5495, 41.0905, /^(Σέρρες|Κέντρο)$/], thessaloniki: ['Θεσσαλονίκη', 'Thessaloniki', 23.45, 41.03, /^Θεσσαλον[ίι]κη/], drama: ['Δράμα', 'Drama', 23.70, 41.09, /^Δράμα/], kavala: ['Καβάλα', 'Kavala', 23.68, 41.03, /^Καβάλα/],
+  sofia: ['Προμαχώνας', 'Promachonas', 23.45, 41.13, /Προμαχ|Βουλγαρ/], nigrita: ['Νιγρίτα', 'Nigrita', 23.53, 41.00, /^Νιγρίτα/], lailias: ['Λαϊλιάς', 'Lailias', 23.545, 41.15, /^Λα[ϊι]λι/], station: ['Σιδ. Σταθμός', 'Railway Station', 23.5398, 41.0745, /Σταθμός/],
+  hospital: ['Νοσοκομείο', 'Hospital', 23.60, 41.09, /^Νοσοκ/], university: ['ΔΙ.ΠΑ.Ε.', 'University', 23.5530, 41.0755, /^(ΔΙ|ΤΕΙ|Πανεπ)/], acropolis: ['Ακρόπολη', 'Acropolis', 23.5505, 41.0974, /^Ακρόπολη/], valley: ['Κοιλάδα', 'Ag. Anargyroi', 23.5520, 41.1010, /^(Κοιλάδα|Άγιοι Αν)/],
 } });
 for (const p of Object.values(PLACES)) p.at = [G.toX(p[2]), G.toZ(p[3])];
 
@@ -32,6 +36,10 @@ const AVENUES = here({ athens: [
   [/^Αγίου Δημητρίου$/, 'anopoli station centre'], [/^Μοναστηρίου$/, 'athens evosmos station'], [/^26ης Οκτωβρίου$/, 'athens harbour centre'], [/^Λαγκαδά$|^Μίκη Θεοδωράκη$/, 'stavroupoli kavala centre'], [/Περιφερειακή/, 'kavala airport chalkidiki athens'], [/Καραμανλή$/, 'airport thermi centre'],
   [/^Παπαναστασίου$|Παπαναστασίου$/, 'airport thermi centre'], [/^Γρηγορίου Λαμπράκη$/, 'toumba fair'], [/^(Παπάφη|Κατσιμίδη)$/, 'toumba centre'], [/Νέα Μουδανιά$/, 'airport chalkidiki centre'], [/^Εθνικής Αντιστάσεως$/, 'airport kalamaria centre'], [/^(Θεμιστοκλή Σοφούλη|Πόντου)$/, 'kalamaria centre'],
   [/^Επταπυργίου$/, 'anopoli sykies centre'], [/^Γ' Σεπτεμβρίου$/, 'fair toumba'], [/^Παλαιού Σταθμού$/, 'athens centre'], [/^Βούλγαρη$/, 'airport kalamaria toumba'], [/^Ανδρέα Παπανδρέου$/, 'stavroupoli sykies centre'], [/^Γιαννιτσών$/, 'athens centre'],
+], serres: [
+  [/^Μεραρχίας$/, 'station thessaloniki centre'], [/^Ελευθερίου Βενιζέλου$/, 'thessaloniki drama centre'], [/^Εθνικής Αντίστασης$/, 'centre valley drama'], [/Μεγάλου Αλεξάνδρου$/, 'drama hospital centre'], [/^Εξοχών$/, 'valley lailias centre'],
+  [/^Αγίας Σοφίας$/, 'valley drama kavala'], [/Περιφερειακή/, 'thessaloniki drama kavala sofia'], [/^Θεσσαλονίκης - Σερρών$/, 'thessaloniki sofia centre'], [/^Δημητρίου Μαρούλη$/, 'drama hospital centre'], [/^Σερρών - Νιγρίτας$/, 'nigrita centre'],
+  [/^Αγίου Παντελεήμονος$/, 'acropolis lailias centre'], [/^(Θουκυδίδου|Κιλκίς|Φλωρίνης)$/, 'university kavala centre'], [/^Πολυτεχνείου$/, 'thessaloniki station centre'], [/^Διονυσίου Σολωμού$/, 'drama centre'],
 ] });
 
 const along = (pts, d) => {

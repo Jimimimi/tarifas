@@ -13,7 +13,7 @@ const place = (x, y, z, yaw, k = 1) => new THREE.Matrix4().makeRotationY(yaw).sc
 const inside = (m, x, y, z, roll) => m.clone().multiply(new THREE.Matrix4().makeRotationZ(roll).setPosition(x, y, z));
 
 /** Someone upright, life size, looking along +x. arms: where the left (z < 0) and the right hand are. */
-function standing(k, m, col, { arms, coat = 0 }) {
+export function standing(k, m, col, { arms, coat = 0 }) {
   for (const s of [-1, 1]) {
     k.tube([0.02, 0.06, s * 0.1], [0, 0.95, s * 0.09], 0.065, 0.1, col, m), k.ball(0.09, 0.05, s * 0.1, 0.15, 0.05, 0.06, col, m);
     const hand = arms[s < 0 ? 0 : 1], elbow = [hand[0] * 0.4 - 0.05, (hand[1] + 1.4) / 2 - 0.08, s * 0.3];

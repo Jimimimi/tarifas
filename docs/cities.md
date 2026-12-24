@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has three: Athens (`athens`), Thessaloniki (`thessaloniki`) and Serres (`serres`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -30,14 +30,14 @@ The map is part of the project: the site cannot be built without it. The first d
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
 2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/serres.mjs` for Serres, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `serres.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
 
 ## Where the shapes come from
 
-Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
+Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. 930 of the 8,000 houses of Serres are missing there and come from Overture Maps, © Overture Maps Foundation and Microsoft, under the ODbL as well: they are in `tools/serres-extra.json`, without those that would stand in a street, next to the bed of the stream. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
 
 ## What Thessaloniki does not have yet
 
