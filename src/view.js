@@ -455,6 +455,12 @@ export class View {
     }
   }
 
+  /** The next picture is taken from somewhere else: nothing in the last one helps with it, and nothing has moved. */
+  cut() {
+    this.jump = true;
+    if (this.rebuild) this.rebuild.fresh = true;
+  }
+
   /** Trades resolution for smoothness. Judged every 0.7 s by all frames but the slowest tenth, so that a hitch costs nothing. A screen never
       says how much faster it could go, so the way back up is by trying; and when fewer pixels do not help, the picture was not to blame. */
   adapt(ms) {
@@ -537,7 +543,7 @@ export class View {
       this.cabinSun.shadow.autoUpdate = false;
       this.cabinSun.shadow.needsUpdate = first || turn % 3 === 2;
     }
-    const mirror = this.cabin && turn % 3 === 0, side = this.round && (first || turn === 2 || turn === 4);
+    const mirror = this.cabin?.visible && turn % 3 === 0, side = this.round && (first || turn === 2 || turn === 4);
     if (mirror || side) {
       // other eyes than the driver's: no new shadows, and nothing to look up in the last picture
       const auto = r.shadowMap.autoUpdate, keep = U.prevColor.value, reach = U.reach.value;
@@ -572,7 +578,7 @@ export class View {
     this.rebuild?.shake(this.camera, this.current.width, this.current.height);
     U.turn.value = grain;
     if (this.rebuild) U.fine.value.set(this.fine, Math.log2(this.fine) - 1);
-    U.reach.value = this.q.contact && this.frame > 2 ? 1 : 0;
+    U.reach.value = this.q.contact && this.frame > 2 && !this.jump ? 1 : 0;
     r.render(this.scene, this.camera);
     U.fine.value.set(1, 0);
     this.motion?.render(r, this.current, this.camera, still);
@@ -582,7 +588,8 @@ export class View {
     U.turn.value = 0;
     let street = this.air.out;
     if (this.rebuild) street = this.rebuild.render(r, street, this.motion.out);
-    if (this.blur) street = this.blur.render(r, street, this.motion.out, dt, grain);
+    if (this.blur) street = this.blur.render(r, street, this.motion.out, this.jump ? Infinity : dt, grain);
+    this.jump = false;
     U.prevVP.value.copy(still);
     if (this.eyes) {
       this.eyes.look(r, this.current, this.camera.position, dt, U.night.value);
