@@ -143,4 +143,54 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// Komotini, in the plain of Thrace. North of the clock tower the Turkish quarters: one and two floors, tiled roofs, yards behind walls
+const MAHALLE = [[-40, -270], [-90, -520], [-150, -800], [-60, -1010], [160, -1180], [480, -1190], [740, -1010], [760, -640], [640, -420], [420, -300], [200, -250]];
+// and the same again to the east, on the way to Alexandroupoli
+const EAST = [[620, -270], [900, -290], [1230, -200], [1390, 60], [1360, 400], [1050, 500], [720, 450], [600, 160]];
+// the market streets between the two old mosques, with the shops of the tinsmiths
+const MARKET = [[-190, -190], [-20, -200], [130, -160], [170, -60], [60, -20], [-150, -40], [-220, -110]];
+const at = (x, z) => [G.toLat(z), G.toLon(x)];
+
+const komotini = {
+  // The municipality goes up to the Bulgarian border. This is the town, for addresses and for the map on paper.
+  edge: [[-1350, -1550], [-600, -1600], [-300, -1450], [300, -1350], [650, -2150], [1000, -2150], [1000, -1500], [1450, -1200], [1700, -800], [1800, -500], [2150, -100], [1700, 250], [1300, 700], [700, 900], [1100, 1250], [250, 1200], [-150, 1100], [-650, 1350], [-1000, 1250], [-1350, 500], [-1700, 100], [-1500, -200], [-1650, -800], [-2150, -1300], [-2050, -1600], [-1700, -1350]],
+  ground() {},
+  paved: /^Πλατεία Ειρήνης$/, // the map calls it a park
+  planes: [[-34, -17], [-19, -21], [-29, -3], [-10, -16], [-19, 2], [-28, 19], [0, -11], [-9, 7], [-18, 24], [5, 3], [-8, 29], [20, -1], [11, 17], [25, 13], [16, 31], [39, 9], [45, 23], [35, 41], [50, 37], [60, 42], [69, 47], [79, 52], [89, 57], [99, 62], [90, 80], [104, 76], [118, 72]], // the big trees on that square, over the tables
+  count: /^(Αδιέξοδος|Κομοτην|Παράπλευρη|Συνδετήρια|Ξάνθης - )/, // 270 numbers are mapped in the whole town: the other streets are counted, but not lanes and roads out of town
+  roofs: 0.35,
+  peaks: { 'Eirinis Square': [25.4040, 41.1180], Campus: [25.373, 41.143], 'railway station': [25.3942, 41.1102] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, MAHALLE) || G.pointInRing(x, z, EAST) || G.pointInRing(x, z, MARKET),
+  low: any(round(-1659, -1350, 330)), // Hephaestus, outside the town
+  grand: () => false,
+  rich: /Εθνική Τράπεζα|Τράπεζα της Ελλάδος|Εμπορική Λέσχη/,
+  // four to six floors in the middle and along the avenues, two and three towards the fields
+  floors(x, z, n, r) {
+    if (!G.pointInRing(x, z, this.edge)) return [1.3 + 0.8 * r, 3];
+    return [2.1 + 3 * Math.max(0, 1 - Math.hypot(x + 150, (z - 120) * 1.1) / 1250) + 1.1 * n + (r - 0.5) * 1.9, 6];
+  },
+  famous: [
+    ['Πλατεία Ειρήνης', '', 'στην πλατεία Ειρήνης', 'Eirinis Square', at(7, 22)],
+    ['Ρολόι', '', 'στο Ρολόι', 'the clock tower', at(90, -97)],
+    ['Γενί Τζαμί', '', 'στην παλιά αγορά, στο Γενί Τζαμί', 'the Old Market, by the Yeni Mosque', at(82, -103)],
+    ['Εσκί Τζαμί', '', 'στο Εσκί Τζαμί', 'the Eski Mosque', at(-151, -208)],
+    ['Ηρώο', '', 'στο Σπαθί', 'the Sword', at(188, 87)],
+    ['Πάρκο Αγίας Παρασκευής', '', 'στο πάρκο της Αγίας Παρασκευής', 'Agia Paraskevi park', at(330, 120)],
+    ['Βυζαντινό Φρούριο', '', 'στο Βυζαντινό Φρούριο', 'the Byzantine fortress', at(-372, -275)],
+    ['Μητροπολιτικός Ναός Κοιμήσεως της Θεοτόκου', '', 'στη Μητρόπολη', 'the Cathedral', at(-298, -221)],
+    ['Τσανάκλειο', '', 'στο Τσανάκλειο', 'the Tsanakleio mansion', at(-468, -153)],
+    ['Ιμαρέτ', '', 'στο Ιμαρέτ', 'the Imaret', at(-162, -124)],
+    ['Αρχαιολογικό Μουσείο', '', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum', at(-387, 212)],
+    ['Δημαρχείο Κομοτηνής', '', 'στο Δημαρχείο', 'the Town Hall', at(228, 216)],
+    ['Δικαστικό Μέγαρο', '', 'στα Δικαστήρια', 'the Courthouse', at(224, -307)],
+    ['Μέγαρο Μουσικής', '', 'στο Μέγαρο Μουσικής', 'the Concert Hall', at(574, -1219)],
+    ['Κομοτηνή', 'station', 'στον σιδηροδρομικό σταθμό', 'the railway station', at(-822, 873)],
+    ['ΚΤΕΛ Ροδόπης', '', 'στα ΚΤΕΛ', 'the bus station', at(-113, 427)],
+    ['Δημοτική Αγορά', '', 'στη Δημοτική Αγορά', 'the market hall', at(-70, -260)],
+    ['Σισμανόγλειο', '', 'στο Σισμανόγλειο, στο νοσοκομείο', 'Sismanogleio Hospital', at(650, 654)],
+    ['Πανεπιστημιούπολη', '', 'στην Πανεπιστημιούπολη', 'the university campus', at(-2648, -2048)],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, komotini });

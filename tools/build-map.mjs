@@ -16,7 +16,7 @@ import { ramparts } from './ramparts.mjs';
 import { shore } from './sea.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
-import { busLanes, treeKind, treeOf } from './streets.mjs';
+import { PLANE, busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
@@ -76,9 +76,10 @@ function stitch(parts) {
   return rings;
 }
 const boundaryRel = JSON.parse(fs.readFileSync(path.join(RAW, 'boundary.json'), 'utf8')).elements[0];
-const boundary = stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
+// a municipality can be many times the town it is named after: then the edge of the town is given
+const boundary = TOWN.edge || stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
   .sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)))[0];
-log('municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
+log(TOWN.edge ? 'town area km2' : 'municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
 
 // ---------------------------------------------------------------- terrain
 const Z = 13;
@@ -474,6 +475,25 @@ for (const el of els.values()) {
   seenAddr.add(key);
   addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(p[0] * 10), Math.round(p[1] * 10)]);
 }
+// Where nobody has mapped the numbers of a street, its houses are counted: odd ones on the left, even ones on the right, from the end nearest the middle of the town.
+if (TOWN.count) {
+  const mapped = new Set(addresses.map((a) => a[0])), rows = new Map();
+  for (const b of buildings) {
+    if (b.style === 3 || b.area < 40 || !inTown(b.cx, b.cz)) continue;
+    const n = nearestEdge(b.cx, b.cz, 30, (e) => e.main && e.cls < 6 && e.name && !mapped.has(e.name) && !TOWN.count.test(names[e.name][0]));
+    if (n) (rows.get(n.e.name) || rows.set(n.e.name, []).get(n.e.name)).push({ b, n });
+  }
+  for (const [si, row] of rows) {
+    const far = (r) => Math.hypot(r.n.x, r.n.z), from = row.reduce((a, r) => (far(r) < far(a) ? r : a)), to = row.reduce((a, r) => { const d = (q) => Math.hypot(q.n.x - from.n.x, q.n.z - from.n.z); return d(r) > d(a) ? r : a; });
+    const u = [to.n.x - from.n.x, to.n.z - from.n.z], next = [1, 2];
+    for (const { b, n } of row.sort((p, q) => (p.n.x - q.n.x) * u[0] + (p.n.z - q.n.z) * u[1])) {
+      const right = (b.cx - n.x) * -u[1] + (b.cz - n.z) * u[0] > 0 ? 1 : 0;
+      addresses.push([si, String(next[right]), Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(b.cx * 10), Math.round(b.cz * 10)]);
+      next[right] += 2;
+    }
+  }
+  log('addresses counted in', rows.size, 'streets without mapped numbers');
+}
 const landmarks = [];
 const seenName = new Set();
 for (const el of els.values()) {
@@ -530,9 +550,11 @@ for (const e of els.values()) {
   if (/^(park|garden|playground)$/.test(t.leisure) || /^(grass|village_green|recreation_ground|cemetery|meadow)$/.test(t.landuse)) kind = 1;
   if (/^(wood|scrub)$/.test(t.natural) || t.landuse === 'forest') kind = 2;
   if (/^(pitch)$/.test(t.leisure)) kind = 3;
+  if (kind === 1 && t.place === 'square' && TOWN.paved?.test(t.name || '')) { peds.push({ pts: e.geometry.map(P), kind: 'pedestrian', area: true, main: true }); continue; } // a square in name and in truth
   if (t.natural === 'water') kind = 4;
   if (t.natural === 'bare_rock') kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
+  if (t.landuse === 'farmland') kind = 7; // green as grass, but nobody has planted trees in it
   if (!kind || t.building) continue;
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
@@ -547,6 +569,7 @@ const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log });
 fences.push(...old.fences, ...(sea?.quay || []));
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+for (const p of TOWN.planes || []) trees.push([...p, PLANE]);
 
 // Business signs, placed on the nearest wall.
 const pois = [];

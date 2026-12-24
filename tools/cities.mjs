@@ -24,6 +24,18 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  komotini: {
+    id: 'komotini', el: 'Κομοτηνή', in: 'στην Κομοτηνή', the: 'η Κομοτηνή', of: 'της Κομοτηνής', real: 'στην αληθινή Κομοτηνή', en: 'Komotini',
+    lat: 41.1180, lon: 25.4040, // Eirinis Square
+    x0: -3750, z0: -3250, ncx: 24, ncz: 18, // the town, and the campus out in the north-west
+    map: 'map-komotini', raw: 'data/komotini',
+    relation: 2345169, box: { s: 41.1067, w: 25.3593, n: 41.1473, e: 25.4308 },
+    around: { s: 40.83, w: 25.02, n: 41.41, e: 25.79 }, peak: 2400,
+    start: [-24, -87, /Ορφέως/],
+    picture: { x: -3500, z: -3250, size: 5500 },
+    lights: 45000,
+    credit: 'Overture Maps Foundation', // most of its houses, see tools/fetch-houses.py
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

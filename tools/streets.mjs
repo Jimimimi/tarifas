@@ -5,10 +5,14 @@ import { here } from './cities.mjs';
 /** Kinds of tree, as in src/world/props.js. */
 export const ORANGE = 0, MULBERRY = 1, PINE = 2, CYPRESS = 3, PALM = 4, PLANE = 5, OLEANDER = 6;
 
+// Where winters are too cold for bitter oranges and palms: what is planted instead.
+export const HARDY = here({ athens: null, thessaloniki: null, komotini: { [ORANGE]: MULBERRY, [PALM]: PLANE } });
+
 // Avenues known for their tall trees.
 const TALL = here({
   athens: /^(Αθηνάς|Σταδίου|Πανεπιστημίου|Ακαδημίας|Πατησίων|Βασιλίσσης (Σοφίας|Αμαλίας|Όλγας)|Βασιλέως Κωνσταντίνου|Αλεξάνδρας)$/,
   thessaloniki: /^(Τσιμισκή|Ιωάννη Τσιμισκή|Αγγελάκη|Εθνικής Αμύνης|Βασιλίσσης Όλγας|Βασιλέως Γεωργίου|Αγίου Δημητρίου|Στρατού|Γ' Σεπτεμβρίου|Παύλου Μελά|Κωνσταντίνου Καραμανλή)$/,
+  komotini: /^(Ορφέως|Δημοκρίτου|Βασιλέως Γεωργίου|Υψηλάντου|Εθνάρχου Μακαρίου|Ηρώων|Μακεδονίας|Γ\. Παπανδρέου)$/,
 });
 
 /** One street has one kind of tree: tall ones on the avenues, bitter oranges in the small streets. */
@@ -42,4 +46,4 @@ export function busLanes(t) {
 // ΟΑΣΑ, painted in the lane, or ΟΑΣΘ: strokes in a box one wide and one high.
 const O = [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], A = [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.22, 0.36, 0.78, 0.36]], S = [[1, 1, 0, 1], [0, 1, 0.55, 0.5], [0.55, 0.5, 0, 0], [0, 0, 1, 0]], TH = [...O, [0.25, 0.5, 0.75, 0.5]];
 /** Its strokes in metres, across the lane (from the middle) and along it, to be read by who drives over them. */
-export const LANE = [O, A, S, here({ athens: A, thessaloniki: TH })].flatMap((letter, k) => letter.map(([a, b, c, d]) => [(k - 1.5) * 0.66 + (a - 0.5) * 0.46, b * 2.4, (k - 1.5) * 0.66 + (c - 0.5) * 0.46, d * 2.4]));
+export const LANE = [O, A, S, here({ athens: A, thessaloniki: TH, komotini: A })].flatMap((letter, k) => letter.map(([a, b, c, d]) => [(k - 1.5) * 0.66 + (a - 0.5) * 0.46, b * 2.4, (k - 1.5) * 0.66 + (c - 0.5) * 0.46, d * 2.4]));
