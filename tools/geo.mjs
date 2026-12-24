@@ -1,7 +1,9 @@
 // Shared constants and helpers for the map pipeline.
-// World space: x = metres east, z = metres SOUTH (north is -z), y = up. Origin: Syntagma.
-export const LAT0 = 37.9755;
-export const LON0 = 23.7348;
+// World space: x = metres east, z = metres SOUTH (north is -z), y = up. The origin is the middle of the city: Syntagma, Aristotelous.
+import { CITY } from './cities.mjs';
+
+export const LAT0 = CITY.lat;
+export const LON0 = CITY.lon;
 const phi = (LAT0 * Math.PI) / 180;
 export const M_LAT = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi);
 export const M_LON = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi);
@@ -13,10 +15,10 @@ export const toLat = (z) => -z / M_LAT + LAT0;
 
 export const CHUNK = 250; // metres
 export const CELL = 25; // terrain cell, metres
-export const X0 = -4500;
-export const Z0 = -6750;
-export const NCX = 39; // chunks in x
-export const NCZ = 40; // chunks in z
+export const X0 = CITY.x0;
+export const Z0 = CITY.z0;
+export const NCX = CITY.ncx; // chunks in x
+export const NCZ = CITY.ncz; // chunks in z
 export const HNX = (NCX * CHUNK) / CELL + 1;
 export const HNZ = (NCZ * CHUNK) / CELL + 1;
 
