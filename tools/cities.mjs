@@ -24,6 +24,18 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  xanthi: {
+    id: 'xanthi', el: 'Ξάνθη', in: 'στην Ξάνθη', the: 'η Ξάνθη', of: 'της Ξάνθης', real: 'στην αληθινή Ξάνθη', en: 'Xanthi',
+    lat: 41.1394, lon: 24.8880, // the central square, by the clock
+    x0: -2250, z0: -2000, ncx: 20, ncz: 19,
+    map: 'map-xanthi', raw: 'data/xanthi',
+    relation: 14660855, box: { s: 41.1146, w: 24.8612, n: 41.1597, e: 24.9208 },
+    around: { s: 40.85, w: 24.45, n: 41.45, e: 25.35 }, peak: 2400,
+    start: [0, 60, /28ης Οκτωβρίου/],
+    picture: { x: -2350, z: -2100, size: 4950 },
+    credit: 'Overture Maps Foundation, Microsoft', // most houses: OpenStreetMap has only a few hundred
+    lights: 27500,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

@@ -19,6 +19,7 @@ import { famous as recognisable } from './famous.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
+import { country, FIELD } from './country.mjs';
 import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
 import { covered, finish as metro, GONE, open as cuttings, railway, stations, unnamed } from './rail.mjs';
@@ -474,6 +475,25 @@ for (const el of els.values()) {
   seenAddr.add(key);
   addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(p[0] * 10), Math.round(p[1] * 10)]);
 }
+// Where nobody has mapped the numbers of a street, its houses are counted: odd ones on the left, even ones on the right, from the end nearest the middle of the town.
+if (TOWN.count) {
+  const mapped = new Set(addresses.map((a) => a[0])), rows = new Map();
+  for (const b of buildings) {
+    if (b.style === 3 || b.area < 40 || !inTown(b.cx, b.cz)) continue;
+    const n = nearestEdge(b.cx, b.cz, 30, (e) => e.main && e.cls < 6 && e.name && !mapped.has(e.name) && !TOWN.count.test(names[e.name][0]));
+    if (n) (rows.get(n.e.name) || rows.set(n.e.name, []).get(n.e.name)).push({ b, n });
+  }
+  for (const [si, row] of rows) {
+    const far = (r) => Math.hypot(r.n.x, r.n.z), from = row.reduce((a, r) => (far(r) < far(a) ? r : a)), to = row.reduce((a, r) => { const d = (q) => Math.hypot(q.n.x - from.n.x, q.n.z - from.n.z); return d(r) > d(a) ? r : a; });
+    const u = [to.n.x - from.n.x, to.n.z - from.n.z], next = [1, 2];
+    for (const { b, n } of row.sort((p, q) => (p.n.x - q.n.x) * u[0] + (p.n.z - q.n.z) * u[1])) {
+      const right = (b.cx - n.x) * -u[1] + (b.cz - n.z) * u[0] > 0 ? 1 : 0;
+      addresses.push([si, String(next[right]), Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(b.cx * 10), Math.round(b.cz * 10)]);
+      next[right] += 2;
+    }
+  }
+  log('addresses counted in', rows.size, 'streets without mapped numbers');
+}
 const landmarks = [];
 const seenName = new Set();
 for (const el of els.values()) {
@@ -537,6 +557,8 @@ for (const e of els.values()) {
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
 }
+for (const ring of TOWN.woods || []) parks.push({ ring, kind: 2 });
+if (TOWN.country) parks.push(...country(buildings));
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';
@@ -612,12 +634,12 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
 // Land cover on the terrain grid, for ground seen from far away.
 {
   const cover = new Uint8Array(N);
-  for (const p of parks) {
+  for (const p of [...parks].sort((a, b) => (b.kind === FIELD) - (a.kind === FIELD))) { // the fields lie under everything else
     const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
     const i0 = Math.max(0, Math.ceil((Math.min(...xs) - G.X0) / G.CELL)), i1 = Math.min(G.HNX - 1, Math.floor((Math.max(...xs) - G.X0) / G.CELL));
     const j0 = Math.max(0, Math.ceil((Math.min(...zs) - G.Z0) / G.CELL)), j1 = Math.min(G.HNZ - 1, Math.floor((Math.max(...zs) - G.Z0) / G.CELL));
     for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind;
+      for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind === FIELD ? 1 : p.kind;
   }
   sea?.wet.forEach((w, k) => w && (cover[k] = 7));
   fs.writeFileSync(path.join(OUT, 'cover.bin'), cover);

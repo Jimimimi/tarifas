@@ -5,12 +5,13 @@ import { here } from '../../tools/cities.mjs';
 import { rnd } from '../../tools/geo.mjs';
 
 export const INTERWAR = 0, FIFTIES = 1, SEVENTIES = 2, RECENT = 3;
-export const TIMBER = 4; // an old house of the upper town of Thessaloniki: a wooden frame, an upper floor that stands out over the street, and wide eaves
+export const TIMBER = 4; // an old house of the upper town of Thessaloniki, or of old Xanthi: a wooden frame, an upper floor that stands out over the street, and wide eaves
 
 // where people built blocks of flats before the war: x, z, how far around, in metres from the middle of the map
 const EARLY = here({
   athens: [[80, -1150, 620], [820, -420, 620], [560, -2650, 700], [-150, -2000, 520], [1000, 850, 560]],
   thessaloniki: [[350, 60, 620], [150, -350, 520], [800, 150, 450], [1250, 1900, 420]], // the centre that was built again after the fire of 1917
+  xanthi: [[-20, 60, 380]],
 });
 
 /** Floor to floor, in metres. */
@@ -30,8 +31,8 @@ export function floors(b) {
   return b;
 }
 
-// where those stand: inside the old walls, above the streets that burned in 1917
-const HILL = here({ athens: null, thessaloniki: [60, -620, 1900, -1420] });
+// where those stand: inside the old walls, above the streets that burned in 1917; in Xanthi the old town and Samakov
+const HILL = here({ athens: null, thessaloniki: [60, -620, 1900, -1420], xanthi: [-520, -60, 580, -910] });
 
 /** x, z: where the house stands. Of all others than blocks of flats only the timber ones have an age. */
 export function age(b, x, z) {

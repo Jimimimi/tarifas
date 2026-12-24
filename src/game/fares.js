@@ -46,11 +46,13 @@ const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes t
 export const TOWARDS = here({
   athens: [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']],
   thessaloniki: [['προς Τριανδρία', 'towards Triandria'], ['προς Χαριλάου', 'towards Charilaou'], ['προς Καλαμαριά', 'towards Kalamaria'], ['προς τη θάλασσα', 'towards the sea'], ['προς το λιμάνι', 'towards the port'], ['προς Αμπελοκήπους', 'towards Ampelokipoi'], ['προς Νεάπολη και Συκιές', 'towards Neapoli and Sykies'], ['προς το Σέιχ Σου', 'towards the Seich Sou woods']],
+  xanthi: [['προς Δροσερό', 'towards Drosero'], ['προς Κομοτηνή', 'towards Komotini'], ['προς τον σταθμό', 'towards the station'], ['προς Καβάλα', 'towards Kavala'], ['προς Χρύσα', 'towards Chrysa'], ['προς τους Ταξιάρχες', 'towards the Taxiarches'], ['προς την Παλιά Πόλη', 'towards the Old Town'], ['προς Σαμακώβ και Κιμμέρια', 'towards Samakov and Kimmeria']],
 });
 // known to everyone, missing from the map's list of famous places
 export const EXTRA = here({
   athens: [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]],
   thessaloniki: [['στις Ομπρέλες, στη Νέα Παραλία', 'the Umbrellas on the New Seafront', 900, 1145], ['στην πλατεία Ελευθερίας', 'Eleftherias Square', -236, -142], ['στα δικαστήρια', 'the law courts', -560, -640]],
+  xanthi: [['στη γέφυρα του Κόσυνθου', 'the Kosynthos bridge', 652, -240], ['στα προσφυγικά, στην Παλιά Πόλη', 'the lanes of the Old Town', -110, -440], ['στην Αγία Σοφία', 'Agia Sofia church', -133, 83]],
 });
 
 export class Fares {

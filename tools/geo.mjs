@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Xanthi, "the town of a thousand colours": pale flats like everywhere, but the houses of the old town are painted, no two alike
+  xanthi: [
+    0xf0ebdf, 0xece2cd, 0xe8dcc0, 0xf3efe6, 0xe9d9ba, 0xe5e1d8, 0xf0e4c9, 0xe6d2b4, 0xdedad0, 0xf1e8d6, 0xe4d5bd, 0xe9e6dc,
+    0xddb670, 0xc27e64, 0x9ab4c2, 0xd4998f, 0xf1ebdd, 0xb0bb96, // old houses: ochre, red clay, blue, pink, white, green
+    0xc9c2b4, 0xb9b1a2, 0xd6c9ae, 0xc2b8a4, // cut stone: the grey granite of the hills
+    0xd9b27c, 0xcfa28a, 0xc5cdd0, 0xd9a58c, 0xbfb6a6, 0xe5c98f, 0xb8c3ab, 0xcbb198, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

@@ -18,6 +18,10 @@ const PLACES = here({ athens: {
   kavala: ['Καβάλα', 'Kavala', 23.40, 40.72, /^Καβάλα/], harbour: ['Λιμάνι', 'Port', 22.9270, 40.6360, /^Λιμ[άε]/], station: ['Σιδ. Σταθμός', 'Railway Station', 22.9292, 40.6451, /Σταθμός/], kalamaria: ['Καλαμαριά', 'Kalamaria', 22.9530, 40.5820, /^Καλαμαριά/],
   thermi: ['Θέρμη', 'Thermi', 23.0200, 40.5470, /^Θέρμη/], panorama: ['Πανόραμα', 'Panorama', 23.0310, 40.5880, /^Πανόραμα/], toumba: ['Τούμπα', 'Toumba', 22.9750, 40.6150, /Τούμπα/], sykies: ['Συκιές', 'Sykies', 22.9500, 40.6480, /^Συκιές/],
   evosmos: ['Εύοσμος', 'Evosmos', 22.9080, 40.6690, /^Εύοσμος/], stavroupoli: ['Σταυρούπολη', 'Stavroupoli', 22.9330, 40.6680, /^Σταυρούπ/], anopoli: ['Άνω Πόλη', 'Ano Poli', 22.9560, 40.6410, /^(Άνω Πόλη|Κάστρα)/], fair: ['ΔΕΘ', 'Int. Fair', 22.9560, 40.6280, /^ΔΕΘ/],
+}, xanthi: {
+  centre: ['Κέντρο', 'Centre', 24.8880, 41.1394, /^(Ξάνθη|Κέντρο)$/], kavala: ['Καβάλα', 'Kavala', 24.82, 41.11, /^Καβάλα/], komotini: ['Κομοτηνή', 'Komotini', 24.96, 41.10, /^Κομοτην/], drama: ['Σταυρούπολη', 'Stavroupoli', 24.8800, 41.1750, /^(Δράμα|Σταυρούπ)/],
+  oldtown: ['Παλιά Πόλη', 'Old Town', 24.8880, 41.1440, /^Παλι[άα] Π[όο]λη/], station: ['Σιδ. Σταθμός', 'Railway Station', 24.8929, 41.1239, /Σταθμός/], campus: ['Πολυτεχνική Σχολή', 'Polytechnic School', 24.9128, 41.1440, /Πολυτεχν|Κιμμ[έε]ρια/],
+  chrysa: ['Χρύσα', 'Chrysa', 24.8640, 41.1330, /^Χρύσα/], monastery: ['Ι.Μ. Αρχαγγελιωτίσσης', 'Archangeliotissa', 24.8946, 41.1483, /Αρχαγγελι/], abdera: ['Άβδηρα', 'Avdira', 24.8950, 41.0500, /^[ΆΑ]βδηρα/],
 } });
 for (const p of Object.values(PLACES)) p.at = [G.toX(p[2]), G.toZ(p[3])];
 
@@ -32,6 +36,10 @@ const AVENUES = here({ athens: [
   [/^Αγίου Δημητρίου$/, 'anopoli station centre'], [/^Μοναστηρίου$/, 'athens evosmos station'], [/^26ης Οκτωβρίου$/, 'athens harbour centre'], [/^Λαγκαδά$|^Μίκη Θεοδωράκη$/, 'stavroupoli kavala centre'], [/Περιφερειακή/, 'kavala airport chalkidiki athens'], [/Καραμανλή$/, 'airport thermi centre'],
   [/^Παπαναστασίου$|Παπαναστασίου$/, 'airport thermi centre'], [/^Γρηγορίου Λαμπράκη$/, 'toumba fair'], [/^(Παπάφη|Κατσιμίδη)$/, 'toumba centre'], [/Νέα Μουδανιά$/, 'airport chalkidiki centre'], [/^Εθνικής Αντιστάσεως$/, 'airport kalamaria centre'], [/^(Θεμιστοκλή Σοφούλη|Πόντου)$/, 'kalamaria centre'],
   [/^Επταπυργίου$/, 'anopoli sykies centre'], [/^Γ' Σεπτεμβρίου$/, 'fair toumba'], [/^Παλαιού Σταθμού$/, 'athens centre'], [/^Βούλγαρη$/, 'airport kalamaria toumba'], [/^Ανδρέα Παπανδρέου$/, 'stavroupoli sykies centre'], [/^Γιαννιτσών$/, 'athens centre'],
+], xanthi: [
+  [/^28ης Οκτωβρίου$/, 'kavala centre'], [/^40 Εκκλησιών$/, 'chrysa centre'], [/^Μιχαήλ Καραολή$/, 'station komotini'], [/^Δημοκρίτου$/, 'komotini centre'], [/^Σαρδέων$/, 'kavala drama centre'], [/^Στρατού$/, 'komotini campus centre'],
+  [/^Βασιλίσσης Σοφίας$/, 'campus drama centre'], [/Τσαλδάρη$/, 'campus centre'], [/^Βασιλέως Κωνσταντίνου$/, 'oldtown centre'], [/^Δράμας - Ξάνθης$/, 'drama oldtown centre'], [/^Ξάνθης - Ιάσμου$/, 'campus centre'], [/^Παράκαμψη Ξάνθης$/, 'kavala komotini centre'],
+  [/^Θεοδώρου Δούκα$/, 'station centre'], [/^Λευκίππου$/, 'station komotini'], [/^Καβάλας - Ξάνθης$/, 'kavala centre'], [/Ξάνθης - Κομοτηνής/, 'komotini centre'], [/^Γεωργίου Κονδύλη$/, 'station abdera centre'], [/^Περικλέους$/, 'chrysa kavala centre'],
 ] });
 
 const along = (pts, d) => {

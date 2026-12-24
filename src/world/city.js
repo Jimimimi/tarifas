@@ -14,7 +14,7 @@ import { fit } from './photo.js';
 import { mirrored } from './round.js';
 
 /** What towers over the houses is there however far away. */
-const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/ });
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, xanthi: /^Μονή (Αρχαγγελιωτίσσης|Ταξιαρχών)$/ });
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
@@ -165,11 +165,17 @@ export class City {
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3);
     const c = new THREE.Color();
     const x1 = X0 + NCX * CHUNK, z1 = Z0 + NCZ * CHUNK;
+    /** The lowest ground around a point well inside the map: a gorge between two hills lies deeper than a straight line from one to the other. */
+    const lowest = (x, z) => {
+      let y = this.H(x, z) - 35;
+      if (x > X0 + 400 && x < x1 - 400 && z > Z0 + 400 && z < z1 - 400) for (let u = -step; u <= step; u += 100) for (let v = -step; v <= step; v += 100) y = Math.min(y, this.H(x + u, z + v));
+      return y - 10;
+    };
     for (let j = 0, k = 0; j < n; j++)
       for (let i = 0; i < n; i++, k++) {
         const x = i * step - half, z = j * step - half;
         const inside = x > X0 - 200 && x < x1 + 200 && z > Z0 - 200 && z < z1 + 200;
-        const y = inside ? this.H(x, z) - 45 : h[k];
+        const y = inside ? lowest(x, z) : h[k];
         pos.set([x, h[k] <= 0 && !inside ? -2 : y, z], k * 3);
         c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? 0x9a9384 : h[k] < 420 ? 0x7d7b5c : 0x77705f).toArray(col, k * 3);
       }
