@@ -47,6 +47,7 @@ if (TOWN.extra) {
   }
   for (const e of elements) if (!els.has(e.type[0] + e.id)) els.set(e.type[0] + e.id, e);
 }
+for (const [k, [tags, ring]] of (TOWN.areas || []).entries()) els.set(`w${-1 - k}`, { type: 'way', id: -1 - k, tags, geometry: [...ring, ring[0]].map(([x, z]) => ({ lat: G.toLat(z), lon: G.toLon(x) })) });
 log(`${CITY.id}: ${tiles.length} tiles, ${els.size} elements`);
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
 
@@ -175,7 +176,7 @@ function cleanRing(r) {
 const buildings = [], kiosks = [];
 for (const e of els.values()) {
   const t = e.tags || {};
-  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building) || GONE.has(e.type[0] + e.id)) continue;
+  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building) || GONE.has(e.type[0] + e.id) || TOWN.gone?.test(e.type[0] + e.id)) continue;
   if (TOWN.skip?.test(t.name || '') && !t.shop && t.tourism !== 'hotel') continue; // custom models
   let rings;
   if (e.type === 'way') {
@@ -474,6 +475,22 @@ for (const el of els.values()) {
   seenAddr.add(key);
   addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(p[0] * 10), Math.round(p[1] * 10)]);
 }
+// Where hardly any house has its number in the data, they are counted out: from the end of the street that is nearer to the middle, odd on the left and even on the right.
+if (TOWN.count) {
+  const rows = new Map();
+  for (const b of buildings) {
+    if (b.area < 60 || ![0, 1, 2].includes(b.style) || !inTown(b.cx, b.cz)) continue;
+    const n = nearestEdge(b.cx, b.cz, 32, (e) => e.main && e.cls < 6 && e.name);
+    if (n) rows.get(n.e.name)?.push({ b, n }) ?? rows.set(n.e.name, [{ b, n }]);
+  }
+  for (const [si, row] of rows) {
+    const from = row.reduce((a, r) => (Math.hypot(r.n.x, r.n.z) < Math.hypot(a.n.x, a.n.z) ? r : a)).n, last = [-1, 0];
+    for (const { b, n } of row.sort((p, q) => Math.hypot(p.n.x - from.x, p.n.z - from.z) - Math.hypot(q.n.x - from.x, q.n.z - from.z))) {
+      const right = (n.x - from.x) * (b.cz - n.z) - (n.z - from.z) * (b.cx - n.x) > 0 ? 1 : 0, num = String((last[right] += 2));
+      if (!seenAddr.has(si + '|' + num)) seenAddr.add(si + '|' + num), addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(b.cx * 10), Math.round(b.cz * 10)]);
+    }
+  }
+}
 const landmarks = [];
 const seenName = new Set();
 for (const el of els.values()) {
@@ -543,10 +560,12 @@ for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...
 for (const b of buildings) if (b.style === 0 && atRest(b.cx, b.cz)) (b.style = 1), (b.levels = 1), (b.height = Math.min(b.height, 4.5));
 if (CITY.id === 'athens') peds.push({ pts: COURT, kind: 'pedestrian', area: true, main: true });
 const fences = walls({ parks, peds, edges, inside: insideBuilding, low: [...els.values()].filter((e) => e.type === 'way' && e.tags?.barrier === 'wall' && e.geometry).map((e) => e.geometry.map(P)), log });
-const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log });
+const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log, high: TOWN.walls, gates: TOWN.gates });
 fences.push(...old.fences, ...(sea?.quay || []));
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+
+trees.push(...(TOWN.trees || []));
 
 // Business signs, placed on the nearest wall.
 const pois = [];

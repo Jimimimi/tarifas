@@ -18,6 +18,11 @@ const PLACES = here({ athens: {
   kavala: ['Καβάλα', 'Kavala', 23.40, 40.72, /^Καβάλα/], harbour: ['Λιμάνι', 'Port', 22.9270, 40.6360, /^Λιμ[άε]/], station: ['Σιδ. Σταθμός', 'Railway Station', 22.9292, 40.6451, /Σταθμός/], kalamaria: ['Καλαμαριά', 'Kalamaria', 22.9530, 40.5820, /^Καλαμαριά/],
   thermi: ['Θέρμη', 'Thermi', 23.0200, 40.5470, /^Θέρμη/], panorama: ['Πανόραμα', 'Panorama', 23.0310, 40.5880, /^Πανόραμα/], toumba: ['Τούμπα', 'Toumba', 22.9750, 40.6150, /Τούμπα/], sykies: ['Συκιές', 'Sykies', 22.9500, 40.6480, /^Συκιές/],
   evosmos: ['Εύοσμος', 'Evosmos', 22.9080, 40.6690, /^Εύοσμος/], stavroupoli: ['Σταυρούπολη', 'Stavroupoli', 22.9330, 40.6680, /^Σταυρούπ/], anopoli: ['Άνω Πόλη', 'Ano Poli', 22.9560, 40.6410, /^(Άνω Πόλη|Κάστρα)/], fair: ['ΔΕΘ', 'Int. Fair', 22.9560, 40.6280, /^ΔΕΘ/],
+}, lamia: {
+  centre: ['Κέντρο', 'Centre', 22.4336, 38.8996, /^(Λαμία|Κέντρο)$/], athens: ['Αθήνα', 'Athina', 22.4600, 38.8600, /^Αθήνα/], thessaloniki: ['Θεσσαλονίκη', 'Thessaloniki', 22.5400, 38.8850, /^Θεσ+αλον[ίι]κη/], volos: ['Βόλος', 'Volos', 22.5400, 38.8900, /^Βόλος/],
+  stylida: ['Στυλίδα', 'Stylida', 22.5400, 38.9000, /^Στυλίδα/], larisa: ['Λάρισα', 'Larisa', 22.3950, 38.9500, /^Λάρισ+α/], domokos: ['Δομοκός', 'Domokos', 22.4000, 38.9450, /^Δομοκός/], karpenisi: ['Καρπενήσι', 'Karpenisi', 22.3400, 38.8900, /^Καρπεν[ήη]σι/],
+  amfissa: ['Άμφισσα', 'Amfissa', 22.4150, 38.8500, /^Άμφισσα/], hospital: ['Νοσοκομείο', 'Hospital', 22.4230, 38.9287, /^(Γενικό )?Νοσοκομείο/], university: ['Πανεπιστήμιο', 'University', 22.4390, 38.8745, /^(Πανεπιστήμιο|ΤΕΙ|Τ\.Ε\.Ι\.)/],
+  station: ['Σιδ. Σταθμός', 'Railway Station', 22.4347, 38.8962, /Σταθμός/], roditsa: ['Ροδίτσα', 'Roditsa', 22.4635, 38.8884, /^Ροδίτσα/],
 } });
 for (const p of Object.values(PLACES)) p.at = [G.toX(p[2]), G.toZ(p[3])];
 
@@ -27,6 +32,10 @@ const AVENUES = here({ athens: [
   [/Βασιλίσσης Σοφίας$/, 'kifisia lavrio centre'], [/^Λεωφόρος Αθηνών$/, 'corinth centre'], [/Κηφισού$/, 'lamia piraeus'], [/Βουλιαγμένης$/, 'glyfada centre'], [/Αλεξάνδρας$/, 'kifisia lavrio patisia centre'], [/^Αχαρνών$/, 'lamia centre'],
   [/^Λιοσίων$/, 'lamia centre'], [/^Ιερά Οδός$/, 'aigaleo corinth centre'], [/^Λένορμαν$/, 'peristeri centre'], [/Βασιλέως Κωνσταντίνου$/, 'kifisia piraeus glyfada'], [/Αμαλίας$/, 'piraeus glyfada centre'], [/Γαλατσίου$/, 'galatsi patisia'],
   [/^Αθήνα - Θεσσαλονίκη/, 'lamia piraeus'], [/Ηρακλείου$/, 'ionia centre'], [/Καλλιρρόης$/, 'piraeus kallithea'], [/Θησέως$/, 'kallithea centre'],
+], lamia: [
+  [/^Αθηνών$/, 'athens university centre'], [/^Αθηνών - Λαμίας$|^ΕΟ1$/, 'athens thessaloniki centre'], [/^Στυλίδος$/, 'stylida volos centre'], [/^Λαρίσης$/, 'domokos larisa centre'], [/Παράκαμψη Λαμίας$/, 'larisa karpenisi athens hospital'],
+  [/^Καλυβίων$/, 'karpenisi centre'], [/^Λαμία - Γοργοπόταμος$/, 'amfissa centre'], [/^Φραντζή$/, 'amfissa karpenisi centre'], [/^Παπασιοπούλου$/, 'hospital centre'], [/^(Κύπρου|Θερμοπυλών)$/, 'athens karpenisi centre'], [/^(Καποδιστρίου|Παπαποστόλου)$/, 'stylida thessaloniki centre'],
+  [/^Γεωργίου (Γεννηματά|Πλατή)$/, 'athens amfissa centre'],
 ], thessaloniki: [
   [/^Εγνατία$/, 'station kalamaria centre'], [/Τσιμισκή$/, 'fair kalamaria airport'], [/^Νίκης$/, 'harbour station'], [/^Μεγάλου Αλεξάνδρου$/, 'kalamaria airport centre'], [/^Βασιλίσσης Όλγας$/, 'kalamaria centre'], [/^Βασιλέως Γεωργίου$/, 'centre kalamaria'],
   [/^Αγίου Δημητρίου$/, 'anopoli station centre'], [/^Μοναστηρίου$/, 'athens evosmos station'], [/^26ης Οκτωβρίου$/, 'athens harbour centre'], [/^Λαγκαδά$|^Μίκη Θεοδωράκη$/, 'stavroupoli kavala centre'], [/Περιφερειακή/, 'kavala airport chalkidiki athens'], [/Καραμανλή$/, 'airport thermi centre'],

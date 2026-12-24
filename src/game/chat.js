@@ -52,6 +52,12 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], lamia: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, όποιος πήγαινε Θεσσαλονίκη σταματούσε εδώ για σουβλάκι.', 'In my day, my child, whoever was going to Thessaloniki stopped here for souvlaki.'], ['Τώρα περνάνε απ’ έξω με εκατόν τριάντα και δεν ξέρουν τι χάνουν.', "Now they go past at a hundred and thirty and don't know what they are missing."]] },
+    { id: 'kourabie', say: [['Κρατάω ένα κουτί κουραμπιέδες. Αν φρενάρετε απότομα, χιόνισε.', 'I have a box of kourabiedes here. If you brake hard, it will snow.']], ask: [
+      [['Κεράστε έναν και πάω σιγά.', 'Give me one and I will go slowly.'], [['Ορίστε. Μην αναπνεύσετε όσο τον τρώτε.', "Here. Don't breathe while you eat it."]], 1],
+      [['Όχι στα καθίσματα!', 'Not on the seats!'], [['Αργά το είπατε.', 'You are a little late.']], 0]] },
+    { id: 'squares', say: [['Τέσσερις πλατείες έχουμε. Στη μία καφές, στην άλλη σουβλάκι, στην τρίτη ησυχία.', 'We have four squares. One for coffee, one for souvlaki, one for peace and quiet.'], ['Στην τέταρτη, στου Πάρκου, δίνουμε τα ραντεβού και μετά φεύγουμε.', 'The fourth, Parkou, is where we meet before we go to the others.']] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +111,16 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], lamia: [
+    { id: 'parkou', when: near(/Parkou Square/, 230), say: [['Εδώ είχε πάρκο, γι’ αυτό το λέμε Πάρκου. Μετά βγάλαμε τα δέντρα και κρατήσαμε το όνομα.', 'There used to be a park here, that is why we call it Parkou. Then we took the trees away and kept the name.'], ['Ο Τσολιάς έμεινε. Κάποιος πρέπει να προσέχει.', 'The Evzone stayed. Somebody has to keep watch.']] },
+    { id: 'laou', when: near(/Laou Square/, 240), say: [['Μυρίζετε; Πλατεία Λαού. Εδώ η δίαιτα τελειώνει πάντα Τρίτη.', 'Can you smell that? Laou Square. This is where every diet ends, on a Tuesday.']], ask: [
+      [['Σουβλάκι ή κοκορέτσι;', 'Souvlaki or kokoretsi?'], [['Γιατί «ή»;', 'Why "or"?']], 1],
+      [['Εγώ είμαι χορτοφάγος.', "I'm a vegetarian."], [['Λυπάμαι. Έχουμε και πλατάνια.', 'I am sorry to hear it. We also have plane trees.']], 1]] },
+    { id: 'diakou', when: near(/Diakou Square/, 230), say: [['Ο Διάκος πολέμησε στην Αλαμάνα με σπασμένο σπαθί.', 'Diakos fought on at Alamana with a broken sword.'], ['Εγώ έσπασα τη σκούπα και πήρα ρεπό.', 'I broke a broom once and took the day off.']] },
+    { id: 'eleftherias', when: near(/Eleftherias Square/, 230), say: [['Στην Ελευθερίας για έναν καφέ κάθεσαι στις έντεκα και σηκώνεσαι στις τρεις.', 'On Eleftherias you sit down for one coffee at eleven and get up at three.']] },
+    { id: 'castle', old: true, when: near(/Castle/, 420), say: [['Στο Κάστρο ανεβαίναμε με τα πόδια, μικροί. Τώρα το κοιτάω από κάτω και λαχανιάζω.', 'As children we walked up to the castle. Now I look at it from below and get out of breath.']] },
+    { id: 'loukas', when: near(/Agios Loukas/, 420), say: [['Από τον Άγιο Λουκά φαίνεται μέχρι τη θάλασσα.', 'From Agios Loukas you can see as far as the sea.'], ['Τα σκαλιά τα μέτρησα μια φορά. Στα μισά σταμάτησα να μετράω.', 'I counted the steps once. Halfway up I stopped counting.']] },
+    { id: 'station', when: near(/railway station/, 320), say: [['Το τρένο από εδώ πάει μέχρι τη Στυλίδα. Αν βιάζεστε, πάρτε ταξί.', 'The train from here goes as far as Stylida. If you are in a hurry, take a cab.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +136,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], lamia: [
+    { id: 't1', say: [['Συγγνώμη, από πού πάνε για τις Θερμοπύλες;', 'Excuse me, which way is Thermopylae?']], ask: [
+      [['Ένα τέταρτο δρόμος. Κλειστό στενό πια δεν έχει.', 'A quarter of an hour. There is no narrow pass any more.'], [['Δηλαδή τώρα θα περνούσαν όλοι;', 'So these days everybody would get through?']], 1],
+      [['Τριακόσιοι πήγαν, κανείς δεν γύρισε.', 'Three hundred went, nobody came back.'], [['Τότε ας πιούμε πρώτα έναν καφέ.', 'Then let us have a coffee first.']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

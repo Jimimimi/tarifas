@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has Athens (`athens`), Thessaloniki (`thessaloniki`) and Lamia (`lamia`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -25,21 +25,29 @@ Coordinates are metres from the middle of each city, x to the east and z to the 
 
 The map is part of the project: the site cannot be built without it. The first data of Thessaloniki came from an OpenStreetMap planet file of December 2026, in the same form that `npm run fetch` leaves behind.
 
+### A town with few houses in OpenStreetMap
+
+Lamia has 800 houses there, of about 10,000. The outlines of the rest are from [Overture Maps](https://overturemaps.org), which has what Microsoft found on aerial pictures. `CITY=lamia node tools/overture.mjs houses.ndjson` puts them next to the streets before the map is built, without those that stand on a square or across a street. Such a city has `overture: true` in `tools/cities.mjs`, so that the map in the game names the source. In `tools/towns.mjs` it can also say:
+
+- `count: true`: house numbers are counted out along each street, where the data has next to none. They are invented, the streets are not
+- `areas`, `trees`, `gone`: squares and trees that the data does not have, and what it takes for a house and is none
+- `walls` and `gates`: how high a castle's walls are, and where one goes through them
+
 ## Adding one
 
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
 2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/lamia.mjs` for Lamia, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `lamia.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
 
 ## Where the shapes come from
 
-Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
+Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Most houses of Lamia are from Overture Maps, © Overture Maps Foundation and Microsoft, under the ODbL as well. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
 
-## What Thessaloniki does not have yet
+## What Thessaloniki and Lamia do not have yet
 
 - Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
 - Its local radio stations: only the ones heard in the whole country play.

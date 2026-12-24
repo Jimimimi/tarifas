@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Lamia: white and cream blocks with a good deal of yellow and salmon among them, old houses in ochre and rose
+  lamia: [
+    0xf3efe6, 0xefe7d6, 0xf5f2ea, 0xeadfc8, 0xf1e6cc, 0xe9e4da, 0xf4ecd9, 0xe6dac2, 0xf0ead9, 0xe4dfd4, 0xefdfbf, 0xf6f3ed,
+    0xe6bf78, 0xd99c84, 0xe9d3a2, 0xdfae9c, 0xf0e6d0, 0xd8b98a, // old houses: ochre, terracotta, sand, rose, white, tan
+    0xe0d5c0, 0xd5c8ae, 0xe6dcc8, 0xcfc4b0, // cut stone
+    0xe8cb8e, 0xe0ac8a, 0xd9b48c, 0xc9cdc6, 0xe9c9a8, 0xcbbfae, 0xd99f86, 0xdfd0a4, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

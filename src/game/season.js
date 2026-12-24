@@ -39,6 +39,7 @@ export const until = (ms) => (midnight(ms) - ms) / 1000;
 // ---- fireworks: a first salvo when the year turns, which is late in the afternoon in the city, and the great show in the night after it
 export const HILLS = here({ // x, z, and how high the top is
   athens: [[-690, 440, 134], [740, -740, 272]], // the Acropolis and Lycabettus
+  lamia: [[150, -530, 178], [-570, -200, 130]], // the castle and Agios Loukas
   thessaloniki: [[330, 560, 4], [1800, -1336, 186]], // a barge off the White Tower and the Eptapyrgio
 });
 const FIRST = 40, DARK = 20.25; // seconds of the first salvo; the hour in the city when the show begins. It ends at the city's midnight

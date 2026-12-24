@@ -10,7 +10,7 @@ import { LIGHT } from '../level.js';
 import { FIR, ornaments } from './fir.js';
 import { Things } from './kit.js';
 
-const TREE = here({ athens: [46, -6], thessaloniki: [18, -27] }); // on the axis of the fountain, in the ring of garlands; on the axis of Aristotelous
+const TREE = here({ athens: [46, -6], thessaloniki: [18, -27], lamia: [-4, 12] }); // on the axis of the fountain, in the ring of garlands; on the axis of Aristotelous; in the middle of Parkou
 const LOW = 7.7, FREE = 5.6; // nothing hangs lower than this where trolleys have their wires, at 6.6 m, and elsewhere: buses are 3.3 m
 // [name, x, z, how far around there it is this street, figure, metres from one to the next]
 const STREETS = here({
@@ -20,6 +20,11 @@ const STREETS = here({
     ['Ακαδημίας', 0, -650, 900, 'flake', 46], ['Αιόλου', -600, -300, 900, 'star', 30], ['Αθηνάς', -760, -450, 700, 'star', 40], ['Πατησίων', -420, -1700, 2200, 'ship', 60], ['28ης Οκτωβρίου', -420, -1700, 2200, 'ship', 60],
     ['Φωκίωνος Νέγρη', 98, -2814, 500, 'star', 36], ['Κυψέλης', 250, -2500, 900, 'bell', 50], ['Αγίου Μελετίου', -900, -2500, 1300, 'flake', 60], ['Υμηττού', 1500, 900, 1300, 'star', 50], ['Ευφρονίου', 1500, 0, 700, 'bell', 50], ['Πανόρμου', 2400, -1700, 900, 'star', 50], ['Βεΐκου', -300, 1500, 900, 'bell', 50],
   ],
+  lamia: [
+    ['Καποδιστρίου', 120, -30, 700, 'star', 38], ['Όθωνος', 200, -150, 700, 'bell', 36], ['Διάκου', -160, 60, 450, 'star', 32], ['Βενιζέλου', -10, 200, 400, 'flake', 34], ['Υψηλάντου', -240, -550, 800, 'star', 38], ['Σκληβανιώτου', -260, -230, 300, 'bell', 32],
+    ['Ιωάννου Μακροπούλου', -300, -400, 900, 'flake', 40], ['Λεωνίδου', 270, 160, 600, 'star', 40], ['Θερμοπυλών', 600, 260, 1100, 'ship', 50], ['Χατζοπούλου', 0, 40, 400, 'bell', 32], ['Καραγιαννοπούλου', -100, 0, 200, 'star', 30], ['Αινιάνων', -350, -150, 450, 'flake', 34],
+    ['Αμφικτυόνων', 0, 850, 900, 'bell', 50], ['Κωνσταντινουπόλεως', 100, 390, 1000, 'star', 50], ['Παπαποστόλου', 1000, -90, 600, 'star', 50],
+  ],
   thessaloniki: [
     ['Ιωάννη Τσιμισκή', 360, 95, 1300, 'star', 36], ['Μητροπόλεως', 300, 0, 900, 'bell', 34], ['Αγίας Σοφίας', 420, -350, 900, 'flake', 34], ['Ελευθερίου Βενιζέλου', 60, -400, 700, 'star', 36], ['Εγνατία', 300, -400, 1900, 'ship', 46],
     ['Προξένου Κορομηλά', 330, 170, 800, 'flake', 34], ['Αγίου Δημητρίου', 300, -850, 1700, 'bell', 50], ['Παύλου Μελά', 700, 400, 400, 'star', 32], ['Αλεξάνδρου Σβώλου', 880, 60, 500, 'flake', 34], ['Αλέξανδρου Σβώλου', 880, 60, 500, 'flake', 34],
@@ -27,13 +32,15 @@ const STREETS = here({
     ['Γρηγορίου Λαμπράκη', 2250, 740, 1300, 'bell', 60], ['Δελφών', 2000, 2900, 1500, 'flake', 60], ['Μοναστηρίου', -900, -1200, 900, 'star', 60], ['Μάρκου Μπότσαρη', 1500, 2300, 900, 'bell', 50],
   ],
 });
-const ERMOU = here({ athens: [[-84, -20], [-625, -112]], thessaloniki: [[64, -92], [206, -297]] }); // for walkers, so it is not among the roads; in Thessaloniki Aristotelous above the square
+const ERMOU = here({ athens: [[-84, -20], [-625, -112]], thessaloniki: [[64, -92], [206, -297]], lamia: [[-28, -28], [-135, -184]] }); // for walkers, so it is not among the roads; in Thessaloniki Aristotelous above the square, in Lamia Riga Feraiou
 const WIDE = here({ // on their lamps
   athens: { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star' },
+  lamia: { 'Αθηνών': 'star', 'Κύπρου': 'flake', 'Στυλίδος': 'star', 'Γεωργίου Γεννηματά': 'bell' },
   thessaloniki: { 'Νίκης': 'star', 'Ιωάννη Τσιμισκή': 'bell', 'Εγνατία': 'star', 'Μεγάλου Αλεξάνδρου': 'flake', 'Στρατού': 'star', 'Τρίτης Σεπτεμβρίου': 'star' },
 });
 const SQUARES = here({
   athens: [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548]],
+  lamia: [[-20, -225], [-135, -225], [-195, 10], [-205, -245], [92, 360], [-611, 551], [2594, 1241], [-302, 636], [-1044, 975]],
   thessaloniki: [[480, -90], [663, 176], [200, -330], [230, -560], [-336, -355], [-41, -914], [806, -1086], [1347, -670], [2448, 3250], [1499, 3731], [838, 250]],
 });
 

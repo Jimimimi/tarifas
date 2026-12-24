@@ -76,8 +76,22 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  lamia: {
+    greek: [
+      { id: 'la-tunnel', el: 'Κάτω από το Κάστρο, λένε, έχει στοά που βγάζει στον Άγιο Λουκά. Την έχετε δει;', en: 'They say there is a tunnel under the castle that comes out at Agios Loukas. Have you seen it?', go: ['Μπήκα μια νύχτα με φακό και βγήκα…', 'I went in one night with a torch and came out…'] },
+      { id: 'la-queen', el: 'Η Λάμια η βασίλισσα, το τέρας, στ’ αλήθεια από εδώ ήταν;', en: 'Queen Lamia, the monster: was she really from here?', go: ['Την είχα πελάτισσα. Κάθισε πίσω και…', 'She was a customer of mine. She sat in the back and…'] },
+      { id: 'la-three', el: 'Στις Θερμοπύλες ήταν όντως τριακόσιοι; Κάποιος θα τους μέτρησε.', en: 'Were there really three hundred at Thermopylae? Somebody must have counted.', go: ['Ήταν τριακόσιοι ένας. Ο τελευταίος ήταν…', 'There were three hundred and one. The last one was…'] },
+      { id: 'la-kourabie', el: 'Τόση ζάχαρη άχνη στους κουραμπιέδες, ποιος τη φέρνει στη Λαμία;', en: 'All that icing sugar on the kourabiedes: who brings it to Lamia?', go: ['Έρχεται νύχτα, με φορτηγό χωρίς πινακίδες, και…', 'It comes at night, in a lorry without plates, and…'] },
+      { id: 'la-water', el: 'Κάτω από την πλατεία Λαού τρέχει ποτάμι, γι’ αυτό έγιναν τέτοια τα πλατάνια. Πού βγαίνει;', en: 'A river runs under Laou Square, that is why the plane trees grew like that. Where does it come out?', go: ['Βγαίνει στο υπόγειο ενός…', 'It comes out in the basement of a…'] },
+      { id: 'la-road', el: 'Παλιά όλη η Ελλάδα περνούσε από τη Λαμία. Ποιος έβγαλε έξω την εθνική;', en: 'All of Greece used to pass through Lamia. Who moved the motorway away?', go: ['Ήταν μια παρέα σε ένα σουβλατζίδικο, και…', 'It was a group of friends in a grill house, and…'] },
+    ],
+    tourist: [
+      { id: 'la-e1', en: 'Where is Leonidas really buried?', el: 'Πού είναι στ’ αλήθεια θαμμένος ο Λεωνίδας;', go: ['Όχι εκεί που λένε. Κάτω από…', 'Not where they say. Under…'] },
+      { id: 'la-e2', en: 'We only stopped here for petrol. What did we miss?', el: 'Μόνο για βενζίνη σταματήσαμε. Τι χάσαμε;', go: ['Πάνω στο Κάστρο κάθε βράδυ…', 'Up at the castle, every evening…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, lamia: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 
