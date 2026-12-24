@@ -72,12 +72,28 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .begin { display: flex; gap: 8px; margin-top: 12px; }
 .begin .go { flex: 1; min-width: 0; }
 .shut .begin { display: none; }
-/* which city: two halves of one switch */
-.cities { display: flex; margin-top: 12px; box-shadow: inset 0 0 0 2px var(--ink); }
-.cities button { flex: 1; min-height: 44px; border: 0; background: none; color: var(--ink); font: 800 16px var(--text); letter-spacing: -.01em; cursor: pointer; }
-.cities button[aria-pressed=true] { background: var(--ink); color: var(--cab); cursor: default; }
-.cities button:hover[aria-pressed=false] { background: var(--red); color: #fff; }
-.cities button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+/* which city: one line in the menu, and all of them over it. --r3, --r5, --r7: how many rows they take in so many columns (ui/cities.js) */
+.cities { margin-top: 12px; }
+.cities i { flex: none; background: currentColor; -webkit-mask: var(--map) center / contain no-repeat; mask: var(--map) center / contain no-repeat; pointer-events: none; }
+.where { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px 0 9px; border: 0; background: none; box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); font: 500 14px Commissioner, Arial, sans-serif; text-align: left; cursor: pointer; }
+.where i { width: 34px; height: 34px; }
+.where b { flex: 1; font-size: 17px; font-weight: 900; letter-spacing: -.01em; }
+.where span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+@media (hover: hover) { .where:hover { background: var(--ink); color: var(--cab); } .towns button:hover[aria-pressed=false] { background: #d8301a; color: #fff; } }
+.atlas { --cols: 5; --rows: var(--r5); --name: 30px; --pad: 22px; pointer-events: auto; width: min(780px, 94vw); max-width: none; max-height: 96vh; max-height: 96dvh; padding: var(--pad); border: 0; overflow-y: auto; background: var(--cab); color: var(--ink); font-family: Commissioner, Arial, sans-serif; }
+.atlas::backdrop { background: rgba(10,14,22,.62); }
+.atlas header { display: flex; align-items: center; justify-content: space-between; height: 40px; margin-bottom: 10px; }
+.atlas h2 { margin: 0; font-size: 26px; line-height: 1; font-weight: 900; letter-spacing: -.02em; }
+.shut-it { width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: inherit; font: 500 32px/1 Commissioner, Arial, sans-serif; cursor: pointer; }
+.towns { --side: clamp(24px, (96vh - 2 * var(--pad) - 54px) / var(--rows) - var(--name) - 18px, 104px); display: grid; grid-template-columns: repeat(min(var(--cols), var(--n)), minmax(0, 1fr)); gap: 4px; }
+@supports (height: 1dvh) { .towns { --side: clamp(24px, (96dvh - 2 * var(--pad) - 54px) / var(--rows) - var(--name) - 18px, 104px); } }
+.towns button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 8px 2px 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.towns i { width: 100%; height: var(--side); }
+.towns b { font: 800 15px/var(--name) Commissioner, Arial, sans-serif; letter-spacing: -.01em; white-space: nowrap; pointer-events: none; }
+.towns button[aria-pressed=true] { background: var(--ink); color: var(--cab); }
+:is(.where, .shut-it, .towns button):focus-visible { outline: 3px solid #d8301a; outline-offset: 2px; }
+@media (max-width: 720px) { .atlas { --cols: 3; --rows: var(--r3); --name: 24px; --pad: 14px; } .towns b { font-size: min(13.5px, 3.3vw); letter-spacing: -.03em; } }
+@media (max-height: 520px) and (min-width: 521px) { .atlas { --cols: 7; --rows: var(--r7); --name: 24px; --pad: 12px; width: 94vw; } .towns b { font-size: min(13px, 1.5vw); letter-spacing: -.03em; } }
 .shut .cities { display: none; }
 .menu .go { width: 100%; padding: 17px 24px; border-radius: 0; background: var(--ink); color: var(--cab); font-size: 22px; font-weight: 900; letter-spacing: -.015em; text-align: left; transition: background .15s, color .15s; }
 .menu .go:hover:not(:disabled) { background: var(--red); color: #fff; }
