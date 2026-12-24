@@ -76,7 +76,8 @@ function stitch(parts) {
   return rings;
 }
 const boundaryRel = JSON.parse(fs.readFileSync(path.join(RAW, 'boundary.json'), 'utf8')).elements[0];
-const boundary = stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
+// some municipalities are mostly fields and villages: then towns.mjs has the outline of the town itself
+const boundary = TOWN.outline ?? stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
   .sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)))[0];
 log('municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
 
@@ -533,6 +534,7 @@ for (const e of els.values()) {
   if (t.natural === 'water') kind = 4;
   if (t.natural === 'bare_rock') kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
+  if (t.landuse === 'farmland') kind = 8;
   if (!kind || t.building) continue;
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
@@ -629,20 +631,23 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
     const m = f.match(/^10_(\d+)_(\d+)\.png$/);
     if (m) z10.set(m[1] + '_' + m[2], pngjs.PNG.sync.read(fs.readFileSync(path.join(RAW, 'dem', f))));
   }
-  const n = 121, step = 500, half = ((n - 1) / 2) * step;
-  const far = new Int16Array(n * n);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const lon = G.toLon(i * step - half), lat = G.toLat(j * step - half);
-      const k = 256 * 1024, r = (lat * Math.PI) / 180;
-      const px = Math.floor(((lon + 180) / 360) * k), py = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k);
-      const t = z10.get((px >> 8) + '_' + (py >> 8));
-      if (!t) continue;
-      const o = ((py & 255) * 256 + (px & 255)) * 4;
-      const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
-      far[j * n + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h)); // anything higher is a data void
-    }
-  fs.writeFileSync(path.join(OUT, 'backdrop.bin'), Buffer.from(far.buffer));
+  const grid = (x0, z0, step, nx, nz) => {
+    const far = new Int16Array(nx * nz);
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const lon = G.toLon(x0 + i * step), lat = G.toLat(z0 + j * step);
+        const k = 256 * 1024, r = (lat * Math.PI) / 180;
+        const px = Math.floor(((lon + 180) / 360) * k), py = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k);
+        const t = z10.get((px >> 8) + '_' + (py >> 8));
+        if (!t) continue;
+        const o = ((py & 255) * 256 + (px & 255)) * 4;
+        const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
+        far[j * nx + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h)); // anything higher is a data void
+      }
+    return Buffer.from(far.buffer);
+  };
+  fs.writeFileSync(path.join(OUT, 'backdrop.bin'), grid(-30000, -30000, 500, 121, 121));
+  if (CITY.range) fs.writeFileSync(path.join(OUT, 'range.bin'), grid(CITY.range.x, CITY.range.z, CITY.range.step, CITY.range.nx, CITY.range.nz));
 }
 
 // ---------------------------------------------------------------- chunks (parallel)

@@ -18,6 +18,7 @@ import { here } from '../../tools/cities.mjs';
 const SQUARE = here({
   athens: { at: '22., -2.', half: '112., 72.', turn: '.28', rings: '16.' },
   thessaloniki: { at: '20., -22.', half: '92., 84.', turn: '.607', rings: '-1.' },
+  katerini: { at: '-7., 4.', half: '40., 46.', turn: '0.', rings: '-1.' },
 });
 
 /** Uniforms shared by every material; the sky updates them. */
@@ -431,7 +432,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           #ifdef PHOTO
             // tags, pieces and posters, thickest round Exarchia, or the university in Thessaloniki
-            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(${here({ athens: '250., -950.', thessaloniki: '950., 0.' })})))), inky = 0.;
+            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(${here({ athens: '250., -950.', thessaloniki: '950., 0.', katerini: '150., 150.' })})))), inky = 0.;
             if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0)) {
               vec2 wx = vec2(dot(dpx, T), dpx.y), wy = vec2(dot(dpy, T), dpy.y);
               float wide = clamp((length(vec2(wx.x, wy.x)) + 1e-6) / (length(vec2(dbx.x, dby.x)) + 1e-6), 1.5, 6.);

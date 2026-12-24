@@ -1,6 +1,6 @@
 # Ταρίφας
 
-A game about driving a cab in Athens or Thessaloniki, on the real map of the city. Half of it is driving, half is telling passengers stories that never happened.
+A game about driving a cab in Athens, Thessaloniki or Katerini, on the real map of the city. Half of it is driving, half is telling passengers stories that never happened.
 
     npm install
     npm run dev        # http://localhost:5180, and http://localhost:5180/admin

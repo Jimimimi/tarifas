@@ -117,6 +117,12 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  katerini: [
+    0xf3ede0, 0xefe6d0, 0xf1e4c4, 0xf6f3ea, 0xeeddbb, 0xf4eddb, 0xe5e1d8, 0xf0dfc3, 0xe4ddcd, 0xf2ead6, 0xeed9b6, 0xe2dfd7,
+    0xe6c58a, 0xd6a184, 0xecdcae, 0xdcb2a0, 0xc3cdd0, 0xf2ebdc, // old houses: ochre, brick, straw, dusty pink, grey-blue, white
+    0xe0d4b8, 0xd8c9a8, 0xe6dabf, 0xcfc5b2, // cut stone and its imitation
+    0xe6bf8c, 0xdba98a, 0xeccf90, 0xc9cbc4, 0xc7b79e, 0xf0d29a, 0xd99f7c, 0xd6d9c4, // the darker and more colourful minority: apricot, salmon, yellow
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

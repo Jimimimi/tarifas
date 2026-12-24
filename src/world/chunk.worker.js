@@ -8,7 +8,8 @@ import { busStops } from './stops.js';
 import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, TIMBER, age, bayFloors, erker, floors, ground, lived } from './blocks.js';
 
 const WOOD = 0x5b3f2b;
-const ORANGES = here({ athens: 0.66, thessaloniki: 0.2 }); // the share of the street trees the map calls mulberries that are bitter oranges here
+const ORANGES = here({ athens: 0.66, thessaloniki: 0.2, katerini: 0.1 }); // the share of the street trees the map calls mulberries that are bitter oranges here
+const INLAND = here({ athens: false, thessaloniki: false, katerini: true }); // and hardly any of those the map calls bitter oranges is one: the frost comes down from the mountains
 const KERB = 0.14;
 const Q = 1 / 50;
 let H, grid, NEW = false;
@@ -507,6 +508,7 @@ function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const T = c.s.trees || NONE;
   // the map has more mulberries than the streets: in many corners of the town they are bitter oranges, which take up less room, in Athens two of three
+  if (INLAND) for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 0) T[k + 2] = 1;
   for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < ORANGES) T[k + 2] = 0;
   const byKind = [[], [], [], [], [], [], []];
   const solid = [];

@@ -24,6 +24,19 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  katerini: {
+    id: 'katerini', el: 'Κατερίνη', in: 'στην Κατερίνη', the: 'η Κατερίνη', of: 'της Κατερίνης', real: 'στην αληθινή Κατερίνη', en: 'Katerini',
+    lat: 40.27139, lon: 22.50895, // the Statue of Liberty in Eleftherias Square
+    x0: -3000, z0: -2500, ncx: 22, ncz: 19,
+    map: 'map-katerini', raw: 'data/katerini',
+    relation: 2249508, box: { s: 40.2511, w: 22.4736, n: 40.2939, e: 22.5384 },
+    around: { s: 39.97, w: 22.12, n: 40.56, e: 22.88 }, peak: 3000, // Olympus: 2918 m
+    start: [70, 130, /25ης Μαρτίου/],
+    picture: { x: -2900, z: -2800, size: 5400 },
+    lights: 32500,
+    range: { x: -30000, z: -16000, step: 250, nx: 129, nz: 193 }, // Olympus and the Pierian mountains, in a finer grid (src/world/olympus.js)
+    credit: 'Overture Maps', // whose outlines of houses are in it too
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

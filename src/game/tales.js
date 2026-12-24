@@ -76,8 +76,23 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  katerini: {
+    greek: [
+      { id: 'kt-zeus', el: 'Ο Δίας μένει ακόμα πάνω στον Όλυμπο; Κάποιος θα τον έχει δει.', en: 'Does Zeus still live up on Olympus? Somebody must have seen him.', go: ['Τον έχω πάει στο Λιτόχωρο, και κάθισε…', 'I drove him to Litochoro once, and he sat…'] },
+      { id: 'kt-cloud', el: 'Αυτό το σύννεφο στην κορυφή του Ολύμπου δεν φεύγει ποτέ. Τι κρύβει;', en: 'That cloud on the top of Olympus never leaves. What is it hiding?', go: ['Το βάζουν κάθε πρωί στις έξι, γιατί από πίσω…', 'They put it up every morning at six, because behind it…'] },
+      { id: 'kt-chimney', el: 'Εκείνη η ψηλή καμινάδα δίπλα στις γραμμές, τι έβγαζε στ’ αλήθεια;', en: 'That tall chimney by the railway line: what did it really make?', go: ['Ξύλα για το τρένο, έλεγαν. Αλλά τη νύχτα…', 'Sleepers for the railway, they said. But at night…'] },
+      { id: 'kt-kiwi', el: 'Ποιος έφερε τα ακτινίδια στην Πιερία; Δεν μπορεί να ήρθαν μόνα τους.', en: 'Who brought kiwis to Pieria? They cannot have come by themselves.', go: ['Ήρθε ένας Νεοζηλανδός με μια βαλίτσα…', 'A New Zealander came with a suitcase…'] },
+      { id: 'kt-muses', el: 'Οι Μούσες ήταν από δω, από τα Πιέρια. Εννιά αδερφές. Τι απέγιναν;', en: 'The Muses were from here, from the Pierian mountains. Nine sisters. What became of them?', go: ['Η μία έχει κομμωτήριο στην Παραλία, και οι άλλες…', 'One has a hair salon in Paralia, and the others…'] },
+      { id: 'kt-bunker', el: 'Στο οχυρό των Γερμανών στον σταθμό, από κάτω, έχει κι άλλους ορόφους;', en: 'The German bunker at the station: are there more floors underneath?', go: ['Κατεβαίνει δώδεκα ορόφους, και στον τελευταίο…', 'It goes down twelve floors, and on the last one…'] },
+      { id: 'kt-coats', el: 'Κάποτε όλη η Ρωσία ερχόταν εδώ για γούνες. Πού τις φορούσαν το καλοκαίρι;', en: 'All of Russia used to come here for fur coats. Where did they wear them in summer?', go: ['Στη θάλασσα, για να μην τους αναγνωρίσουν, επειδή…', 'In the sea, so as not to be recognised, because…'] },
+    ],
+    tourist: [
+      { id: 'kt-e1', en: 'Is that really Mount Olympus? Is anyone still living up there?', el: 'Αυτός είναι στ’ αλήθεια ο Όλυμπος; Μένει ακόμα κανείς εκεί πάνω;', go: ['Δώδεκα είναι, και ένας χρωστάει…', 'Twelve of them, and one still owes…'] },
+      { id: 'kt-e2', en: 'We found a Statue of Liberty in the square. Which one was first?', el: 'Βρήκαμε ένα Άγαλμα της Ελευθερίας στην πλατεία. Ποιο ήταν πρώτο;', go: ['Το δικό μας. Της Νέας Υόρκης το πήραν από…', 'Ours. The one in New York they got from…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, katerini: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 
