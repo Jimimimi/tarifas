@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Larissa was built almost at one go, in the sixties and seventies: white, cream and pale yellow plaster, some of it gone grey with the dust of the plain
+  larissa: [
+    0xf3efe4, 0xefe8d6, 0xf4ecd4, 0xe9e2d0, 0xf6f3ea, 0xece4cd, 0xe5dfd2, 0xf1e6c8, 0xe8e6df, 0xeee0c4, 0xe0dace, 0xf2eee6,
+    0xe8cd94, 0xd6a688, 0xeddcb0, 0xdfb9a4, 0xc3cdca, 0xf1ead9, // old houses: ochre, brick pink, sand, rose, grey-green, white
+    0xe3d6bb, 0xd8cbb0, 0xe7ddc6, 0xd3cab6, // cut stone and its imitation
+    0xe2c58f, 0xd8b99a, 0xcfc8ba, 0xe9d49c, 0xc7b49a, 0xdcc3a6, 0xc9cfc8, 0xd9a88a, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

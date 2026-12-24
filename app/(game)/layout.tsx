@@ -3,7 +3,7 @@ import { ABOUT, NAME, shared } from '@/lib/site';
 import '../../src/ui/style.css';
 
 export const metadata: Metadata = {
-  ...shared('Ταρίφας: οδηγείτε ταξί σε Αθήνα και Θεσσαλονίκη', ABOUT, '/'),
+  ...shared('Ταρίφας: οδηγείτε ταξί σε Αθήνα, Θεσσαλονίκη και Λάρισα', ABOUT, '/'),
   appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: NAME },
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, maximumScale: 1, viewportFit: 'cover', themeColor: '#0d1016' };

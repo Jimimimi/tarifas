@@ -76,8 +76,27 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  larissa: {
+    greek: [
+      { id: 'la-heat', el: 'Σαράντα πέντε βαθμοί το καλοκαίρι. Ποιος το ρυθμίζει το θερμόμετρο εδώ;', en: 'Forty-five degrees in summer. Who sets the thermostat in this town?', go: ['Έχουν έναν φούρνο κάτω από τον κάμπο, και τον ανάβει…', 'They have an oven under the plain, and it is lit by…'] },
+      { id: 'la-horse', el: 'Ο Βουκεφάλας, λένε, ήταν Θεσσαλός. Τι απέγιναν τα εγγόνια του;', en: 'Bucephalus was from Thessaly, they say. What became of his grandchildren?', go: ['Το ένα δουλεύει ακόμα, στη λαϊκή…', 'One of them still works, at the street market…'] },
+      { id: 'la-hippocrates', el: 'Ο Ιπποκράτης πέθανε εδώ στη Λάρισα. Από τι όμως; Γιατί δεν το λένε;', en: 'Hippocrates died here in Larissa. But of what? Why does nobody say?', go: ['Δεν πήγε στον γιατρό, γιατί…', 'He would not see a doctor, because…'] },
+      { id: 'la-river', el: 'Στον Πηνειό, κάτω από τη γέφυρα, τι φως είναι αυτό τα βράδια;', en: 'What is that light in the Pineios at night, under the bridge?', go: ['Είναι ένα γατόψαρο, αλλά όχι σαν τα άλλα…', 'It is a catfish, but not like the others…'] },
+      { id: 'la-theatre', el: 'Πόσα χρόνια είχαμε σπίτια πάνω στο αρχαίο θέατρο; Κανείς δεν κατάλαβε τίποτα;', en: 'How many years did we have houses on top of the ancient theatre? Did nobody notice?', go: ['Μια κυρία άκουγε χειροκροτήματα από το υπόγειο…', 'One lady kept hearing applause from her basement…'] },
+      { id: 'la-coffee', el: 'Όλη μέρα γεμάτες οι καφετέριες. Ποιος δουλεύει σε αυτή την πόλη;', en: 'The cafes are full all day. Who does the work in this town?', go: ['Είναι μυστική υπηρεσία, και ο φραπές είναι…', 'It is a secret service, and the frappé is…'] },
+      { id: 'la-halva', el: 'Ο σαπουνέ χαλβάς πώς γίνεται; Κάτι βάζουν και δεν το λένε.', en: 'That jelly halva from Farsala, how is it made? They put something in it and will not say.', go: ['Ο θείος μου είδε το καζάνι, και μέσα είχε…', 'My uncle saw the cauldron, and in it was…'] },
+      { id: 'la-flat', el: 'Γιατί είναι τόσο ίσιος ο κάμπος; Αυτό δεν γίνεται μόνο του.', en: 'Why is the plain so flat? That does not happen by itself.', go: ['Τον σιδέρωσαν το χίλια εννιακόσια…', 'It was ironed, in nineteen hundred and…'] },
+      { id: 'la-storks', el: 'Οι πελαργοί στον κάμπο κάθε χρόνο οι ίδιοι είναι; Τους έχει ρωτήσει κανείς;', en: 'Are the storks of the plain the same ones every year? Has anyone asked them?', go: ['Έχουν δακτυλίδι στο πόδι, και αν το διαβάσεις…', 'They wear a ring on one leg, and if you read it…'] },
+      { id: 'la-love', el: 'Έχει γεννηθεί ποτέ κανένας έρωτας μέσα σε αυτό το ταξί;', en: 'Has anyone ever fallen in love in this cab?', go: ['Μπήκαν δύο άγνωστοι στο Αλκαζάρ, και μέχρι την Κεντρική πλατεία…', 'Two strangers got in at Alkazar, and by the central square…'] },
+    ],
+    tourist: [
+      { id: 'la-e1', en: 'Is Achilles really from around here? Does he have relatives?', el: 'Ο Αχιλλέας είναι στ’ αλήθεια από εδώ; Έχει συγγενείς;', go: ['Ο ένας είναι οδοντίατρος, και η φτέρνα του…', 'One of them is a dentist, and his heel…'] },
+      { id: 'la-e2', en: 'Is that Mount Olympus over there? Is anyone still living up there?', el: 'Ο Όλυμπος είναι αυτός εκεί; Μένει ακόμα κανείς εκεί πάνω;', go: ['Κατεβαίνουν κάθε Τετάρτη για τη λαϊκή…', 'They come down every Wednesday for the market…'] },
+      { id: 'la-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, larissa: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό|παραλία|λιμάνι/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

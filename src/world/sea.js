@@ -1,7 +1,8 @@
-// The sea before a city, and the quay it washes against. tools/sea.mjs says where the water begins.
+// The sea before a city, and the quay it washes against. tools/sea.mjs says where the water begins. A river through the town is drawn the same way.
 import * as THREE from 'three';
 import earcut from 'earcut';
 import { X0, Z0, CHUNK, NCX, NCZ } from '../../tools/geo.mjs';
+import { here } from '../../tools/cities.mjs';
 import { load } from '../files.js';
 import { STONE as MASONRY } from './grain.js';
 import { mirrored } from './round.js';
@@ -39,7 +40,7 @@ function water(rings, mats) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, mats.lit('sea', new THREE.MeshStandardMaterial({ color: 0x16353f, roughness: 0.13, metalness: 0.02, defines: { STANDARD: '', AMBIENT_READ: '' } }), (s) => {
+  const m = new THREE.Mesh(g, mats.lit('sea', new THREE.MeshStandardMaterial({ color: here({ thessaloniki: 0x16353f, larissa: 0x343d2a }), roughness: 0.13, metalness: 0.02, defines: { STANDARD: '', AMBIENT_READ: '' } }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = position;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uTime; uniform sampler2D tNoise; varying vec3 vSea;')

@@ -2,7 +2,7 @@
 
 20 free cab licences in one shared Athens, and up to 50 if an admin says so. Every player holds one. When they run out, people wait in a queue. Drivers see each other, drive in the same traffic and, if an admin turns it on, talk over a radio.
 
-There are two cities now, Athens and Thessaloniki (`docs/cities.md`). They share the licences, the queue, the clock, the weather and the radio, but whoever drives in one does not see or meet those in the other: `join` says which `town` it is, and the server keeps streets, traffic and starting points for each. The numbers below were measured in Athens.
+There are several cities now, Athens, Thessaloniki and Larissa (`docs/cities.md`). They share the licences, the queue, the clock, the weather and the radio, but whoever drives in one does not see or meet those in the other: `join` says which `town` it is, and the server keeps streets, traffic and starting points for each. The numbers below were measured in Athens.
 
 This is the game from then on: there is no other mode and no switch for it. The only thing an admin switches on and off is the radio.
 

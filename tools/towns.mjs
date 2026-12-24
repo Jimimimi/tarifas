@@ -143,4 +143,62 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+const larissa = {
+  river: 'Πηνειός', level: 66.5, // the Pineios, metres above the sea. Its old bed goes through the town, the new one takes the floods round it
+  limits: [[-2230, 1980], [-2230, 640], [-1330, 160], [-1290, -430], [-1030, -960], [-760, -1330], [-590, -1660], [-20, -1690], [480, -1610], [880, -1130], [1120, -1290], [1640, -1960], [1940, -1960], [1880, -900], [1880, 30], [2060, 520], [2230, 860], [2230, 1540], [1660, 1640], [1660, 2730], [-1780, 2730], [-2230, 2450]], // where the houses end: the municipality goes on for miles of cotton and wheat
+  ground(heights) {
+    // Frourio is as low as a hill can be and still have a castle: 17 m over the river, of which the smoothing leaves 12.
+    mould(heights, (x, z, h) => {
+      const r = Math.hypot(x - Math.max(-205, Math.min(-25, x)), z + 335) / 125;
+      if (r < 1) return h + 5 * (1 - r) ** 2 * (1 + 2 * r);
+    });
+  },
+  roofs: 0.7,
+  peaks: { Square: [22.416, 39.6383], Frourio: [22.4152, 39.6418], Alkazar: [22.411, 39.6455], Mezourlo: [22.3915, 39.6185] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, [[-70, -195], [-20, -420], [160, -420], [230, -160], [60, -150]]), // under Frourio, where the taverns are
+  low: () => false,
+  grand: () => false,
+  rich: /Εθνική Τράπεζα|Τράπεζα της Ελλάδος|Divani Palace|Λέσχη Αξιωματικών|Grand Hotel/,
+  // flat and dense: six to eight floors round the squares, four or five as far as the ring road, one to three in the quarters the refugees built
+  floors(x, z, n, r) {
+    const d = Math.hypot(x - 60, z - 90);
+    return [1.7 + 4.6 * Math.max(0, Math.min(1, 1.18 - d / 1500)) + 1.3 * n + (r - 0.5) * 2, d < 700 ? 8 : 6];
+  },
+  famous: [
+    ["Α' Αρχαίο Θέατρο Λάρισας", '', 'στο Αρχαίο Θέατρο', 'the Ancient Theatre'],
+    ['Μπεζεστένι', '', 'στο Φρούριο, στο Μπεζεστένι', 'Frourio hill, the Bezesteni', [39.6414, 22.4158]],
+    ['Ιερός Μητροπολιτικός Ναός Αγίου Αχιλλίου', '', 'στον Άγιο Αχίλλιο', 'Agios Achillios cathedral'],
+    ['Κεντρική Πλατεία', '', 'στην Κεντρική πλατεία', 'the Central Square', [39.6386, 22.416]],
+    ['Πλατεία Ταχυδρομείου', '', 'στην πλατεία Ταχυδρομείου', 'Tachydromeiou Square', [39.637, 22.4181]],
+    ['Αλκαζάρ', 'park', 'στο Αλκαζάρ, στο πάρκο', 'Alkazar park'],
+    ['Στάδιο Αλκαζάρ', 'stadium', 'στο γήπεδο του Αλκαζάρ', 'Alcazar Stadium'],
+    ['Κηποθέατρο Αλκαζάρ', '', 'στο Κηποθέατρο', 'the Alkazar garden theatre'],
+    ['Μνημείο Ιπποκράτη', '', 'στο Μνημείο του Ιπποκράτη', 'the Hippocrates monument'],
+    ['Μύλος του Παππά', '', 'στον Μύλο του Παππά', 'the Pappas Mill'],
+    ['Λάρισα', 'station', 'στον Σιδηροδρομικό Σταθμό', 'the railway station'],
+    ['Υπεραστικό ΚΤΕΛ Λάρισας', '', 'στα ΚΤΕΛ', 'the intercity bus station'],
+    ['Δικαστικό Μέγαρο Λάρισας', '', 'στα δικαστήρια', 'the law courts'],
+    ['Δημαρχείο Λάρισας', '', 'στο Δημαρχείο', 'the City Hall'],
+    ['Περιφέρεια Θεσσαλίας', '', 'στη Νομαρχία, στην Περιφέρεια', 'the Region of Thessaly offices'],
+    ['Γενικό Νοσοκομείο Λάρισας', '', 'στο Γενικό Νοσοκομείο', 'the General Hospital'],
+    ['404 Γενικό Στρατιωτικό Νοσοκομείο Λάρισας', '', 'στο 404, στο Στρατιωτικό', 'the 404 Military Hospital'],
+    ['Γενί Τζαμί', '', 'στο Γενί Τζαμί', 'the Yeni Mosque'],
+    ["Β' Αρχαίο Θέατρο Λάρισας", '', "στο Β' Αρχαίο Θέατρο", 'the Second Ancient Theatre'],
+    ['Άγιος Νικόλαος', '', 'στον Άγιο Νικόλαο', 'Agios Nikolaos church', [39.6339, 22.4149]],
+    ['Άγιος Κωνσταντίνος', '', 'στον Άγιο Κωνσταντίνο', 'Agios Konstantinos church', [39.6372, 22.4249]],
+    ['Άγιος Αθανάσιος', '', 'στον Άγιο Αθανάσιο', 'Agios Athanasios church', [39.6366, 22.4059]],
+    ['Πλατεία Έξι Δρόμων', '', 'στους Έξι Δρόμους', 'Exi Dromoi, the six streets'],
+    ['πλατεία Ηρώων Κατοχής (Α.Τ.Α.)', '', 'στην πλατεία Α.Τ.Α., στη Νέα Σμύρνη', 'ATA Square in Nea Smyrni'],
+    ['Πλατεία Χαραυγής', '', 'στη Χαραυγή', 'Charavgi Square'],
+    ['Πλατεία Δήμητρας Τσάτσου', '', 'στη Νεάπολη, στην πλατεία Τσάτσου', 'Tsatsou Square in Neapoli'],
+    ['Δημοτική Πινακοθήκη Λάρισας – Μουσείο Γ. Ι. Κατσίγρα', '', 'στην Πινακοθήκη Κατσίγρα', 'the Katsigras Gallery'],
+    ['Διαχρονικό Μουσείο Λάρισας', '', 'στο Διαχρονικό Μουσείο, στο Μεζούρλο', 'the Diachronic Museum'],
+    ['AEL FC Arena', '', 'στην Αρένα της ΑΕΛ', 'the AEL Arena'],
+    ['Λαογραφικό Ιστορικό Μουσείο Λάρισας', '', 'στο Λαογραφικό Μουσείο', 'the Folklore Museum'],
+    ['Τελωνείο Λάρισας', '', 'στο Τελωνείο', 'the Customs House'],
+    ['Πάρκο των Χρωμάτων (πρώην Χατζηχαλάρ)', '', 'στο Πάρκο των Χρωμάτων', 'the Park of Colours'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, larissa });
