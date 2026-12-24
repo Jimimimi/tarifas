@@ -143,4 +143,57 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// the slopes under Koulas and to the west of it, and Katakonozi across the stream: small houses with tiled roofs along lanes that follow the hill
+const SLOPES = [[-900, 90], [-700, -80], [-420, -190], [-330, -480], [-420, -1050], [-180, -1050], [-90, -560], [180, -540], [420, -560], [560, -500], [480, -390], [180, -330], [30, -330], [-130, -300], [-190, -110], [-330, 20], [-600, 130]];
+const KATAKONOZI = [[590, -760], [780, -900], [980, -760], [960, -480], [760, -470]];
+// the market between Ermou and the Government House: small shops of two floors, all built after the fire of 1913 on plots of one size
+const MARKET = [[-245, 175], [-125, 150], [-95, 235], [-165, 280], [-250, 250]];
+
+const serres = {
+  extra: './serres-extra.json', // the bed of the stream, which the map has as a line, as wide as it is
+  ground() {},
+  roofs: 0.35,
+  peaks: { Eleftherias: [23.55, 41.0911], Koulas: [23.5505, 41.09745], Station: [23.5398, 41.0745] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, SLOPES) || G.pointInRing(x, z, KATAKONOZI) || G.pointInRing(x, z, MARKET),
+  low: () => false,
+  grand: round(-30, 60, 330),
+  rich: /Εθνική Τράπεζα|Τράπεζα της Ελλάδος|Μητροπολιτικό Μέγαρο/,
+  // five to seven floors along the straight streets of the plan that followed the fire, three or four further out, one or two on the hill and in the quarters of the refugees
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, SLOPES) || G.pointInRing(x, z, KATAKONOZI)) return [1.7 + 0.9 * n + (r - 0.5) * 1.5, 3];
+    if (G.pointInRing(x, z, MARKET)) return [2.2 + (r - 0.5) * 0.8, 3];
+    const d = Math.hypot((x + 90) * 0.85, z - 260);
+    return [2 + 3.7 * Math.max(0, 1 - d / 1250) + 1.1 * n + (r - 0.5) * 2, 7];
+  },
+  famous: [
+    ['Πλατεία Ελευθερίας', '', 'στην πλατεία Ελευθερίας', 'Eleftherias Square'],
+    ['Μπεζεστένι Σερρών', '', 'στο Μπεζεστένι', 'the Bezesteni'],
+    ['Πύργος του Ορέστη', '', 'στον Κουλά, στον Πύργο του Ορέστη', 'Koulas, by the Tower of Orestes'],
+    ['Άγιοι Θεόδωροι', '', 'στους Αγίους Θεοδώρους', 'Agioi Theodoroi, the old cathedral', [41.0945, 23.5540]],
+    ['Ζιντζιρλί', '', 'στο Ζιντζιρλί τζαμί', 'the Zincirli mosque', [41.08807, 23.55376]],
+    ['Τζαμί Μεχμέτ Μπέη', '', 'στο τζαμί του Μεχμέτ Μπέη', 'the mosque of Mehmet Bey', [41.0914, 23.5595]],
+    ['Τέμενος Κοτζά Μουσταφά', '', 'στην Άνω Καμενίκια, στο τζαμί του Μουσταφά Μπέη', 'the mosque of Mustafa Bey, in Kamenikia'],
+    ['Διοικητήριο', '', 'στο Διοικητήριο', 'the Prefecture', [41.0878, 23.5477]],
+    ['Πλατεία Εμπορίου', '', 'στην πλατεία Εμπορίου', 'Emporiou Square'],
+    ['Κοιλάδα', '', 'στην Κοιλάδα των Αγίων Αναργύρων', 'the Agioi Anargyroi valley', [41.1000, 23.5532]],
+    ['Κολυμβητήριο', '', 'στο Κολυμβητήριο, στην Κοιλάδα', 'the swimming pool, in the valley'],
+    ['Άγιοι Ανάργυροι', '', 'στους Αγίους Αναργύρους', 'Agioi Anargyroi church'],
+    ['Δημοτικό Στάδιο Σερρών', '', 'στο γήπεδο του Πανσερραϊκού', 'the stadium of Panserraikos'],
+    ['ΚΤΕΛ - Σταθμός Υπεραστικών Λεωφορείων Νομού Σερρών', '', 'στα ΚΤΕΛ', 'the coach station'],
+    ['Σέρραι', 'station', 'στον Σιδηροδρομικό Σταθμό', 'the railway station'],
+    ['Δικαστικό Μέγαρο Σερρών', '', 'στα δικαστήρια', 'the law courts'],
+    ['Κρόνιο', '', 'στο Κρόνιο', 'the Kronio cinema'],
+    ['Αστέρια', '', 'στο θέατρο Αστέρια', 'the Asteria theatre'],
+    ['Κτίριο Διοίκησης', '', 'στο ΤΕΙ, στο Διεθνές Πανεπιστήμιο', 'the university campus'],
+    ['Κεντρικό Πάρκο', '', 'στο Κεντρικό Πάρκο', 'the Central Park'],
+    ['Πλατεία Ομονοίας', '', 'στην Ομόνοια', 'Omonoias Square'],
+    ['Πλατεία Νίκης', '', 'στην πλατεία Νίκης', 'Nikis Square'],
+    ['Πλατεία Ειρήνης', '', 'στην πλατεία Ειρήνης', 'Eirinis Square'],
+    ['Προφήτης Ηλίας', '', 'στον Προφήτη Ηλία', 'Profitis Ilias church'],
+    ['Άγιος Παντελεήμονας', '', 'στον Άγιο Παντελεήμονα', 'Agios Panteleimonas church'],
+    ['Άγιος Γεώργιος Κρυονερίτης', '', 'στον Άγιο Γεώργιο τον Κρυονερίτη', 'Agios Georgios Kryoneritis'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, serres });

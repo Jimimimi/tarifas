@@ -76,8 +76,23 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  serres: {
+    greek: [
+      { id: 'se-koulas', el: 'Κάτω από τον Κουλά, λένε, υπάρχει τούνελ. Πού βγάζει;', en: 'They say there is a tunnel under Koulas. Where does it come out?', go: ['Ένας κατέβηκε με φακό, και βγήκε…', 'A man went down with a torch, and came out…'] },
+      { id: 'se-bougatsa', el: 'Ποιος έφτιαξε την πρώτη μπουγάτσα; Μη μου πείτε Θεσσαλονικιός.', en: 'Who made the first bougatsa? And do not say someone from Thessaloniki.', go: ['Ήταν ένας φούρναρης που ξέχασε…', 'It was a baker who forgot…'] },
+      { id: 'se-akanes', el: 'Ο ακανές, λένε, θέλει νερό από ένα μόνο βουνό. Γιατί;', en: 'Akanes, they say, needs water from one mountain only. Why?', go: ['Δοκίμασαν με άλλο νερό, και τότε…', 'They tried with other water, and then…'] },
+      { id: 'se-buffalo', el: 'Τα βουβάλια στην Κερκίνη πόσα είναι στ’ αλήθεια; Κάποιος τα μετράει;', en: 'How many buffaloes are there really at Kerkini? Does anyone count them?', go: ['Τα μετράνε, αλλά κάθε βράδυ λείπει ένα, και…', 'They do, but every evening one is missing, and…'] },
+      { id: 'se-chain', el: 'Η αλυσίδα από το Ζιντζιρλί τζαμί τι έγινε;', en: 'What became of the chain of the Zincirli mosque?', go: ['Ο παππούς μου την είδε στην Αγορά, και την κρατούσε…', 'My grandfather saw it in the market, and it was held by…'] },
+      { id: 'se-track', el: 'Τη νύχτα ακούγονται μηχανές από την πίστα. Ποιος τρέχει τέτοια ώρα;', en: 'You can hear engines from the race track at night. Who races at that hour?', go: ['Είναι ένας με άσπρο κράνος, που κανείς…', 'It is a man in a white helmet, whom nobody…'] },
+    ],
+    tourist: [
+      { id: 'se-e1', en: 'Who was Orestes, and why does he have a tower?', el: 'Ποιος ήταν ο Ορέστης, και γιατί έχει πύργο;', go: ['Ήταν ο πρώτος που δεν πλήρωσε κοινόχρηστα…', 'He was the first man who would not pay his service charge…'] },
+      { id: 'se-e2', en: 'What is in that museum with the six domes?', el: 'Τι έχει μέσα εκείνο το μουσείο με τους έξι τρούλους;', go: ['Οι πέντε έχουν αρχαία. Στον έκτο…', 'Five of them have antiquities. In the sixth…'] },
+      { id: 'se-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, serres: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 
