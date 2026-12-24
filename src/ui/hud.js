@@ -39,7 +39,7 @@ function wrongKey({ error, why }) {
 }
 
 document.documentElement.style.setProperty('--town', `url(/icons/${CITY.id}.svg)`); // for .town in style.css
-const LOADS = (was) => (was ? 'Φορτώνει' : `Φορτώνει ${CITY.the}`); // next to the button for a new game there is less room
+const LOADS = (was) => (was ? 'Φορτώνει' : `${/^(τα|οι) /.test(CITY.the) ? 'Φορτώνουν' : 'Φορτώνει'} ${CITY.the}`); // next to the button for a new game there is less room
 
 export class Hud {
   constructor(root) {

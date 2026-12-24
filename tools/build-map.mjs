@@ -101,10 +101,10 @@ function demAt(lon, lat) {
   const i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j;
   return (get(i, j) * (1 - u) + get(i + 1, j) * u) * (1 - v) + (get(i, j + 1) * (1 - u) + get(i + 1, j + 1) * u) * v;
 }
-const N = G.HNX * G.HNZ;
+const N = G.HNX * G.HNZ, LEVEL = CITY.level || 0; // the water of a city lies at 0, also that of a lake up in the mountains
 const raw = new Float32Array(N);
 for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL));
+  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL)) - LEVEL;
 function blur(src, sigma) {
   const r = Math.ceil(sigma * 3);
   const k = [];
@@ -128,7 +128,7 @@ function blur(src, sigma) {
 }
 // The source is a surface model, so rooftops make flat districts lumpy. Smooth hard
 // where the land is flat and lightly on real hills (Lycabettus, Acropolis).
-const sea = shore({ els, P, log }), smooth = sea ? sea.blur(blur) : blur;
+const sea = shore({ els, P, stitch, log }), smooth = sea ? sea.blur(blur) : blur;
 if (TOWN.roofs) {
   // and blocks of seven floors lift a whole district. What stands there goes off again, in the share that the data has of it
   const built = new Float32Array(N);
@@ -530,7 +530,7 @@ for (const e of els.values()) {
   if (/^(park|garden|playground)$/.test(t.leisure) || /^(grass|village_green|recreation_ground|cemetery|meadow)$/.test(t.landuse)) kind = 1;
   if (/^(wood|scrub)$/.test(t.natural) || t.landuse === 'forest') kind = 2;
   if (/^(pitch)$/.test(t.leisure)) kind = 3;
-  if (t.natural === 'water') kind = 4;
+  if (t.natural === 'water' && !(TOWN.lake && t.name === TOWN.lake)) kind = 4; // the lake is drawn as a sea is
   if (t.natural === 'bare_rock') kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
   if (!kind || t.building) continue;
@@ -640,7 +640,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
       if (!t) continue;
       const o = ((py & 255) * 256 + (px & 255)) * 4;
       const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
-      far[j * n + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h)); // anything higher is a data void
+      far[j * n + i] = h > CITY.peak ? 0 : LEVEL ? (sea?.at(i * step - half, j * step - half) ? 0 : Math.max(1, Math.round(h - LEVEL))) : Math.max(-5, Math.round(h)); // anything higher is a data void; up in the mountains only the lake is water
     }
   fs.writeFileSync(path.join(OUT, 'backdrop.bin'), Buffer.from(far.buffer));
 }

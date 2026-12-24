@@ -1,6 +1,6 @@
-// The sea, for a city that has one: where it begins, how high the land stands there, and the quay between the two.
+// The sea, or a lake, for a city that has one: where it begins, how high the land stands there, and the quay between the two.
 //   public/map-<city>/sea.json   outlines of the water, for src/world/sea.js
-// OpenStreetMap draws the coast as a line with the land on its left. Piers, promenades and houses that reach over it are land as well.
+// OpenStreetMap draws the coast as a line with the land on its left, and a lake as an area with its islands cut out. Piers, promenades and houses that reach over it are land as well.
 import ClipperLib from 'clipper-lib';
 import * as G from './geo.mjs';
 import { TOWN } from './towns.mjs';
@@ -9,6 +9,7 @@ export const QUAY = 1.3; // metres: how far above the water the land is at least
 const DEEP = -4, NEAR = 45; // the bottom, and how far out from the land its height still counts: the ground is drawn right up to the edge
 const SC = 100, NZ = ClipperLib.PolyFillType.pftNonZero, { etOpenRound, etClosedPolygon } = ClipperLib.EndType;
 const toC = (pts) => pts.map((p) => ({ X: Math.round(p[0] * SC), Y: Math.round(p[1] * SC) }));
+const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
 const turned = (r) => (ClipperLib.Clipper.Area(r) > 0 ? r : r.slice().reverse());
 function op(type, subj, clip) {
   const c = new ClipperLib.Clipper(), out = new ClipperLib.Paths();
@@ -24,20 +25,34 @@ function offset(paths, d, end) {
   return out;
 }
 
-/** Nothing for a city without a coast. Otherwise `at(x, z)`: is there water; `part(x0, z0, x1, z1)`: the water in a square, as clipper paths in cm of the world. */
-export function shore({ els, P, log }) {
+/** The line of the coast, and the area of the sea before it. */
+function gulf({ els, P, log }) {
   const lines = [...els.values()].filter((e) => e.type === 'way' && e.tags?.natural === 'coastline' && e.geometry).map((e) => e.geometry.map(P));
   if (!lines.length || !TOWN.sea) return null;
   // one line out of all of them, from one end of the map to the other
-  const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
   let coast = lines.splice(lines.findIndex((l) => !lines.some((o) => same(o.at(-1), l[0]))), 1)[0].slice();
   for (let k; (k = lines.findIndex((l) => same(l[0], coast.at(-1)))) >= 0; ) coast.push(...lines.splice(k, 1)[0].slice(1));
   if (lines.length) log('coast: pieces left over', lines.length);
+  return { coasts: [coast], world: [turned(toC([...coast, ...TOWN.sea]))] };
+}
+/** The same for a lake, by its name in the map: its shore, and the shores of its islands. */
+function lake({ els, P, stitch }) {
+  const e = [...els.values()].find((e) => e.type === 'relation' && e.tags?.natural === 'water' && e.tags.name === TOWN.lake);
+  if (!e) return null;
+  const rings = (role) => stitch(e.members.filter((m) => m.type === 'way' && m.geometry?.length > 1 && (m.role === 'inner') === role).map((m) => m.geometry)), outer = rings(false), inner = rings(true);
+  return { coasts: [...outer, ...inner].map((r) => [...r, r[0]]), world: op('ctDifference', outer.map((r) => turned(toC(r))), inner.map((r) => turned(toC(r)))) };
+}
+
+/** Nothing for a city without water. Otherwise `at(x, z)`: is there water; `part(x0, z0, x1, z1)`: the water in a square, as clipper paths in cm of the world. */
+export function shore({ els, P, stitch, log }) {
+  const found = TOWN.lake ? lake({ els, P, stitch }) : gulf({ els, P, log });
+  if (!found) return null;
+  const { coasts, world } = found;
 
   // most of a city is nowhere near its sea
-  const near = new G.Hash(60), world = turned(toC([...coast, ...TOWN.sea]));
-  for (let k = 1; k < coast.length; k++) { const [a, b] = [coast[k - 1], coast[k]]; near.insert(Math.min(a[0], b[0]) - 40, Math.min(a[1], b[1]) - 40, Math.max(a[0], b[0]) + 40, Math.max(a[1], b[1]) + 40, k); }
-  const matters = (pts) => pts.some(([x, z]) => near.query(x, z, x, z).size || ClipperLib.Clipper.PointInPolygon({ X: Math.round(x * SC), Y: Math.round(z * SC) }, world));
+  const near = new G.Hash(60);
+  for (const coast of coasts) for (let k = 1; k < coast.length; k++) { const [a, b] = [coast[k - 1], coast[k]]; near.insert(Math.min(a[0], b[0]) - 40, Math.min(a[1], b[1]) - 40, Math.max(a[0], b[0]) + 40, Math.max(a[1], b[1]) + 40, k); }
+  const matters = (pts) => pts.some(([x, z]) => near.query(x, z, x, z).size || ClipperLib.Clipper.PointInPolygon({ X: Math.round(x * SC), Y: Math.round(z * SC) }, world[0]));
   const land = [];
   for (const e of els.values()) {
     const t = e.tags || {}, pts = e.type === 'way' && e.geometry && (t.building || t.highway || t.man_made) && e.geometry.map(P);
@@ -49,7 +64,7 @@ export function shore({ els, P, log }) {
     else if (t.highway && !t.tunnel && !(t.layer < 0)) land.push(...(t.area === 'yes' && ring ? [ring] : offset([toC(pts)], /^(footway|path|steps|cycleway)$/.test(t.highway) ? 2 : 6, etOpenRound)));
   }
   // slivers between a line and its pier go, and so do puddles
-  const all = offset(offset(op('ctDifference', [world], land), -0.8, etClosedPolygon), 0.8, etClosedPolygon);
+  const all = offset(offset(op('ctDifference', world, land), -0.8, etClosedPolygon), 0.8, etClosedPolygon);
   const water = ClipperLib.Clipper.CleanPolygons(all, 12).filter((r) => r.length > 2 && Math.abs(ClipperLib.Clipper.Area(r)) > 500 * SC * SC), rings = water.map((r) => r.map((p) => [p.X / SC, p.Y / SC]));
   const rows = new Map();
   for (const r of rings) r.forEach((a, i) => { const b = r[(i + 1) % r.length]; for (let k = Math.floor(Math.min(a[1], b[1]) / 25); k <= Math.floor(Math.max(a[1], b[1]) / 25); k++) rows.has(k) ? rows.get(k).push([a, b]) : rows.set(k, [[a, b]]); });
@@ -81,7 +96,7 @@ export function shore({ els, P, log }) {
       for (let j = G.HNZ - 1; j >= 0; j--) for (let i = G.HNX - 1; i >= 0; i--) look(i, j, 1, 0, S), look(i, j, 0, 1, S), look(i, j, 1, 1, D), look(i, j, -1, 1, D);
       heights.forEach((h, k) => {
         const d = far[k];
-        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
+        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, TOWN.steep?.(G.X0 + (k % G.HNX) * G.CELL, G.Z0 + Math.floor(k / G.HNX) * G.CELL) ? h : Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
       });
     },
   };

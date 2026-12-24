@@ -24,6 +24,18 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  ioannina: {
+    id: 'ioannina', el: 'Ιωάννινα', in: 'στα Ιωάννινα', the: 'τα Ιωάννινα', of: 'των Ιωαννίνων', real: 'στα αληθινά Ιωάννινα', en: 'Ioannina',
+    lat: 39.6650, lon: 20.8530, // Dimokratias Square, up the street from the lake
+    x0: -4000, z0: -5000, ncx: 42, ncz: 44, // as far as the lake goes; there are streets only on its western side
+    map: 'map-ioannina', raw: 'data/ioannina',
+    relation: 0, box: { s: 39.6100, w: 20.8060, n: 39.7010, e: 20.8950 },
+    around: { s: 39.38, w: 20.48, n: 39.95, e: 21.23 }, peak: 2700,
+    level: 465, // metres above the sea: the water of the lake, in the height data
+    start: [0, 0, /./],
+    picture: { x: -3000, z: -3000, size: 6000 },
+    lights: 15000,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

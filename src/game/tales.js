@@ -76,8 +76,26 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  ioannina: {
+    greek: [
+      { id: 'io-lake', el: 'Τι κολυμπάει στη λίμνη; Χθες είδα κάτι μεγάλο, και δεν ήταν χέλι.', en: 'What is swimming in the lake? I saw something big yesterday, and it was no eel.', go: ['Βγαίνει μόνο με ομίχλη, και μένει…', 'It only comes out in the fog, and it lives…'] },
+      { id: 'io-treasure', el: 'Ο θησαυρός του Αλή Πασά πού είναι; Κάποιος θα ξέρει.', en: "Where is Ali Pasha's treasure? Somebody must know.", go: ['Τον έχουν βρει, αλλά τον έκρυψαν ξανά…', 'They have found it, but they hid it again…'] },
+      { id: 'io-tunnels', el: 'Αληθεύει ότι κάτω από το Κάστρο φεύγουν τούνελ μέχρι το Νησί;', en: 'Is it true that tunnels run from under the Castle to the Island?', go: ['Μπήκα από το Ιτς Καλέ και βγήκα…', 'I went in at Its Kale and came out in…'] },
+      { id: 'io-fog', el: 'Αυτή η ομίχλη δεν είναι φυσιολογική. Ποιος τη στέλνει;', en: 'This fog is not normal. Who sends it?', go: ['Έχουν ένα μηχάνημα στο Μιτσικέλι που…', 'They have a machine up on Mitsikeli that…'] },
+      { id: 'io-rain', el: 'Γιατί βρέχει τόσο πολύ εδώ; Σε άλλους τόπους δεν βρέχει έτσι.', en: 'Why does it rain so much here? It does not rain like this in other places.', go: ['Έχουμε υπογράψει ένα χαρτί, από το…', 'We signed a paper, back in…'] },
+      { id: 'io-frosini', el: 'Την κυρα-Φροσύνη την είδατε ποτέ, νύχτα, στη λίμνη;', en: 'Have you ever seen Kyra Frosini, at night, on the lake?', go: ['Μια φορά μου έκανε σήμα να σταματήσω…', 'Once she waved for me to stop…'] },
+      { id: 'io-name', el: 'Ποιος Ιωάννης; Από ποιον πήραν το όνομα τα Γιάννενα;', en: 'Which John? Who is Ioannina named after?', go: ['Ήταν δύο, και μάλωναν για…', 'There were two of them, and they fought over…'] },
+      { id: 'io-frogs', el: 'Τα βατράχια της λίμνης γιατί σταματάνε όλα μαζί; Ποιος κάνει νόημα;', en: 'Why do the frogs of the lake all stop at once? Who gives the sign?', go: ['Έχουν μαέστρο, και μένει…', 'They have a conductor, and he lives…'] },
+      { id: 'io-love', el: 'Έχει γεννηθεί ποτέ κανένας έρωτας μέσα σε αυτό το ταξί;', en: 'Has anyone ever fallen in love in this cab?', go: ['Μπήκαν δύο άγνωστοι στο Ρολόι, και μέχρι τον Μώλο…', 'Two strangers got in at the clock tower, and by the lakefront…'] },
+    ],
+    tourist: [
+      { id: 'io-e1', en: 'Who was Ali Pasha, really?', el: 'Ποιος ήταν στ’ αλήθεια ο Αλή Πασάς;', go: ['Ο προπάππους μου του έφτιαχνε τον καφέ, και έλεγε…', 'My great-grandfather made his coffee, and he used to say…'] },
+      { id: 'io-e2', en: 'Why does the island have no name?', el: 'Γιατί δεν έχει όνομα το νησί;', go: ['Είχε, αλλά το έχασε σε ένα στοίχημα…', 'It had one, but it lost it in a bet…'] },
+      { id: 'io-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, ioannina: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

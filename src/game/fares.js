@@ -44,6 +44,7 @@ export const OUCH = [
 export const TOWARDS = here({
   athens: [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']],
   thessaloniki: [['προς Τριανδρία', 'towards Triandria'], ['προς Χαριλάου', 'towards Charilaou'], ['προς Καλαμαριά', 'towards Kalamaria'], ['προς τη θάλασσα', 'towards the sea'], ['προς το λιμάνι', 'towards the port'], ['προς Αμπελοκήπους', 'towards Ampelokipoi'], ['προς Νεάπολη και Συκιές', 'towards Neapoli and Sykies'], ['προς το Σέιχ Σου', 'towards the Seich Sou woods']],
+  ioannina: [['προς τη λίμνη', 'towards the lake'], ['προς Κατσικά', 'towards Katsikas'], ['προς Ανατολή', 'towards Anatoli'], ['προς το Πανεπιστήμιο', 'towards the University'], ['προς Σταυράκι', 'towards Stavraki'], ['προς Αμπελόκηπους', 'towards Ampelokipoi'], ['προς Ελεούσα', 'towards Eleousa'], ['προς Πέραμα', 'towards Perama']],
 });
 // known to everyone, missing from the map's list of famous places
 export const EXTRA = here({

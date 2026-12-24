@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Ioannina, grey under its rain: off-whites and pale greys, houses in white, ochre and faded rose, and grey limestone from the hills round it
+  ioannina: [
+    0xefebe1, 0xe6e2d8, 0xe9e0cc, 0xf2efe7, 0xdedbd2, 0xece4d2, 0xd9d6ce, 0xe8dabb, 0xe2ddd2, 0xeadfc8, 0xd3d1ca, 0xe4d8c0,
+    0xeae4d6, 0xdcb984, 0xc98f78, 0xe3cfa3, 0xf1ece0, 0xc7bfae, // old houses: white, ochre, faded rose, straw, white again, bare stone
+    0xb9b5a8, 0xaca89b, 0xc4bfb1, 0xb3ada0, // limestone
+    0xd8c08f, 0xc7b69c, 0xdba98a, 0xb9bab5, 0xc98d72, 0xe0c684, 0xb5aa98, 0xcdb79a, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);
