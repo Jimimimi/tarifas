@@ -143,4 +143,74 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// The town inside the Venetian walls: Topanas and the Jewish quarter behind the west quay, Kastelli on its hill, Splantzia behind the shipyards
+const WALLED = [[-640, -620], [-420, -640], [-370, -430], [-262, -400], [-190, -520], [180, -500], [250, -640], [330, -620], [345, -420], [350, -110], [180, -115], [-30, -110], [-105, -100], [-290, -45], [-430, -60], [-470, -330], [-600, -480]];
+// the fishermen's houses of Nea Chora, by the beach in the west
+const NEA_CHORA = [[-1130, -260], [-740, -300], [-700, -60], [-1070, 110], [-1300, 90], [-1200, -90]];
+// Halepa, on its slope over the sea: villas in their gardens
+const HALEPA = [[1300, -520], [1500, -760], [2350, -1000], [2500, -640], [2050, -200], [1450, -260]];
+
+const chania = {
+  sea: [[-7576, -9000], [2775, -9000]], // the Cretan sea: the line of the coast runs from east to west
+  shore: [35, 0.16], // Kastelli, Halepa and the graves stand high over the water
+  ground(heights) {
+    // the hill of Kastelli, where people have lived for five thousand years: the data smooths it away
+    mould(heights, (x, z, h) => { const r = Math.hypot((x + 70) / 150, (z + 395) / 95); if (r < 1) return h + 8 * (1 - r) ** 2 * (1 + 2 * r); });
+  },
+  roofs: 0.45, // low houses lift the height data less than the blocks of Thessaloniki
+  peaks: { Agora: [24.0205, 35.5140], Kastelli: [24.0192, 35.5178], Halepa: [24.0390, 35.5180], 'Venizelos graves': [24.0561, 35.5249] },
+  skip: /^(Tomb Eleftherios Venizelos)$/, // see src/world/canea.js
+  old: (x, z) => G.pointInRing(x, z, WALLED),
+  quaint: (x, z) => G.pointInRing(x, z, WALLED), // nothing modern within the walls, whatever it is used for
+  // narrow and tall round the outer harbour, three floors and here and there a fourth; lower in the lanes behind
+  storeys: (x, z, area, r) => G.pointInRing(x, z, WALLED) && (area < 38 ? 1 + (r > 0.4) : Math.hypot(x + 300, z + 390) < 175 ? (r > 0.9 ? 4 : r > 0.22 ? 3 : 2) : r > 0.55 ? 3 : 2),
+  modelled: (x, z) => x > -505 && x < -408 && z < -462, // the walls of Firkas are in canea.mjs
+  low: (x, z) => Math.hypot(x - 87, z + 529) < 20 || Math.hypot(x - 11, z + 21) < 12, // the clubhouse on its pier, a kiosk by the market
+  grand: () => false,
+  rich: /Τράπεζα|Μέγαρο/,
+  // four to six floors round the market and along Kydonias and Apokoronou, two or three everywhere else
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, WALLED)) return [2.6 + (r - 0.5) * 1.4, 4];
+    if (G.pointInRing(x, z, NEA_CHORA)) return [1.7 + 1.2 * n + (r - 0.5) * 1.8, 4];
+    if (G.pointInRing(x, z, HALEPA)) return [1.8 + 0.8 * n + (r - 0.5) * 1.4, 4];
+    return [1.8 + 2.7 * Math.max(0, 1 - Math.hypot(x + 60, z - 230) / 1350) + 0.9 * n + (r - 0.5) * 1.7, 6];
+  },
+  // The quays and most lanes of the old town are for walkers: one gets as close as a cab does.
+  famous: [
+    ['Ενετικό Λιμάνι', '', 'στο Ενετικό Λιμάνι', 'the Venetian Harbour', [35.51640, 24.01810]],
+    ['Γυαλί Τζαμισί', '', 'στο Γιαλί Τζαμί, στο λιμάνι', 'the Mosque of Küçük Hasan, on the quay'],
+    ['Ενετικά Νεώρια', '', 'στα Νεώρια', 'the Venetian Shipyards'],
+    ['Megalo Arsenali', '', 'στο Μεγάλο Αρσενάλι', 'the Grand Arsenal'],
+    ['Δημοτική Αγορά Χανίων', '', 'στη Δημοτική Αγορά', 'the covered Market'],
+    ['Φρούριο Φιρκά', '', 'στον Φιρκά, στο Ναυτικό Μουσείο', 'Firkas Fortress'],
+    ['Πλατεία 1821 (Σπλάντζιας)', '', 'στη Σπλάντζια', 'Splantzia Square'],
+    ['Μητρόπολη', '', 'στην Τριμάρτυρη, στη Μητρόπολη', 'Trimartyri, the Cathedral'],
+    ['Πλατεία 1866', '', 'στην πλατεία 1866', '1866 Square'],
+    ['Πλατεία Τάλω', '', 'στην πλατεία Τάλω, στα τείχη', 'Talos Square, by the walls'],
+    ['Κήπος Χανίων', '', 'στον Δημοτικό Κήπο, στο Ρολόι', 'the Municipal Garden'],
+    ['Στάδιο Χανίων', 'stadium', 'στο Εθνικό Στάδιο', 'the Stadium'],
+    ['Πλατεία Ελευθερίας (Δικαστηρίων)', '', 'στα Δικαστήρια', 'the Law Courts'],
+    ['Κούμ Καπί', '', 'στο Κουμ Καπί', 'Koum Kapi'],
+    ['Nea Chora beach', '', 'στη Νέα Χώρα, στην παραλία', 'Nea Chora beach', [35.51370, 24.00540]],
+    ['Μαρίνα Νέας Χώρας', '', 'στο λιμανάκι της Νέας Χώρας', 'the little port of Nea Chora', [35.51560, 24.00850]],
+    ['Οικία - Μουσείο Ελευθερίου Βενιζέλου', '', 'στο σπίτι του Βενιζέλου, στη Χαλέπα', 'the Venizelos house, in Halepa'],
+    ['Αρχαιολογικό Μουσείο Χανίων', 'museum', 'στο Αρχαιολογικό Μουσείο, στη Χαλέπα', 'the Archaeological Museum'],
+    ['Ιερός Ναός Αγίας Μαρίας Μαγδαληνής', '', 'στην Αγία Μαγδαληνή, τη ρωσική εκκλησία', 'Agia Magdalini, the Russian church'],
+    ['Πρώην Γαλλική Σχολή', '', 'στη Γαλλική Σχολή', 'the French School, in Halepa'],
+    ['Ευαγγελίστρια', '', 'στην Ευαγγελίστρια, στη Χαλέπα', 'Evangelistria church, in Halepa'],
+    ['Παραλία Χαλέπα', '', 'στα Ταμπακαριά, στη θάλασσα', 'Tabakaria, the old tanneries', [35.52000, 24.03750]],
+    ['Αγία Κυριακή', '', 'στην Αγία Κυριακή, στην ακτή', 'Agia Kyriaki beach', [35.52300, 24.04650]],
+    ['Τάφοι Βενιζέλων', '', 'στους Τάφους των Βενιζέλων', 'the Venizelos Graves'],
+    ['Πνευματικό Κέντρο Χανίων', '', 'στο Πνευματικό Κέντρο', 'the Cultural Centre'],
+    ['Αγίων Πέτρου και Παύλου', '', 'στους Αγίους Πέτρο και Παύλο', 'the church of Saints Peter and Paul'],
+    ['Άγιος Λουκάς', '', 'στον Άγιο Λουκά', 'Agios Loukas'],
+    ['Άη Γιάννης', '', 'στον Άγιο Ιωάννη', 'Agios Ioannis'],
+    ['Λενταριανά', '', 'στα Λενταριανά', 'Lentariana'],
+    ['Κουμπές', '', 'στον Κουμπέ', 'Koumbes'],
+    ['Πάρκο Αμπεριάς', '', 'στην Αμπεριά', 'Amperia Park'],
+    ['Πάρκο Ειρήνης και Φιλίας', '', 'στο Πάρκο Ειρήνης και Φιλίας', 'the Park of Peace and Friendship'],
+    ['Δημαρχείο Χανίων', '', 'στο Δημαρχείο', 'the City Hall'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, chania });

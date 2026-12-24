@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Chania: white and cream in the new town; behind the harbour the plaster is ochre, saffron, brick red and rose
+  chania: [
+    0xf5f2ea, 0xf1ece0, 0xf7f5ef, 0xede5d3, 0xf3eddf, 0xf6f1e4, 0xe9e2d2, 0xf2e8d2, 0xe6e2d8, 0xefe6d6, 0xf4eee0, 0xe5dcc8,
+    0xe2b36a, 0xd58f62, 0xecd3a0, 0xd9a48c, 0xc9785a, 0xf0e4cb, // old houses: ochre, terracotta, saffron, rose, brick red, cream
+    0xdcc59c, 0xcfb78e, 0xe3cfa9, 0xc9b492, // the soft golden stone of the Venetians
+    0xe8cf9c, 0xdcb48a, 0xe9d9b8, 0xc7d2d3, 0xd8d0c0, 0xefd9a8, 0xe0b79f, 0xd3c4a8, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

@@ -76,8 +76,25 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  chania: {
+    greek: [
+      { id: 'ch-light', el: 'Ο φάρος, λένε, γέρνει. Προς τα πού γέρνει, και γιατί;', en: 'They say the lighthouse leans. Which way does it lean, and why?', go: ['Γέρνει προς την Αίγυπτο, γιατί…', 'It leans towards Egypt, because…'] },
+      { id: 'ch-chain', el: 'Κάποτε έκλειναν το λιμάνι με αλυσίδα. Πού πήγε η αλυσίδα;', en: 'They used to close the harbour with a chain. Where did the chain go?', go: ['Την έχει ο κουνιάδος μου, και τη χρησιμοποιεί…', 'My brother-in-law has it, and he uses it…'] },
+      { id: 'ch-knife', el: 'Στα μαχαιράδικα γράφουν μαντινάδες στα μαχαίρια. Ποια ήταν η χειρότερη;', en: 'The knife makers engrave rhymes on their blades. Which one was the worst?', go: ['Ένας έγραψε για την πεθερά του…', 'One man wrote about his mother-in-law…'] },
+      { id: 'ch-goat', el: 'Το κρι-κρι το έχει δει κανείς στην πόλη;', en: 'Has anybody ever seen a kri-kri goat in town?', go: ['Ένα μπήκε μια νύχτα στο ταξί και ζήτησε…', 'One got into the cab one night and asked for…'] },
+      { id: 'ch-tunnel', el: 'Αληθεύει ότι κάτω από την Αγορά περνάει ακόμα το ενετικό τείχος;', en: 'Is it true that the Venetian wall still runs under the market?', go: ['Βέβαια, και κάτω από το τείχος έχει…', 'Of course, and under the wall there is…'] },
+      { id: 'ch-snow', el: 'Στα Λευκά Όρη, πάνω, μένει κανείς τον χειμώνα;', en: 'Does anybody live up on the White Mountains in winter?', go: ['Ένας βοσκός, που κατεβαίνει μόνο για…', 'One shepherd, who only comes down for…'] },
+      { id: 'ch-raki', el: 'Η ρακή του θείου μου δεν παγώνει ποτέ. Τι βάζει μέσα;', en: 'My uncle\'s raki never freezes. What does he put in it?', go: ['Μην το πείτε πουθενά, αλλά βάζει…', 'Don\'t tell anyone, but he puts in…'] },
+      { id: 'ch-samaria', el: 'Χάθηκε ποτέ κανένας επιβάτης στη Σαμαριά και βγήκε εδώ;', en: 'Did a passenger ever get lost in Samaria and come out here?', go: ['Μπήκε από τον Ομαλό το ογδόντα δύο και…', 'He went in at Omalos in eighty-two and…'] },
+    ],
+    tourist: [
+      { id: 'ch-e1', en: 'Is it true that the lighthouse is Egyptian?', el: 'Αληθεύει ότι ο φάρος είναι αιγυπτιακός;', go: ['Ήρθε κολυμπώντας, και…', 'It swam here, and…'] },
+      { id: 'ch-e2', en: 'Someone gave us raki at breakfast. Is that normal?', el: 'Μας κέρασαν ρακή στο πρωινό. Είναι φυσιολογικό;', go: ['Αν σας κέρασαν μόνο μία, τότε…', 'If they only gave you one, then…'] },
+      { id: 'ch-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, chania: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό|τραμ/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

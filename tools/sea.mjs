@@ -38,7 +38,8 @@ export function shore({ els, P, log }) {
   const near = new G.Hash(60), world = turned(toC([...coast, ...TOWN.sea]));
   for (let k = 1; k < coast.length; k++) { const [a, b] = [coast[k - 1], coast[k]]; near.insert(Math.min(a[0], b[0]) - 40, Math.min(a[1], b[1]) - 40, Math.max(a[0], b[0]) + 40, Math.max(a[1], b[1]) + 40, k); }
   const matters = (pts) => pts.some(([x, z]) => near.query(x, z, x, z).size || ClipperLib.Clipper.PointInPolygon({ X: Math.round(x * SC), Y: Math.round(z * SC) }, world));
-  const land = [];
+  // islets and rocks are drawn as rings of their own
+  const land = lines.filter((l) => l.length > 3 && same(l[0], l.at(-1))).map((l) => turned(toC(l.slice(0, -1))));
   for (const e of els.values()) {
     const t = e.tags || {}, pts = e.type === 'way' && e.geometry && (t.building || t.highway || t.man_made) && e.geometry.map(P);
     if (!pts || pts.length < 2 || !matters(pts)) continue;
@@ -79,9 +80,10 @@ export function shore({ els, P, log }) {
       };
       for (let j = 0; j < G.HNZ; j++) for (let i = 0; i < G.HNX; i++) look(i, j, -1, 0, S), look(i, j, 0, -1, S), look(i, j, -1, -1, D), look(i, j, 1, -1, D);
       for (let j = G.HNZ - 1; j >= 0; j--) for (let i = G.HNX - 1; i >= 0; i--) look(i, j, 1, 0, S), look(i, j, 0, 1, S), look(i, j, 1, 1, D), look(i, j, -1, 1, D);
+      const [from, slope] = TOWN.shore || [40, 0.04]; // how far the front is level, and how steeply the land may rise behind it
       heights.forEach((h, k) => {
         const d = far[k];
-        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
+        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - from) * slope + Math.max(0, d - 250) * 0.06));
       });
     },
   };
