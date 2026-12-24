@@ -9,6 +9,7 @@ import { CENTRE, plaza } from './centre.mjs';
 import { CEMETERY } from './cemetery.mjs';
 import { here } from './cities.mjs';
 import { SALONICA } from './salonica.mjs';
+import { KAVALA } from './kavala.mjs';
 import { ARCHES, CONCRETE, GLASS, GLASSY, LOUVRE, MARBLE, NEO, OFFICE, ROUGH, SLABS, SLOTS, Site, TILES, WHITE, circle, doorway, every, grow, palace, portico, range, rect, wing } from './site.mjs';
 
 // ---------------------------------------------------------------- recipes
@@ -606,12 +607,12 @@ const ATHENS = [
   ...CENTRE,
   ...CEMETERY,
 ];
-export const FAMOUS = here({ athens: ATHENS, thessaloniki: SALONICA });
+export const FAMOUS = here({ athens: ATHENS, thessaloniki: SALONICA, kavala: KAVALA });
 
 /** Adds them to landmarks.json; the outlines they replace keep only their collision walls. */
 export function famous(buildings, { H, file, log }) {
   const list = JSON.parse(fs.readFileSync(file)), byId = new Map(buildings.map((b) => [b.id, b])), said = [], theirs = new Set(list);
-  for (const [name, ids, recipe, outline] of FAMOUS) {
+  for (const [name, ids, recipe, outline, theirName = name] of FAMOUS) {
     const own = outline ? [{ rings: [outline] }] : ids.map((id) => byId.get(id)).filter(Boolean), lost = ids.filter((id) => !byId.get(id));
     if (lost.length) log('famous: no footprint for', name, lost.join(' '));
     if (!own.length) continue;
@@ -623,7 +624,7 @@ export function famous(buildings, { H, file, log }) {
     S.y = hs[Math.floor(hs.length * 0.6)] + 0.14;
     recipe(S, own);
     for (const b of own) b.style = MODELLED;
-    const mapped = list.findIndex((l) => l.name === name && theirs.has(l)); // in simple shapes: ours is better
+    const mapped = list.findIndex((l) => l.name === theirName && theirs.has(l)); // in simple shapes: ours is better
     if (mapped >= 0) list.splice(mapped, 1);
     list.push({ name, x, z, y: +S.y.toFixed(2), win: 0, parts: S.parts, signs: S.signs, solid: S.solid });
     said.push(`${name} ${S.parts.length} (${hs[0].toFixed(1)}-${hs[hs.length - 1].toFixed(1)} m)`);

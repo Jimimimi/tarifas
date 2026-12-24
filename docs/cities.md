@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has three: Athens (`athens`), Thessaloniki (`thessaloniki`) and Kavala (`kavala`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -30,7 +30,7 @@ The map is part of the project: the site cannot be built without it. The first d
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
 2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/kavala.mjs` for Kavala, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `kavala.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
@@ -39,8 +39,12 @@ The map is part of the project: the site cannot be built without it. The first d
 
 Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
 
-## What Thessaloniki does not have yet
+OpenStreetMap has only a third of the houses of Kavala. The others, about 6,000 outlines found by Microsoft in pictures from the air, come from the Overture Maps Foundation, also under the ODbL. What overlapped a street or a house that was already there was left out. `credit` in `tools/cities.mjs` puts such a source next to OpenStreetMap on the map.
 
-- Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
-- Its local radio stations: only the ones heard in the whole country play.
+Where the land rises straight out of the sea, `rise(x, z, d)` in `tools/towns.mjs` says how high it may be `d` metres from the water. Without it a rock like that of Panagia in Kavala is drawn down to a beach.
+
+## What Thessaloniki and Kavala do not have yet
+
+- Recorded voices for their own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
+- Their local radio stations: only the ones heard in the whole country play.
 - Closed streets: the street markets and the marches (`src/game/shut.js`) are only in Athens.

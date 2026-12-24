@@ -26,13 +26,14 @@ export const CITIES = {
   },
   kavala: {
     id: 'kavala', el: 'Καβάλα', in: 'στην Καβάλα', the: 'η Καβάλα', of: 'της Καβάλας', real: 'στην αληθινή Καβάλα', en: 'Kavala',
-    lat: 40.9362, lon: 24.4115, // the harbour front, by Eleftherias Square
-    x0: -4000, z0: -2250, ncx: 26, ncz: 18,
+    lat: 40.9362, lon: 24.4115, // the harbour front, a few steps from Eleftherias Square
+    x0: -3250, z0: -1500, ncx: 23, ncz: 15,
     map: 'map-kavala', raw: 'data/kavala',
-    relation: 0, box: { s: 40.912, w: 24.360, n: 40.959, e: 24.445 },
+    relation: 2346651, box: { s: 40.9161, w: 24.3732, n: 40.9495, e: 24.4410 },
     around: { s: 40.60, w: 24.00, n: 41.27, e: 24.83 }, peak: 2300,
-    start: [40, 60, /Βενιζέλου/],
-    picture: { x: -4000, z: -3000, size: 6500 },
+    credit: 'Overture Maps Foundation', // its houses that OpenStreetMap does not have
+    start: [40, 20, /Κουντουριώτου/],
+    picture: { x: -3300, z: -2600, size: 5900 },
     lights: 42500,
   },
 };
