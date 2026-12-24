@@ -24,6 +24,18 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  agrinio: {
+    id: 'agrinio', el: 'Αγρίνιο', in: 'στο Αγρίνιο', the: 'το Αγρίνιο', of: 'του Αγρινίου', real: 'στο αληθινό Αγρίνιο', en: 'Agrinio', fair: 'όμορφο',
+    lat: 38.62486, lon: 21.40934, // Dimokratias Square
+    x0: -2250, z0: -2000, ncx: 18, ncz: 18,
+    map: 'map-agrinio', raw: 'data/agrinio',
+    relation: 1531046, box: { s: 38.5900, w: 21.3600, n: 38.6600, e: 21.4500 }, // the community; the municipality is forty times as big, and mostly mountains
+    around: { s: 38.35, w: 21.05, n: 38.90, e: 21.77 }, peak: 2000, // Panaitoliko is 1,924 m
+    start: [24, 190, /Τρικούπη/], // up to the fountain and the town hall
+    picture: { x: -2400, z: -2150, size: 4800 },
+    lights: 35000,
+    houses: 'Overture Maps, Microsoft', // who else drew its houses, beside OpenStreetMap: see tools/houses.mjs
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

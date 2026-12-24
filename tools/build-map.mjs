@@ -535,7 +535,8 @@ for (const e of els.values()) {
   if (t.landuse === 'cemetery') kind = 6;
   if (!kind || t.building) continue;
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
-  for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
+  if (TOWN.paved?.test(t.name || '')) for (const r of rings) peds.push({ pts: r, kind: 'pedestrian', area: true, main: true }); // called a lawn on the map, and paved
+  else for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
 }
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
@@ -547,6 +548,7 @@ const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log });
 fences.push(...old.fences, ...(sea?.quay || []));
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+trees.push(...(TOWN.trees || []));
 
 // Business signs, placed on the nearest wall.
 const pois = [];
