@@ -1,7 +1,6 @@
 // People hail you, tell you where they are going, and you have to know the way.
 import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
-import { owns } from '../delivery/career.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
 import { Talk } from './talk.js';
@@ -56,8 +55,7 @@ export class Fares {
     this.done = s.done || 0;
     this.good = s.good ?? this.done; // fares of three stars or more
     this.stars = s.stars || [];
-    this.drops = s.drops || 0; // orders delivered on the scooter, and whether that has paid for the cab: see delivery/career.js
-    this.taxi = owns(s);
+    this.drops = s.drops || 0; // orders delivered on the scooter, which fills the same purse: see delivery/orders.js
     this.t = 0;
     this.stopFor = 0;
     this.queue = [];
@@ -70,14 +68,13 @@ export class Fares {
     this.talk = new Talk(this);
   }
   save() {
-    localStorage.setItem('tarifas', JSON.stringify({ money: this.money, done: this.done, good: this.good, stars: this.stars.slice(-30), ...(this.drops && { drops: this.drops }), ...(this.taxi && { taxi: true }) }));
+    localStorage.setItem('tarifas', JSON.stringify({ money: this.money, done: this.done, good: this.good, stars: this.stars.slice(-30), ...(this.drops && { drops: this.drops }) }));
   }
   get rank() {
     return RANKS.filter((r) => this.good >= r.from).length - 1;
   }
-  /** Back to the first day. The cab stays theirs. */
+  /** Back to the first day. */
   reset() {
-    this.taxi ||= this.done > 0;
     this.money = this.done = this.good = this.drops = 0;
     this.stars = [];
     this.talk.forget();

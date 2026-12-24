@@ -3,7 +3,6 @@
 import { look } from '../actors/people.js';
 import { walk } from '../actors/gait.js';
 import { bare } from '../game/way.js';
-import { buy, PRICE } from './career.js';
 import { FOOD, harm, verdict } from './food.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -58,15 +57,9 @@ export class Orders {
   }
   /** The buttons 1 and 2. */
   answer(i) {
-    if (this.state !== 'offer' && this.state !== 'buy') return;
-    const { hud, sound, fares } = this.g, O = this.order;
+    if (this.state !== 'offer') return;
+    const { hud, sound } = this.g, O = this.order;
     hud.choices(null);
-    if (this.state === 'buy') {
-      Object.assign(this, { state: 'idle', wait: 3 });
-      if (i || !buy(fares)) return;
-      fares.save();
-      return location.assign(location.pathname); // the cab is another page
-    }
     if (i) return (this.order = null), (this.state = 'idle'), (this.wait = 4);
     sound.meter();
     O.left = O.time;
@@ -115,31 +108,12 @@ export class Orders {
     hud.prompt('');
     if ((this.wait -= dt) > 0 || Math.abs(this.g.car.v) > 30) return;
     if (this.wait > -1.2) hud.receipt(null);
-    if (this.rich && !this.asked) return this.sale();
     const O = (this.order = this.make());
     if (!O) return (this.wait = 2);
     this.state = 'offer';
     this.stay = PATIENCE;
     sound.tone?.(880, 0.12, 0.12), sound.tone?.(1320, 0.2, 0.12, 'sine', 0.13);
     hud.choices([['Δέχομαι'], ['Άσ’ το']]);
-  }
-  /** Enough for a cab, and none yet. */
-  get rich() {
-    const { fares } = this.g;
-    return !fares.taxi && fares.money >= PRICE;
-  }
-  /** Asked once a shift; after that the menu still sells it. */
-  sale() {
-    const { hud, sound } = this.g;
-    this.asked = true;
-    this.state = 'buy';
-    this.stay = PATIENCE * 2;
-    sound.cash();
-    hud.choices([['Αγοράζω το ταξί'], ['Μένω στο σκούτερ']]);
-  }
-  buy(dt) {
-    this.g.hud.prompt(`Μαζέψατε ${euro(PRICE)}: φτάνουν για δικό σας ταξί`);
-    if ((this.stay -= dt) < 0) this.answer(1);
   }
   offer(dt, O) {
     const { hud } = this.g;
@@ -202,7 +176,7 @@ export class Orders {
   // ---------------------------------------------------------------- what one sees
   screen() {
     const { car, nav } = this.g, O = this.order, { to } = this, time = (t) => `${t < 0 ? '−' : ''}${Math.floor(Math.abs(t) / 60)}:${String(Math.floor(Math.abs(t) % 60)).padStart(2, '0')}`;
-    if (this.state === 'idle' || this.state === 'buy') return { head: 'Φτάνω', big: 'Σε αναμονή', small: 'Ψάχνουμε παραγγελία', map: { nav, car } };
+    if (this.state === 'idle') return { head: 'Φτάνω', big: 'Σε αναμονή', small: 'Ψάχνουμε παραγγελία', map: { nav, car } };
     if (this.state === 'offer') return { head: O.food.shop, big: euro(O.pay), small: `${O.food.what}, ${time(O.time)}`, map: { nav, car, to: O.shop } };
     const d = Math.hypot(to.x - car.x, to.z - car.z), m = d < 1000 ? `${Math.round(d / 10) * 10} μ.` : `${(d / 1000).toFixed(1).replace('.', ',')} χλμ`;
     if (this.route) this.plan();

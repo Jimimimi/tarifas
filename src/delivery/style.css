@@ -11,7 +11,6 @@
 .rider-menu kbd { justify-self: start; border-color: #14201c; }
 .rider-menu a { color: inherit; font-weight: 700; }
 .rider-menu .purse { margin-bottom: 6px; }
-.rider-menu .cab { margin: 0; }
 .riding .flag i { background: #c6f135; color: #14201c; }
 .riding .flag i::after { border-top-color: #c6f135; }
 .riding .job { background: #c6f135; color: #14201c; rotate: none; }
