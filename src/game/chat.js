@@ -52,6 +52,14 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], komotini: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, περνούσε ποτάμι μέσα από την πόλη.', 'In my day, my child, a river ran through the town.'], ['Τώρα περνάτε εσείς. Το ποτάμι κόρναρε λιγότερο.', 'Now it is you people. The river honked less.']] },
+    { id: 'relaxed', say: [['Μη βιάζεστε. Εδώ όλα είναι δέκα λεπτά δρόμος.', "Don't rush. Everything here is ten minutes away."]], ask: [
+      [['Και με την κίνηση;', 'And with traffic?'], [['Έντεκα.', 'Eleven.']], 1],
+      [['Εγώ από Αθήνα είμαι.', "I'm from Athens."], [['Τότε πάρτε και στραγάλια για τον δρόμο. Για σας όλα είναι ταξίδι.', 'Then take some roasted chickpeas along. For you everything is a journey.']], 1]] },
+    { id: 'soutzouk', say: [['Σουτζούκ λουκούμ με καρύδι ή με φιστίκι; Προσέξτε τι θα πείτε.', 'Soutzouk loukoum with walnut or with pistachio? Careful what you answer.']], ask: [
+      [['Με καρύδι, το κλασικό.', 'Walnut, the classic.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
+      [['Δεν τρώω γλυκά.', "I don't eat sweets."], [['Στην Κομοτηνή; Και ζείτε;', 'In Komotini? And you live?']], 0]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +113,14 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], komotini: [
+    { id: 'square', when: near(/Eirinis Square/, 240), say: [['Στην πλατεία Ειρήνης ήρθα για έναν καφέ, πρωτοετής. Είμαι σαράντα δύο.', 'I came to Eirinis Square for one coffee, in my first year. I am forty-two.']] },
+    { id: 'clock', when: near(/clock tower/, 260), say: [['Το Ρολόι είναι του χίλια οκτακόσια ογδόντα τέσσερα. Εγώ το κοιτάω και πάλι αργώ.', 'The clock tower is from eighteen eighty-four. I look at it and I am still late.']] },
+    { id: 'market', when: near(/Old Market|Yeni Mosque/, 260), say: [['Μυρίζετε; Φρεσκοψημένος καφές. Αυτός είναι ο χάρτης μας.', 'Smell that? Freshly roasted coffee. That is our map.'], ['Όπου δεν μυρίζει, έχετε χαθεί.', 'Where you cannot smell it, you are lost.']] },
+    { id: 'sword', when: near(/Sword/, 260), say: [['«Στο Σπαθί στις οκτώ.» Έτσι δίνουμε ραντεβού εδώ.', '"The Sword at eight." That is how we make a date here.'], ['Τουλάχιστον φαίνεται από μακριά ποιος δεν ήρθε.', 'At least you can see from afar who did not come.']] },
+    { id: 'walls', when: near(/fortress/, 260), say: [['Το κάστρο είναι από τον Θεοδόσιο. Τέσσερις αιώνες μετά Χριστόν.', 'The fortress is from Theodosius. Four centuries after Christ.'], ['Το διπλανό πάρκινγκ είναι πιο δύσκολο να το πάρεις.', 'The parking space next to it is harder to take.']] },
+    { id: 'school', old: true, when: near(/Tsanakleio/, 260), say: [['Στην Τσανάκλειο πήγα σχολείο. Είχε κολόνες, για να κρυβόμαστε.', 'I went to school at the Tsanakleio. It had columns for us to hide behind.']] },
+    { id: 'campus', when: near(/campus/, 500), say: [['Στην Πανεπιστημιούπολη; Έχω μάθημα από τις εννιά.', 'To the campus? I have had a class since nine.'], ['Ναι, το ξέρω τι ώρα είναι.', 'Yes, I know what time it is.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +136,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], komotini: [
+    { id: 't1', say: [['Συγγνώμη, αυτό το ρολόι δίπλα στον μιναρέ… δείχνει τη σωστή ώρα;', 'Excuse me, that clock next to the minaret… is it right?']], ask: [
+      [['Δύο φορές τη μέρα, σίγουρα.', 'Twice a day, definitely.'], [['Τέλεια. Θα έρθω τότε για φωτογραφία.', "Perfect. I'll come back then for a photo."]], 1],
+      [['Εδώ η ώρα είναι σχετική.', 'Time is relative here.'], [['Τότε δεν έχω αργήσει!', 'Then I am not late!']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

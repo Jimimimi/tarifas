@@ -6,7 +6,7 @@ import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
 import { CITY } from './cities.mjs';
-import { LANE, MULBERRY, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
+import { HARDY, LANE, MULBERRY, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
 import { graves } from './cemetery.mjs';
 import { BOARD } from './signs.mjs';
@@ -252,7 +252,7 @@ function build(c) {
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
-  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
+  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1, 7]]]) {
     const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
     if (!ps.length) continue;
     const shape = op(ctDifference, op(ctUnion, ps), used);
@@ -794,6 +794,7 @@ function build(c) {
   sections.wires = Int16Array.from(wires);
   sections.mark = Int16Array.from(mark);
   sections.cars = Int16Array.from(cars);
+  if (HARDY) for (let k = 0; k < trees.length; k += 4) if (trees[k + 2] in HARDY) (trees[k + 2] = HARDY[trees[k + 2]]), (trees[k + 3] = Math.round(trees[k + 3] * 0.85));
   sections.trees = Int16Array.from(trees);
   sections.lamps = Int16Array.from(lamps);
   sections.signals = Int16Array.from(signals);

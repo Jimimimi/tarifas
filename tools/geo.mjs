@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Komotini paints its houses: cream, yellow and white blocks of four and five floors, and strong washes in the Turkish quarters
+  komotini: [
+    0xf1ead8, 0xf4f0e6, 0xeee0bf, 0xf0e6cd, 0xe9dcc0, 0xf5f2ea, 0xefd9ab, 0xe5ddcd, 0xf0e2c8, 0xe8d8b6, 0xe6e2d8, 0xf2e7d0,
+    0xf3efe4, 0xe2bd74, 0xa9c3cf, 0xd99c80, 0xb9c9a6, 0xe8d3a4, // old houses: whitewash, ochre, washed-out blue, brick pink, pale green, sand
+    0xd8cbae, 0xcdbf9f, 0xe0d4ba, 0xc8bba2, // cut stone and its imitation
+    0xe0b26a, 0xd79f7c, 0xc7a58a, 0xe6c07c, 0xb7c4bf, 0xcf8f6d, 0xc9bda6, 0xdcae8c, // the darker and more colourful minority
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

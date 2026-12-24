@@ -76,8 +76,26 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  komotini: {
+    greek: [
+      { id: 'km-clock', el: 'Το Ρολόι στην αγορά πάει πάντα λίγο μπροστά. Ποιος το κουρδίζει;', en: 'The clock tower in the market is always a little fast. Who winds it?', go: ['Ανεβαίνει ένας τη νύχτα, και μια φορά τον είδα…', 'A man climbs up at night, and once I saw him…'] },
+      { id: 'km-chickpeas', el: 'Τα στραγάλια της Κομοτηνής γιατί δεν βγαίνουν πουθενά αλλού ίδια;', en: 'Why can nobody else make roasted chickpeas like the ones from Komotini?', go: ['Είναι το νερό, λένε. Αλλά στ’ αλήθεια είναι…', 'It is the water, they say. But really it is…'] },
+      { id: 'km-river', el: 'Το ποτάμι που περνούσε μέσα από την πόλη το γύρισαν αλλού. Μήπως γυρίσει πίσω;', en: 'They turned the river that ran through town. Could it come back?', go: ['Τη νύχτα, κάτω από τον δρόμο, ακούγεται…', 'At night, under the road, you can hear…'] },
+      { id: 'km-fortress', el: 'Στο βυζαντινό τείχος λείπουν δώδεκα πύργοι. Πού πήγαν;', en: 'A dozen towers are missing from the Byzantine wall. Where did they go?', go: ['Ο ένας είναι σήμερα κουζίνα, στο σπίτι του…', 'One of them is a kitchen today, in the house of…'] },
+      { id: 'km-tins', el: 'Στα τενεκετζίδικα χτυπάνε όλη μέρα. Τι φτιάχνουν στ’ αλήθεια;', en: 'The tinsmiths hammer all day long. What are they really making?', go: ['Για σόμπες το πάνε, αλλά εγώ είδα και φτερά…', 'Stoves, they say, but I have seen wings too…'] },
+      { id: 'km-coffee', el: 'Ο καφές της Κομοτηνής ξυπνάει, λένε, και τον γείτονα. Τι βάζουν μέσα;', en: 'They say the coffee of Komotini wakes up the neighbour too. What do they put in it?', go: ['Το χαρμάνι το ξέρουν δύο, και δεν μιλιούνται…', 'Two people know the blend, and they are not on speaking terms…'] },
+      { id: 'km-students', el: 'Οι φοιτητές της Νομικής τελειώνουν ποτέ ή μένουν εδώ για πάντα;', en: 'Do the law students ever graduate, or do they stay here for good?', go: ['Έχω έναν πελάτη που γράφτηκε το εβδομήντα τέσσερα…', 'I have a customer who enrolled in seventy-four…'] },
+      { id: 'km-nymfaia', el: 'Στο δάσος της Νυμφαίας, πάνω στο οχυρό, ποιος ανάβει φως τη νύχτα;', en: 'Up in the woods of Nymfaia, at the old fort: who turns on a light at night?', go: ['Ένας φαντάρος που δεν του είπαν ότι απολύθηκε…', 'A soldier nobody told he was discharged…'] },
+      { id: 'km-train', el: 'Στον σταθμό περιμένει κόσμος. Το τρένο πότε θα έρθει;', en: 'People are waiting at the station. When is the train coming?', go: ['Ξεκίνησε, σας λέω. Το είδανε στο…', 'It has left, I tell you. It was seen at…'] },
+    ],
+    tourist: [
+      { id: 'km-e1', en: 'How old is this market? Somebody told me it has a secret street.', el: 'Πόσο παλιά είναι αυτή η αγορά; Κάποιος μου είπε ότι έχει έναν κρυφό δρόμο.', go: ['Έχει, αλλά ανοίγει μόνο όταν…', 'It does, but it only opens when…'] },
+      { id: 'km-e2', en: 'That huge sword in the park: whose was it?', el: 'Εκείνο το τεράστιο σπαθί στο πάρκο τίνος ήταν;', go: ['Ενός γίγαντα από τη Ροδόπη, που…', 'It belonged to a giant from the Rhodope, who…'] },
+      { id: 'km-e3', en: 'What are the mountains behind the town? Does anybody live up there?', el: 'Ποια βουνά είναι αυτά πίσω από την πόλη; Μένει κανείς εκεί πάνω;', go: ['Μένουν, και κατεβαίνουν μόνο την Τρίτη, για το παζάρι…', 'They do, and they only come down on Tuesdays, for the bazaar…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, komotini: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό|Θερμαϊκ|Λευκό Πύργο/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

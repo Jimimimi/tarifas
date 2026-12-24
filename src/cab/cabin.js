@@ -775,7 +775,7 @@ export class Cabin {
     ['ΣΗΜΑΙΑ  1,80 €', 'ΤΑΡΙΦΑ 1  0,90 €/χλμ', 'ΤΑΡΙΦΑ 2  1,25 €/χλμ', 'ΕΛΑΧΙΣΤΟ  4,00 €'].forEach((t, i) => g.fillText(t, 168, 116 + i * 40));
     g.fillStyle = '#8b8472';
     g.font = '500 20px Arial';
-    g.fillText(here({ athens: 'ΔΗΜΟΣ ΑΘΗΝΑΙΩΝ', thessaloniki: 'ΔΗΜΟΣ ΘΕΣΣΑΛΟΝΙΚΗΣ' }), 24, 292);
+    g.fillText(here({ athens: 'ΔΗΜΟΣ ΑΘΗΝΑΙΩΝ', thessaloniki: 'ΔΗΜΟΣ ΘΕΣΣΑΛΟΝΙΚΗΣ', komotini: 'ΔΗΜΟΣ ΚΟΜΟΤΗΝΗΣ' }), 24, 292);
   }
 
   paintBan(g) {
