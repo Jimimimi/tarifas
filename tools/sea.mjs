@@ -96,7 +96,7 @@ export function shore({ els, P, stitch, log }) {
       for (let j = G.HNZ - 1; j >= 0; j--) for (let i = G.HNX - 1; i >= 0; i--) look(i, j, 1, 0, S), look(i, j, 0, 1, S), look(i, j, 1, 1, D), look(i, j, -1, 1, D);
       heights.forEach((h, k) => {
         const d = far[k];
-        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, TOWN.steep?.(G.X0 + (k % G.HNX) * G.CELL, G.Z0 + Math.floor(k / G.HNX) * G.CELL) ? h : Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
+        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, TOWN.steep?.(G.X0 + (k % G.HNX) * G.CELL, G.Z0 + Math.floor(k / G.HNX) * G.CELL) ? Math.min(h, QUAY + 0.6 + d * 0.22) : Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
       });
     },
   };

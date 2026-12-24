@@ -9,6 +9,7 @@ import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, TIMBER, age, bayFloors, er
 
 const WOOD = 0x5b3f2b;
 const ORANGES = here({ athens: 0.66, thessaloniki: 0.2, ioannina: 0 }); // the share of the street trees the map calls mulberries that are bitter oranges here
+const WARM = here({ athens: true, thessaloniki: true, ioannina: false }); // where winter is cold there are neither bitter oranges nor palms: mulberries and planes stand there
 const KERB = 0.14;
 const Q = 1 / 50;
 let H, grid, NEW = false;
@@ -508,6 +509,7 @@ function base(c, i, j) {
   const T = c.s.trees || NONE;
   // the map has more mulberries than the streets: in many corners of the town they are bitter oranges, which take up less room, in Athens two of three
   for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < ORANGES) T[k + 2] = 0;
+  if (!WARM) for (let k = 2; k < T.length; k += 4) if (T[k] === 0) T[k] = 1; else if (T[k] === 4) T[k] = 5;
   const byKind = [[], [], [], [], [], [], []];
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {
