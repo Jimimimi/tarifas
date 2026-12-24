@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COIN, lasts, may, mouth, SAY, SONGS, sung } from './carols.js';
+import { beware, COIN, lasts, may, mouth, SAY, SONGS, sung } from './carols.js';
 
 test('a song takes ten to fifteen seconds and stays where children can sing it', () => {
   for (const [name, s] of Object.entries(SONGS)) {
@@ -32,4 +32,18 @@ test('children come only when nothing else is going on', () => {
 test('what they say is short, and a coin is a coin', () => {
   for (const l of Object.values(SAY).flat()) assert.ok(l.length < 52, l);
   assert.equal(COIN, 1);
+});
+
+test('a child before the bonnet is out of the way when the cab drives off, and is not thrown about', () => {
+  for (const pull of [1.5, 3, 5, -2]) for (let from = -2.4; from <= 1.2; from += 0.3) {
+    let u = Math.sign(pull) * 3.5, v = from, speed = 0; // on the way from the window round the bonnet, or the boot, to the right
+    for (let t = 0; t < 8; t += 1 / 60) {
+      const { wait, push } = beware(u, v, speed, 1 / 60), at = v;
+      v += push || (wait || v > 4 ? 0 : 2.5 / 60);
+      (speed += pull / 60), (u -= speed / 60);
+      assert.ok(Math.abs(v - at) < 0.1, `jumped ${v - at} m at ${t} s, pull ${pull}, from ${from}`);
+      assert.ok(Math.abs(u) > 2.4 || Math.abs(v) > 1.1, `run over at ${t} s, pull ${pull}, from ${from}`);
+    }
+    assert.ok(v > 3, 'and then goes on home');
+  }
 });
