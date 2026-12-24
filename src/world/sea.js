@@ -8,7 +8,7 @@ import { mirrored } from './round.js';
 
 const DEEP = -1.6, KERB = 0.14, COPING = 0.55, PIECE = 8; // metres: how far down the quay is built, the edge of the paving, the width of its stones, and how long a piece follows the ground
 
-const RIPPLES = /* glsl */ `
+export const RIPPLES = /* glsl */ `
   // three swells that cross, a finer chop on top, and gusts that roughen one patch and leave the next like glass
   vec2 q = vSea.xz; float far = length(fwidth(q)), gust = texture2D(tNoise, q * .0021 + uTime * .0016).g;
   vec2 o = vec2(.8, .35) * cos(dot(q, vec2(.8, .35)) * .42 + uTime * 1.1) + vec2(-.3, .9) * cos(dot(q, vec2(-.3, .9)) * .63 - uTime * 1.35) + vec2(.55, -.7) * cos(dot(q, vec2(.55, -.7)) * 1.13 + uTime * 1.9);

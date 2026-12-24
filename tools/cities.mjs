@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  trikala: {
+    id: 'trikala', el: 'Τρίκαλα', in: 'στα Τρίκαλα', the: 'τα Τρίκαλα', of: 'των Τρικάλων', real: 'στα αληθινά Τρίκαλα', en: 'Trikala',
+    lat: 39.5555, lon: 21.7678, // the iron bridge over the Lithaios, between the square and Asklipiou
+    x0: -2000, z0: -2250, ncx: 16, ncz: 17,
+    map: 'map-trikala', raw: 'data/trikala',
+    relation: 0, box: { s: 39.5365, w: 21.7440, n: 39.5765, e: 21.7920 },
+    around: { s: 39.28, w: 21.40, n: 39.84, e: 22.13 }, peak: 2500,
+    start: [40, 60, /Βενιζέλου/],
+    picture: { x: -2050, z: -2250, size: 4200 },
+    lights: 22500,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

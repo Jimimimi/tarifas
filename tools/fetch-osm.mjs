@@ -99,6 +99,7 @@ for (let gy = 0; gy < GRID; gy++) {
   way["landuse"~"^(grass|forest|cemetery|recreation_ground|meadow|village_green)$"];
   way["natural"~"^(wood|scrub|water|bare_rock|grassland|coastline)$"];
   way["man_made"~"^(pier|breakwater|quay)$"];
+  way["waterway"~"^(river|stream|canal)$"];
   way["barrier"~"^(wall|city_wall|retaining_wall)$"];
   way["historic"];
   relation["leisure"~"^(park|garden)$"];

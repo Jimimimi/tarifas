@@ -14,9 +14,10 @@ import { CITY } from './cities.mjs';
 import { TOWN } from './towns.mjs';
 import { ramparts } from './ramparts.mjs';
 import { shore } from './sea.mjs';
+import { river } from './river.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
-import { busLanes, treeKind, treeOf } from './streets.mjs';
+import { PLANE, busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
 import { signs } from './signs.mjs';
@@ -544,9 +545,11 @@ for (const b of buildings) if (b.style === 0 && atRest(b.cx, b.cz)) (b.style = 1
 if (CITY.id === 'athens') peds.push({ pts: COURT, kind: 'pedestrian', area: true, main: true });
 const fences = walls({ parks, peds, edges, inside: insideBuilding, low: [...els.values()].filter((e) => e.type === 'way' && e.tags?.barrier === 'wall' && e.geometry).map((e) => e.geometry.map(P)), log });
 const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log });
-fences.push(...old.fences, ...(sea?.quay || []));
+const stream = river(TOWN.river, { els, P, edges, peds, inside: insideBuilding, buildings, H, log });
+fences.push(...old.fences, ...(sea?.quay || []), ...(stream?.fences || []));
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+for (const [x, z] of stream?.trees || []) if (!trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 6)) trees.push([x, z, PLANE]);
 
 // Business signs, placed on the nearest wall.
 const pois = [];
@@ -571,6 +574,7 @@ modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'),
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
 if (quick) process.exit(0);
 if (sea) fs.writeFileSync(path.join(OUT, 'sea.json'), JSON.stringify(sea.rings.map((r) => r.flatMap((p) => p.map((v) => Math.round(v * 10))))));
+if (stream) fs.writeFileSync(path.join(OUT, 'river.json'), JSON.stringify(stream.file));
 if (old.lines.length) fs.writeFileSync(path.join(OUT, 'ramparts.json'), JSON.stringify(old.lines));
 fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P) }));
 
@@ -767,6 +771,10 @@ await shareStations(cuttings(rails, els.values()), deep);
 if (sea) for (const c of bins.values()) {
   const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK;
   c.sea = sea.part(x - M, z - M, x + G.CHUNK + M, z + G.CHUNK + M).map((r) => r.map((p) => [p.X / 100, p.Y / 100]));
+}
+if (stream) for (const c of bins.values()) {
+  const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK;
+  c.sea.push(...stream.part(x - M, z - M, x + G.CHUNK + M, z + G.CHUNK + M));
 }
 const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
 const total = jobs.length;

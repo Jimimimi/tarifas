@@ -16,7 +16,7 @@ const LINES = here({ athens: {
   'Περισσός': [1], 'Άνω Πατήσια': [1], 'Άγιος Ελευθέριος': [1], 'Κάτω Πατήσια': [1], 'Άγιος Νικόλαος': [1], 'Βικτώρια': [1], 'Θησείο': [1], 'Πετράλωνα': [1],
   'Ταύρος-Ελευθέριος Βενιζέλος': [1], 'Καλλιθέα': [1], 'Αττική': [1, 2], 'Ομόνοια': [1, 2], 'Μοναστηράκι': [1, 3], 'Σύνταγμα': [2, 3], 'Ευαγγελισμός': [3], 'Μέγαρο Μουσικής': [3],
   'Αμπελόκηποι': [3], 'Πανόρμου': [3], 'Κατεχάκη': [3], 'Εθνική Άμυνα': [3], 'Κεραμεικός': [3], 'Ελαιώνας': [3],
-}, thessaloniki: { 'Βούλγαρη': [1], 'Νέα Ελβετία': [1], 'Νομαρχία': [2], 'Καλαμαριά': [2], 'Αρετσού': [2], 'Νέα Κρήνη': [2], 'Μίκρα': [2] } }), OTHER = here({ athens: [2], thessaloniki: [1, 2] });
+}, thessaloniki: { 'Βούλγαρη': [1], 'Νέα Ελβετία': [1], 'Νομαρχία': [2], 'Καλαμαριά': [2], 'Αρετσού': [2], 'Νέα Κρήνη': [2], 'Μίκρα': [2] }, trikala: {} }), OTHER = here({ athens: [2], thessaloniki: [1, 2], trikala: [] });
 const LATIN = { 'Σταθμός Λαρίσης': 'Larissa Station', 'Ταύρος-Ελευθέριος Βενιζέλος': 'Tavros', 'Θησείο': 'Thissio', 'Ομόνοια': 'Omonia', 'Αττική': 'Attiki', 'Νέος Σιδηροδρομικός Σταθμός': 'Railway Station', '25ης Μαρτίου': '25is Martiou' };
 const SHORT = { 'Ταύρος-Ελευθέριος Βενιζέλος': 'Ταύρος', 'Νέος Σιδηροδρομικός Σταθμός': 'Σιδηρ. Σταθμός' };
 // Under the streets, but from the days of the old line: green iron railings instead of marble.
@@ -24,7 +24,7 @@ const OLD = new Set(['Βικτώρια', 'Ομόνοια', 'Αττική']);
 // Stations above the ground, or with a house of their own: no stairs in the pavement, only the sign by the door.
 const HOUSE = new Set(['Θησείο', 'Πετράλωνα', 'Ταύρος-Ελευθέριος Βενιζέλος', 'Καλλιθέα']);
 // What already stands in the modelled squares (src/world/syntagma.js): lamps at the corners.
-const POSTS = here({ thessaloniki: [], athens: [-42, -26, 38, 54].flatMap((x) => [-15, 1].map((z) => [x, z])).concat([-30, -8, 18, 40].flatMap((x) => [-46, 32].map((z) => [x, z]))) });
+const POSTS = here({ thessaloniki: [], trikala: [], athens: [-42, -26, 38, 54].flatMap((x) => [-15, 1].map((z) => [x, z])).concat([-30, -8, 18, 40].flatMap((x) => [-46, 32].map((z) => [x, z]))) });
 
 /** Stations and their entrances. els: what data/raw/rail.json holds. ways: every way of the map, to see which stairs meet at an entrance. */
 export function stations(els, ways) {
@@ -205,7 +205,7 @@ export function place(S, near) {
 // ---- Line 1 comes out of the ground: stations with platforms on both sides of two tracks, in a cutting, or up on a wall.
 // up: metres from the street to the rails. t: the ways of the two tracks, p: of the platforms, gone: outlines on the map that these stand
 // for, hall: houses beside the tracks, ways or corners.
-const OPEN = here({ thessaloniki: {}, athens: {
+const OPEN = here({ thessaloniki: {}, trikala: {}, athens: {
   'Θησείο': { t: [[23200036, 23200035], [219293727, 219484466]], p: [194191467, 194191468], gone: ['w219293729'], hall: [[[-1241.5, -144.1], [-1240.4, -151.7], [-1226.2, -149.4], [-1227.4, -142.1]]], look: 'iron' },
   'Πετράλωνα': { t: [[23200029], [88213225]], p: [218656699, 218656700], gone: ['w218656682'], hall: [218656682] },
   'Ταύρος-Ελευθέριος Βενιζέλος': { t: [[23180531], [88213227]], p: [218656698], up: 4.6, island: true, gone: ['w218656683'] },

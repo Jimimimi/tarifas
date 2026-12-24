@@ -52,6 +52,14 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], trikala: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, στην Ασκληπιού περνούσαν κάρα.', 'In my day, my child, carts went down Asklipiou.'], ['Και τα ρούχα τα πλέναμε στον Ληθαίο. Τώρα πλένουν τα πόδια τους οι πάπιες.', 'And we washed our clothes in the Lithaios. Now the ducks wash their feet in it.']] },
+    { id: 'bicycle', say: [['Εγώ κανονικά πάω με το ποδήλατο. Σήμερα μου το πήρε ο παππούς.', "I normally cycle. Today my grandfather took the bike."]], ask: [
+      [['Κι εγώ ποδήλατο έχω. Στο πορτμπαγκάζ.', 'I have a bicycle too. In the boot.'], [['Έτσι! Στα Τρίκαλα χωρίς ποδήλατο δεν σε γράφουν στο ληξιαρχείο.', 'Quite right! In Trikala they will not register you without one.']], 1],
+      [['Τα ποδήλατα είναι ο εχθρός.', 'Bicycles are the enemy.'], [['Μη σας ακούσουν. Είναι περισσότερα από μας.', "Don't let them hear you. They outnumber us."]], 1]] },
+    { id: 'sausage', say: [['Λουκάνικο με πράσο ή χωρίς; Προσέξτε τι θα πείτε.', 'Sausage with leek or without? Careful what you answer.']], ask: [
+      [['Με πράσο, και τσίπουρο δίπλα.', 'With leek, and a tsipouro beside it.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
+      [['Είμαι χορτοφάγος.', "I'm a vegetarian."], [['Στα Τρίκαλα; Κουράγιο.', 'In Trikala? Be strong.']], 1]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +113,14 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], trikala: [
+    { id: 'bridge', when: near(/iron bridge/, 260), say: [['Τη γέφυρα τη σιδερένια την έφτιαξαν Γάλλοι, το χίλια οκτακόσια ογδόντα έξι.', 'The French built the iron bridge, in eighteen eighty-six.'], ['Εμένα η πέργκολα στο μπαλκόνι δεν άντεξε ούτε έναν χειμώνα.', 'The pergola on my balcony did not last one winter.']] },
+    { id: 'fortress', when: near(/Fortress/, 330), say: [['Βλέπετε το ρολόι στο Φρούριο; Όλη η πόλη ρυθμίζει το δικό της από αυτό.', 'See the clock on the fortress? The whole town sets its watch by it.'], ['Γι’ αυτό αργούμε όλοι το ίδιο.', 'That is why we are all equally late.']] },
+    { id: 'varousi', old: true, when: near(/Varousi/, 300), say: [['Στο Βαρούσι γεννήθηκα. Τα σαχνισιά ήταν τόσο κοντά, που δίναμε αλάτι από παράθυρο σε παράθυρο.', 'I was born in Varousi. The bay windows were so close, we passed the salt from one to the other.']] },
+    { id: 'mosque', when: near(/Kursum/, 300), say: [['Το Κουρσούμ τζαμί. Κουρσούμ θα πει μολύβι, από τον τρούλο.', 'The Kursum mosque. Kursum means lead, after its dome.'], ['Τετρακόσια πενήντα χρόνια, και ο τρούλος δεν στάζει. Να μου δώσουν τον μάστορα.', 'Four hundred and fifty years, and the dome does not leak. I want the name of that builder.']] },
+    { id: 'tsitsanis', when: near(/Tsitsanis/, 300), say: [['Στις παλιές φυλακές τώρα έχουν μουσείο για τον Τσιτσάνη.', 'The old prison is a Tsitsanis museum now.'], ['Πρώτη φορά κάνει ουρά ο κόσμος για να μπει.', 'The first time people ever queued to get in.']] },
+    { id: 'elves', when: near(/Mill of/, 480), say: [['Κάθε Χριστούγεννα γεμίζουμε ξωτικά. Εδώ, στον Μύλο.', 'Every Christmas we fill up with elves. Here, at the Mill.'], ['Ο κουνιάδος μου κάνει το ξωτικό. Ένα και ενενήντα.', 'My brother-in-law plays an elf. He is six foot three.']] },
+    { id: 'lithaios', when: near(/iron bridge|Asklepios/, 420), say: [['Ο Ληθαίος, λένε, βγαίνει από τη λήθη. Όποιος μένει δίπλα του, ξεχνάει.', 'The Lithaios, they say, is named after oblivion. Whoever lives beside it forgets.'], ['Τι σας έλεγα;', 'What was I saying?']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +136,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], trikala: [
+    { id: 't1', say: [['Συγγνώμη, τα Μετέωρα είναι κοντά; Μπορούμε να πάμε με τα πόδια;', 'Excuse me, is Meteora close? Could we walk there?']], ask: [
+      [['Είκοσι χιλιόμετρα. Μέχρι το Πάσχα θα είστε εκεί.', "Twenty kilometres. You'll be there by Easter."], [['Τέλεια! Ποιο Πάσχα;', 'Perfect! Which Easter?']], 1],
+      [['Κοντά είναι. Το πάνω πάνω είναι μακριά.', 'It is close. It is the top that is far.'], [['Καταλαβαίνω. Οι μοναχοί έχουν ασανσέρ;', 'I see. Do the monks have a lift?']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],
