@@ -15,7 +15,7 @@ import { mirrored } from './round.js';
 import { Decks } from './decks.js';
 
 /** What towers over the houses is there however far away. */
-const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, chalcis: /^(Καράμπαμπα)$/ });
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, chalcis: /^Καράμπαμπα/ });
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });

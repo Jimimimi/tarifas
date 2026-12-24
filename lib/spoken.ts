@@ -1,7 +1,7 @@
 // What passengers bring up is recorded once, when it is written, in each voice that may say it, and played from then on. Nobody pays for it again, and those who cannot answer hear it too.
 // What the game came with is in public/voices (tools/talk-voices.mjs). These are the others: today's news, and what was written or changed in /admin/questions. They live in the database.
 import { createHash } from 'node:crypto';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { settings, spoken } from '../db/schema';
 import BOOK from '../public/voices/voices.json';
 import { key as same, voices } from '../src/game/cast.js';
@@ -15,7 +15,7 @@ import { VOICE } from './talk/voices';
 export type Line = { el: string; en: string; tourist: boolean; old: boolean };
 const FORMAT = 'mp3_44100_64', SECOND = 8000; // bytes
 const AGAIN = 3600e3; // what failed is not tried again, and not paid for again, any sooner
-const KEPT = 2 * 86400e3; // how long a recording stays that nobody plays any more
+const KEPT = 2 * 86400e3; // how long a recording stays that nobody plays any more: open pages may still ask for it, and what was switched off may be switched on again
 
 /** The game's own files, by voice and words. */
 const shipped = new Map<string, string>();
@@ -58,11 +58,12 @@ const tried = new Map<string, number>();
 async function work(lines: () => Promise<Line[]>, by: typeof read | null, now: number) {
   const d = await db();
   for (let error = ''; ; ) {
-    const all = (await lines()).flatMap(ways).filter((w) => !w.file), had = await d.select({ id: spoken.id, at: spoken.createdAt }).from(spoken), there = new Set(had.map((r) => r.id));
+    const all = (await lines()).flatMap(ways).filter((w) => !w.file), had = await d.select({ id: spoken.id, at: spoken.wantedAt }).from(spoken), there = new Set(had.map((r) => r.id));
     const missing = all.filter((w) => !there.has(w.id)), next = by && missing.find((w) => !(tried.get(w.id)! > now - AGAIN));
     if (!next) {
       const gone = had.filter((r) => +r.at < now - KEPT && !all.some((w) => w.id === r.id)).map((r) => r.id);
       if (gone.length) await d.delete(spoken).where(inArray(spoken.id, gone));
+      if (all.length) await d.update(spoken).set({ wantedAt: new Date(now) }).where(and(inArray(spoken.id, all.map((w) => w.id)), lt(spoken.wantedAt, new Date(now - 3600e3))));
       if (error || !missing.length) await d.insert(settings).values({ key: 'spoken', value: { error } }).onConflictDoUpdate({ target: settings.key, set: { value: { error }, updatedAt: sql`now()` } });
       return;
     }

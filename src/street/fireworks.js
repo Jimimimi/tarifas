@@ -3,6 +3,7 @@
 // old each shell is. The first salvo falls into the late afternoon, so it leaves coloured smoke; at night there is hardly any of it.
 import * as THREE from 'three';
 import { aloft, KINDS, SHELLS, until } from '../game/season.js';
+import { EYES } from '../picture/quad.js';
 import { U } from '../world/materials.js';
 
 const SLOTS = 32, SOUND = 343; // shells at once, at most; metres a second
@@ -25,12 +26,12 @@ export class Fireworks {
     }
     const geo = new THREE.BufferGeometry(), vecs = () => ({ value: Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 0, 0, -99)) });
     geo.setAttribute('position', new THREE.BufferAttribute(dir, 3)), geo.setAttribute('info', new THREE.BufferAttribute(info, 4));
-    this.uni = { from: vecs(), to: vecs(), hue: vecs(), hue2: vecs(), high: { value: 900 }, night: U.night, fog: { value: 0 }, eye: { value: 1 } };
+    this.uni = { from: vecs(), to: vecs(), hue: vecs(), hue2: vecs(), high: { value: 900 }, night: U.night, fog: { value: 0 }, exposure: { value: 1 }, tEyes: U.eyes };
     this.mesh = new THREE.Points(geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: this.uni,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // light adds, smoke covers
       vertexShader: /* glsl */ `
-        attribute vec4 info; uniform vec4 from[${SLOTS}], to[${SLOTS}], hue[${SLOTS}], hue2[${SLOTS}]; uniform float high, night, fog, eye; varying vec4 vC; varying float vSoft;
+        attribute vec4 info; uniform vec4 from[${SLOTS}], to[${SLOTS}], hue[${SLOTS}], hue2[${SLOTS}]; uniform float high, night, fog, exposure; varying vec4 vC; varying float vSoft; ${EYES}
         // from.w: seconds since the burst, negative on the way up; to.w: how long it climbs; hue.w: which kind; hue2.w: how far it spreads
         void main(){
           int s = int(info.x + .5);
@@ -67,7 +68,7 @@ export class Fireworks {
           gl_Position = projectionMatrix * v;
           float px = size * projectionMatrix[1][1] * high / max(-v.z, 1.), least = max(high * .0066, 1.7); // far away a spark is as small as a point may be, and dimmer
           gl_PointSize = min(max(px, least), high * .5);
-          if (info.y >= 0.) vC = vec4(vC.rgb * lit * mix(2.1, 1.7, night) / eye * clamp(px / least, .45, 1.), lit * mix(.7, 0., night));
+          if (info.y >= 0.) vC = vec4(vC.rgb * lit * mix(2.1, 1.7, night) / (exposure * eyes().x) * clamp(px / least, .45, 1.), lit * mix(.7, 0., night));
           vC *= exp(-fog * fog * dot(v.xyz, v.xyz) * .3);
           if (max(vC.a, max(vC.r, max(vC.g, vC.b))) < .004) gl_Position = vec4(2., 2., 2., 1.);
         }`,
@@ -78,7 +79,7 @@ export class Fireworks {
     this.mesh.frustumCulled = false, this.mesh.renderOrder = 2, this.mesh.visible = false;
     const size = new THREE.Vector4();
     // the mirrors are smaller; and however far the eye has opened to the dark, red stays red
-    this.mesh.onBeforeRender = (r) => ((this.uni.high.value = r.getCurrentViewport(size).w / 2), (this.uni.eye.value = r.toneMappingExposure));
+    this.mesh.onBeforeRender = (r) => ((this.uni.high.value = r.getCurrentViewport(size).w / 2), (this.uni.exposure.value = r.toneMappingExposure));
     g.scene.add(this.mesh);
   }
 

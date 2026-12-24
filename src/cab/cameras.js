@@ -1,5 +1,6 @@
 // Where the picture is taken from: the driver's seat, or one of a few places outside the cab. V goes on to the next one.
 import * as THREE from 'three';
+import { TUNES } from './drive.js';
 
 export const CAMERAS = [
   { id: 'seat', el: 'από τη θέση του οδηγού' },
@@ -68,7 +69,7 @@ export class Cameras {
     this.id = playing ? this.now.id : 'seat'; // the menu and the queue are laid out over the view from the seat
     if (this.id === 'seat') return null;
     const { car, own, fares, others } = this, turn = Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0; // as game/licence.js tells the others
-    return Object.assign(own, this.shape.look, { x: car.x, z: car.z, h: car.h, pos: car.pos, quat: car.quat, spin: -car.travel / 0.32, brake: car.braking ? 1 : 0, blink: turn, licence: others.mine || 0, busy: !!fares.ride });
+    return Object.assign(own, this.shape.look, { x: car.x, z: car.z, h: car.h, pos: car.pos, quat: car.quat, spin: -car.travel / 0.32, brake: car.braking ? 1 : 0, blink: turn, licence: others.mine || 0, busy: !!fares.ride, fine: car.tune === TUNES.fine });
   }
 
   /** Whatever could stand between the cab and a lens within r metres of it. */

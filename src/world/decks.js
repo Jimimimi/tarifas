@@ -46,6 +46,7 @@ export class Decks {
   }
   /** The height at (x, z) for somebody who is up there, or is not. */
   height(up, x, z) {
-    return (up && this.at(x, z)?.y) ?? this.H(x, z);
+    const d = up ? this.at(x, z) : null;
+    return d ? d.y : this.H(x, z);
   }
 }
