@@ -52,6 +52,14 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], alexandroupoli: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, το τρένο έφτανε μέχρι τη θάλασσα.', 'In my day, my child, the train ran right down to the sea.'], ['Κατεβαίναμε με τις βαλίτσες και ο Φάρος μάς έδειχνε τον δρόμο.', 'We got off with our suitcases and the lighthouse showed us the way.']] },
+    { id: 'border', say: [['Εδώ που τελειώνει η Ελλάδα, λένε οι άλλοι. Εδώ αρχίζει, λέμε εμείς.', 'This is where Greece ends, other people say. This is where it begins, we say.']], ask: [
+      [['Εξαρτάται από πού έρχεσαι.', 'Depends which way you are coming from.'], [['Σοφός άνθρωπος. Συνεχίστε.', 'A wise man. Drive on.']], 1],
+      [['Και το ταξίμετρο το ίδιο λέει.', 'The meter says the same.'], [['Αυτό δεν τελειώνει ποτέ.', 'That one never ends.']], 1]] },
+    { id: 'kavourmas', say: [['Κουβαλάω καβουρμά από το χωριό. Αν μυρίσει, συγγνώμη.', 'I have kavourmas from the village with me. If it smells, I am sorry.']], ask: [
+      [['Αν μυρίσει, θα σταματήσω για ψωμί.', 'If it smells, I will stop for bread.'], [['Τώρα μιλάτε θρακιώτικα.', 'Now you are talking like a Thracian.']], 1],
+      [['Στο πορτμπαγκάζ, παρακαλώ.', 'In the boot, please.'], [['Τον καβουρμά; Στο πορτμπαγκάζ;', 'Kavourmas? In the boot?']], -1]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +113,13 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], alexandroupoli: [
+    { id: 'lighthouse', when: near(/Lighthouse/, 350), say: [['Από το χίλια οκτακόσια ογδόντα ανάβει ο Φάρος κάθε βράδυ.', 'The lighthouse has come on every night since eighteen eighty.'], ['Εμένα η λάμπα στην κουζίνα κρατάει τρεις μήνες.', 'The bulb in my kitchen lasts three months.']] },
+    { id: 'front', when: near(/Lighthouse|Port|Seafront/, 500), say: [['Το καλοκαίρι κλείνουν την παραλιακή και περπατάει όλη η πόλη. Πάνω, κάτω. Πάνω, κάτω.', 'In summer they close the seafront road and the whole town walks. Up, down. Up, down.'], ['Έχω κάνει μέχρι την Αθήνα με τα πόδια, εδώ, επιτόπου.', 'I have walked as far as Athens, right here, on the spot.']] },
+    { id: 'cathedral', when: near(/Agios Nikolaos/, 280), say: [['Ο Άγιος Νικόλαος είναι πάνω στον μοναδικό λόφο της πόλης.', 'Agios Nikolaos stands on the only hill in town.'], ['Εμείς το λέμε λόφο. Στην Αθήνα θα το έλεγαν πεζοδρόμιο.', 'We call it a hill. In Athens they would call it a kerb.']] },
+    { id: 'station', when: near(/station/, 280), say: [['Από εδώ έπαιρνες το τρένο και κατέβαινες στην Πόλη. Χωρίς να αλλάξεις κάθισμα.', 'You took the train here and got off in Constantinople. Without changing seats.'], ['Τώρα αλλάζεις και επάγγελμα μέχρι να έρθει.', 'Now you can change careers while you wait for it.']] },
+    { id: 'zarifeios', when: near(/Zarif/, 280), say: [['Στη Ζαρίφειο έβγαιναν οι δάσκαλοι όλης της Θράκης.', 'The Zarifeios trained the teachers of all Thrace.'], ['Ο δικός μου μάλλον είχε λείψει στα μαθηματικά.', 'Mine must have missed the maths.']] },
+    { id: 'port', when: near(/Port|Lighthouse/, 420), say: [['Βλέπετε απέναντι; Η Σαμοθράκη. Όταν φαίνεται καθαρά, λένε, θα βρέξει.', 'See across there? Samothrace. When it looks clear, they say, it is going to rain.'], ['Όταν δεν φαίνεται, βρέχει ήδη.', 'When you cannot see it, it is raining already.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +135,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], alexandroupoli: [
+    { id: 't1', say: [['Συγγνώμη, ο φάρος… δεν έπρεπε να είναι σε κάποιον βράχο, μακριά;', 'Excuse me, the lighthouse… should it not be on a rock, far away?']], ask: [
+      [['Εδώ έχει καλύτερο καφέ.', 'The coffee is better here.'], [['Πολύ λογικό.', 'That makes perfect sense.']], 1],
+      [['Τον φέραμε για να βρίσκουμε το σπίτι μας.', 'We brought it in so that we can find our way home.'], [['Χωρίς GPS! Καταπληκτικό.', 'Without a GPS! Amazing.']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

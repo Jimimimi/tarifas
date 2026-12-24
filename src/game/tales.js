@@ -76,8 +76,27 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  alexandroupoli: {
+    greek: [
+      { id: 'al-lighthouse', el: 'Ο Φάρος αναβοσβήνει τρεις φορές κάθε δεκαπέντε δευτερόλεπτα. Σε ποιον κάνει σήμα;', en: 'The lighthouse flashes three times every fifteen seconds. Who is it signalling to?', go: ['Απέναντι, στη Σαμοθράκη, κάποιος απαντάει…', 'Across the water, on Samothrace, somebody answers…'] },
+      { id: 'al-steps', el: 'Τα σκαλιά του Φάρου λένε πως είναι ενενήντα οκτώ. Εγώ μέτρησα ενενήντα εννιά. Τι έγινε;', en: 'They say the lighthouse has ninety-eight steps. I counted ninety-nine. What happened?', go: ['Το ένα εμφανίζεται μόνο όταν…', 'One of them only appears when…'] },
+      { id: 'al-nike', el: 'Η Νίκη της Σαμοθράκης είναι στο Παρίσι χωρίς κεφάλι. Το κεφάλι πού είναι;', en: 'The Winged Victory of Samothrace is in Paris without a head. So where is the head?', go: ['Το έχει ένας ψαράς στο λιμάνι, και…', 'A fisherman down at the port has it, and…'] },
+      { id: 'al-dervish', el: 'Δεδέαγατς την έλεγαν παλιά, από έναν δερβίση κάτω από ένα δέντρο. Το δέντρο ποιος το έκοψε;', en: 'This town used to be Dedeagach, after a dervish under a tree. Who cut down the tree?', go: ['Δεν το έκοψαν. Το μετέφεραν νύχτα…', 'They did not cut it down. They moved it at night…'] },
+      { id: 'al-streets', el: 'Τόσο ίσιοι δρόμοι σε ελληνική πόλη; Κάτι ήθελαν να περάσουν από εδώ.', en: 'Streets this straight in a Greek town? They wanted to get something through here.', go: ['Τους χάραξαν οι Ρώσοι, και από τη μέση θα περνούσε…', 'The Russians drew them, and down the middle was going to come…'] },
+      { id: 'al-train', el: 'Το τρένο για την Κωνσταντινούπολη, λένε, περνάει ακόμα μία φορά τον χρόνο. Αληθεύει;', en: 'The train to Constantinople still comes through once a year, they say. Is it true?', go: ['Τρεις το πρωί, με σβηστά φώτα, και μέσα…', 'Three in the morning, with its lights off, and inside…'] },
+      { id: 'al-flamingos', el: 'Τα φλαμίνγκο στο Δέλτα του Έβρου ποιος τα πληρώνει και στέκονται στο ένα πόδι;', en: 'Who pays the flamingos in the Evros delta to stand on one leg?', go: ['Είναι σε βάρδιες. Το άλλο πόδι…', 'They work shifts. The other leg…'] },
+      { id: 'al-cyclops', el: 'Στη Μάκρη, στη σπηλιά, έμενε λέει ο Κύκλωπας. Τώρα πού μένει;', en: 'They say the Cyclops lived in the cave at Makri. Where does he live now?', go: ['Τον είχα πελάτη. Κάθισε πίσω, και…', 'I had him in this cab. He sat in the back, and…'] },
+      { id: 'al-wind', el: 'Αυτός ο βοριάς κατεβαίνει από τον Έβρο και δεν σταματάει. Ποιος άφησε ανοιχτά;', en: 'This north wind comes down the Evros and never stops. Who left the door open?', go: ['Έχουν μια πόρτα στα σύνορα που…', 'There is a door up at the border that…'] },
+      { id: 'al-ferry', el: 'Το πλοίο για τη Σαμοθράκη πάλι δεν φεύγει. Τι του βρήκαν αυτή τη φορά;', en: 'The Samothrace ferry is not leaving again. What is wrong with it this time?', go: ['Ο καπετάνιος ερωτεύτηκε, και…', 'The captain fell in love, and…'] },
+    ],
+    tourist: [
+      { id: 'al-e1', en: 'Is that island Samothrace? Are the ancient mysteries still going on over there?', el: 'Εκείνο το νησί είναι η Σαμοθράκη; Γίνονται ακόμα τα μυστήρια εκεί;', go: ['Κάθε Τρίτη. Αλλά δεν επιτρέπεται να πω ότι…', 'Every Tuesday. But I am not allowed to say that…'] },
+      { id: 'al-e2', en: 'Why is there a lighthouse in the middle of the town?', el: 'Γιατί υπάρχει ένας φάρος μέσα στη μέση της πόλης;', go: ['Ο φάρος ήταν εδώ πρώτος. Η πόλη ήρθε γιατί…', 'The lighthouse was here first. The town came because…'] },
+      { id: 'al-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, alexandroupoli: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

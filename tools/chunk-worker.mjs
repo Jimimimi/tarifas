@@ -38,9 +38,9 @@ function tree(type, subj, clip) {
   c.Execute(type, out, NZ, NZ);
   return ClipperLib.JS.PolyTreeToExPolygons(out);
 }
-function offset(paths, d, end) {
+function offset(paths, d, end, join = RND) {
   const co = new ClipperLib.ClipperOffset(2, 12);
-  co.AddPaths(paths, RND, end);
+  co.AddPaths(paths, join, end);
   const out = new ClipperLib.Paths();
   co.Execute(out, d * SC);
   return out;
@@ -259,6 +259,9 @@ function build(c) {
     layers[name] = tree(ctIntersection, shape, rect);
     used = op(ctUnion, used, shape);
   }
+  // a small town has open country, yards and gardens between its houses: grass, but for a few metres round each of them and the places that are paved
+  const firm = c.paved && [...c.paved, ...c.parks.filter((p) => p.kind === 5).map((p) => p.ring)].map((r) => orient(toC(r, ox, oz))), field = c.paved && op(ctDifference, op(ctDifference, rect, offset(c.buildings.map((b) => orient(toC(b.rings[0], ox, oz))), 6, CLOSED, ClipperLib.JoinType.jtMiter)), used.concat(firm));
+  if (field?.length) (layers.grass = (layers.grass || []).concat(tree(ctIntersection, field, rect))), (used = op(ctUnion, used, field));
   if (median.length) layers.grass = (layers.grass || []).concat(tree(ctIntersection, median, rect));
   layers.ground = tree(ctDifference, rect, used);
 
@@ -527,15 +530,15 @@ function build(c) {
   // park and hillside trees on a jittered lattice
   const step = 7;
   const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
-  if (parks.length)
+  if (parks.length || c.paved)
     for (let gx = Math.floor(ox / step); gx * step < ox + S; gx++)
       for (let gz = Math.floor(oz / step); gz * step < oz + S; gz++) {
         const x = (gx + 0.15 + 0.7 * G.rnd(gx, gz, 1)) * step, z = (gz + 0.15 + 0.7 * G.rnd(gx, gz, 2)) * step;
         if (!mine(x, z)) continue;
-        const p = parks.find((p) => G.pointInRing(x, z, p.ring));
+        const p = parks.find((p) => G.pointInRing(x, z, p.ring)) || (c.paved && !c.paved.some((r) => G.pointInRing(x, z, r)) && { kind: 1, field: true });
         if (!p) continue;
         const r = G.rnd(gx, gz, 3);
-        if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
+        if (r > (p.field ? 0.07 : p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
         if (inB(x, z) || bare(x, z) || atRest(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
         let onPath = false;
         for (const f of c.peds) {
