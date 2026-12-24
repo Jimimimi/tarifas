@@ -655,6 +655,13 @@ export class PaperMap {
     g.lineWidth = 1.5;
     g.stroke();
     g.setLineDash([]);
+    if (this.nav.calm) {
+      // the car-free centre, see bicycle/plan.js
+      g.beginPath();
+      this.nav.calm.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+      g.fillStyle = '#dfe8c4';
+      g.fill();
+    }
     g.lineJoin = g.lineCap = 'round';
     const max = k > 0.55 ? 6 : k > 0.17 ? 5 : 4;
     const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
@@ -666,7 +673,7 @@ export class PaperMap {
         g.beginPath();
         e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
         g.lineWidth = width(e) + (pass ? 0 : 1.6);
-        g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
+        g.strokeStyle = pass ? (e.calm && [, '#e9dcc0', '#c4553a', '#5b6b78'][e.calm]) || ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
         g.stroke();
       }
     // street names along their longest visible piece, important ones first

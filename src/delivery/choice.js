@@ -2,9 +2,11 @@
 import './style.css';
 
 /** Every way to get about: its place in the address, or none for the cab, its name, and what one does with it. */
-export const MODES = [{ id: '', el: 'Ταξί', what: 'πελάτες' }, { id: 'delivery', el: 'Σκούτερ', what: 'φαγητό' }];
+export const MODES = [{ id: '', el: 'Ταξί', what: 'πελάτες' }, { id: 'delivery', el: 'Σκούτερ', what: 'φαγητό' }, { id: 'bicycle', el: 'Ποδήλατο', what: 'χωρίς αυτοκίνητα' }];
 const ONCE = ['k', 'pay', 'code']; // in the address for one visit only
 export const riding = () => new URLSearchParams(location.search).has('delivery');
+/** The car-free centre: src/bicycle. */
+export const cycling = () => new URLSearchParams(location.search).has('bicycle');
 /** The address of another one: there is only ever one of them in it. Whatever else is in ours goes along. */
 export function way(id, search = location.search) {
   const q = new URLSearchParams(search);

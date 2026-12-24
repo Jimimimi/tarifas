@@ -1,5 +1,6 @@
 // The fountain of Omonoia as it is since 2020: a plume in the middle, clusters of jets round it, arcs from the rim, and coloured light at night.
 import * as THREE from 'three';
+import { kerb } from './kerb.js';
 import { STONE } from './grain.js';
 import { U } from './materials.js';
 
@@ -9,7 +10,7 @@ const LIGHT = /* glsl */ `uniform float uTime, uDay, uNight;
 
 export function dressOmonoia(scene, city, mats) {
   const at = new THREE.Group(), uniforms = { uTime: U.time, uDay: U.day, uNight: U.night };
-  at.position.set(X, Math.max(city.H(X, Z), ...[0, 1.57, 3.14, 4.71].map((a) => city.H(X + Math.cos(a) * R, Z + Math.sin(a) * R))) + 0.14, Z);
+  at.position.set(X, Math.max(city.H(X, Z), ...[0, 1.57, 3.14, 4.71].map((a) => city.H(X + Math.cos(a) * R, Z + Math.sin(a) * R))) + kerb(X, Z), Z);
   const rim = new THREE.Mesh(new THREE.LatheGeometry([[R - 0.5, -0.6], [R - 0.5, 0.22], [R + 0.1, 0.22], [R + 0.1, -0.6]].map((p) => new THREE.Vector2(...p)), 96), mats.lit('rim', new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.7, side: THREE.DoubleSide }), null, { relief: [STONE, 0.7, 0.2, 0.35] }));
   const water = new THREE.Mesh(new THREE.CircleGeometry(R - 0.45, 64).rotateX(-Math.PI / 2).translate(0, 0.1, 0), mats.lit('basin', new THREE.MeshStandardMaterial({ color: 0x3b6468, roughness: 0.16, metalness: 0.05 }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');

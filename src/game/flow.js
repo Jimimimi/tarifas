@@ -67,6 +67,9 @@ const BUSES = 0.07; // no more of them than this may be buses, or nobody gets th
 
 /** Is it as long as a bus? Those keep to their own streets and lanes. */
 const long = (kind) => kind >= BUS;
+/** In a car-free centre (bicycle/plan.js) only buses drive, in the streets that have lanes for them: e.calm is 3 there, 1 or 2 where nothing with an engine goes at all, and nothing everywhere else. */
+const shut = (e, kind) => !!e.calm && (e.calm < 3 || !long(kind));
+const LINES = 0.13; // how full such a street is, next to one with cars in it
 const id = (e, dir) => (dir > 0 ? e.i : -1 - e.i);
 // Now and then somebody stops at the kerb with the hazard lights on, «ένα λεπτό μόνο». In `halt`: on the way there, standing, or waiting for a chance to get out again.
 const PULL = 1, REST = 2, OUT = 3;
@@ -235,7 +238,7 @@ export class Flow {
   }
   /** Does a bus fit in there? wired: a trolley, which needs its wires. */
   fits(e, dir, wired) {
-    if (!e.main || e.cls > 4 || (wired ? !e.wire : e.cls > 2 && !e.wire && !e.bus) || !this.lanes(e, dir).n) return false;
+    if (!e.main || shut(e, BUS) || e.cls > 4 || (wired ? !e.wire : e.cls > 2 && !e.wire && !e.bus) || !this.lanes(e, dir).n) return false;
     const room = e.free[1] - e.free[0] + 2;
     return e.one ? room > 3.5 : room > 6.3;
   }
@@ -301,7 +304,7 @@ export class Flow {
     const ways = this.ways(L), fork = ways.fork;
     // the usual choice first; where that leads nowhere any street will do, and at a dead end one turns round if the street is wide enough
     for (let last = 0; last < 3 && !best; last++) for (const o of nav.nodes[L.node].out) {
-      if (last === 2 ? o.e !== L.e || o.e.hw < 4.5 : o.e === L.e || o.e.cls > (last ? 5 : 4) || !o.e.main) continue;
+      if (shut(o.e, c.kind) || (last === 2 ? o.e !== L.e || o.e.hw < 4.5 : o.e === L.e || o.e.cls > (last ? 5 : 4) || !o.e.main)) continue;
       const [, , ox, oz] = nav.at(o.e, 0.1, o.dir), dot = dx * ox + dz * oz, cross = dx * oz - dz * ox;
       if (!last && dot < -0.8) continue;
       const m = this.lanes(o.e, o.dir);
@@ -337,10 +340,10 @@ export class Flow {
   leads(e, dir) {
     if (!this.open) {
       const { nav } = this, on = new Map(), open = (this.open = new Set());
-      for (const e of nav.edges) if (e.main && e.cls <= 4) for (const dir of e.one ? [1] : [1, -1]) {
+      for (const e of nav.edges) if (e.main && !shut(e, 0) && e.cls <= 4) for (const dir of e.one ? [1] : [1, -1]) {
         const [, , dx, dz] = nav.at(e, e.len - 0.1, dir), out = nav.nodes[dir > 0 ? e.b : e.a].out;
         open.add(id(e, dir));
-        on.set(id(e, dir), out.filter((o) => o.e !== e && o.e.main && o.e.cls <= 4 && (([, , x, z]) => dx * x + dz * z)(nav.at(o.e, 0.1, o.dir)) >= -0.8).map((o) => id(o.e, o.dir)));
+        on.set(id(e, dir), out.filter((o) => o.e !== e && o.e.main && !shut(o.e, 0) && o.e.cls <= 4 && (([, , x, z]) => dx * x + dz * z)(nav.at(o.e, 0.1, o.dir)) >= -0.8).map((o) => id(o.e, o.dir)));
       }
       for (let more = true; more; ) {
         more = false;
@@ -354,7 +357,7 @@ export class Flow {
     const { nav } = this, all = (L.e.ends ??= {});
     if (all[L.dir]) return all[L.dir];
     const [, , dx, dz] = nav.at(L.e, L.e.len - 0.1, L.dir), ways = [], on = [];
-    for (const o of nav.nodes[L.node].out) if (o.e !== L.e && o.e.main && o.e.cls <= 4 && this.lanes(o.e, o.dir).n) {
+    for (const o of nav.nodes[L.node].out) if (o.e !== L.e && o.e.main && !shut(o.e, 0) && o.e.cls <= 4 && this.lanes(o.e, o.dir).n) {
       const [, , x, z] = nav.at(o.e, 0.1, o.dir), dot = dx * x + dz * z, cross = dx * z - dz * x;
       ways.push(dot < -0.45 ? -2 : dot > 0.75 ? 0 : Math.sign(cross));
       if (dot > 0.75) on.push({ e: o.e, cross, m: this.lanes(o.e, o.dir) });
@@ -453,11 +456,11 @@ export class Flow {
     const R = FAR - 40, list = [], cum = [], seen = new Set();
     let sum = 0;
     for (const { e } of this.nav.hash.query(p.x - R, p.z - R, p.x + R, p.z + R)) {
-      if (seen.has(e) || !e.main || e.cls > 4 || e.len < 12) continue;
+      if (seen.has(e) || !e.main || shut(e, BUS) || e.cls > 4 || e.len < 12) continue;
       seen.add(e);
       const [x, z] = this.nav.at(e, e.len / 2);
       if (Math.hypot(x - p.x, z - p.z) > R + e.len / 2) continue;
-      for (const dir of e.one ? [1] : [1, -1]) list.push({ e, dir }), cum.push((sum += e.len * this.lanes(e, dir).n * CROWD[e.cls]));
+      for (const dir of e.one ? [1] : [1, -1]) list.push({ e, dir }), cum.push((sum += e.len * this.lanes(e, dir).n * CROWD[e.cls] * (e.calm ? LINES : 1)));
     }
     return (p.streets = { x: p.x, z: p.z, list, cum, sum });
   }
@@ -466,14 +469,14 @@ export class Flow {
     const c = Math.cos(p.h), s = Math.sin(p.h), mx = p.x + c * RIM * 0.6, mz = p.z + s * RIM * 0.6, R = RIM * 0.95, list = [], cum = [], seen = new Set();
     let sum = 0;
     for (const { e } of this.nav.hash.query(mx - R, mz - R, mx + R, mz + R)) {
-      if (seen.has(e) || !e.main || e.cls > 4 || e.len < 12) continue;
+      if (seen.has(e) || !e.main || shut(e, BUS) || e.cls > 4 || e.len < 12) continue;
       seen.add(e);
       const [ax, az] = this.nav.at(e, 0), off = Math.hypot(ax - p.x, az - p.z);
       if (off + e.len < SIGHT || off - e.len > RIM) continue; // no part of it is there
       for (let l = 0; l < e.len; l += STEP) {
         const long = Math.min(STEP, e.len - l), [x, z] = this.nav.at(e, l + long / 2), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
         if (d < SIGHT || d > RIM || dx * c + dz * s < d * 0.35) continue;
-        for (const dir of e.one ? [1] : [1, -1]) list.push({ e, dir, from: dir > 0 ? l : e.len - l - long, long }), cum.push((sum += long * this.lanes(e, dir).n * CROWD[e.cls]));
+        for (const dir of e.one ? [1] : [1, -1]) list.push({ e, dir, from: dir > 0 ? l : e.len - l - long, long }), cum.push((sum += long * this.lanes(e, dir).n * CROWD[e.cls] * (e.calm ? LINES : 1)));
       }
     }
     return { list, cum, sum };
@@ -497,7 +500,7 @@ export class Flow {
     const share = this.usual * busy(hour) * this.thin;
     this.sort();
     for (const p of drivers) {
-      p.want = Math.round(share * clamp(this.survey(p).sum / CENTRE, 0.4, 1.05) * (1 - (p.jam || 0)));
+      p.want = Math.round(share * clamp(this.survey(p).sum / CENTRE, this.nav.calm ? 0.05 : 0.4, 1.05) * (1 - (p.jam || 0)));
       if (p.fresh || !(p.due-- > 0)) {
         (p.has = p.long = 0), (p.due = 5);
         let fed = 0;
@@ -517,6 +520,7 @@ export class Flow {
   /** What drives by at this hour: parcels and goods by day, the refuse lorry at night. Buses where they fit and can go on, most of them where they have a lane of their own. */
   kind(e, dir, hour, p) {
     const night = hour < 5.5 || hour > 22.5, day = hour > 7 && hour < 20, r = Math.random();
+    if (e.calm) return this.reach(e, dir, true) > 350 && Math.random() < 0.55 ? { kind: TROLLEY } : this.reach(e, dir, false) > 350 ? { kind: BUS } : null;
     if (e.cls < 4 && p.long < p.want * BUSES && r < (this.lanes(e, dir).own < 0 ? 0.09 : 0.2) * (night ? 0.25 : 1)) {
       const wired = this.reach(e, dir, true) > 350 && Math.random() < 0.55;
       if (wired || this.reach(e, dir, false) > 350) return { kind: wired ? TROLLEY : !night && e.cls < 2 && Math.random() < 0.12 ? COACH : BUS };
@@ -540,13 +544,15 @@ export class Flow {
       let a = 0, b = cum.length - 1;
       while (a < b) cum[(a + b) >> 1] < r ? (a = ((a + b) >> 1) + 1) : (b = (a + b) >> 1);
       const { e, dir, from = 0, long: bit = e.len } = list[a];
-      if (!this.leads(e, dir) && !(dir < 0 && e.one)) continue;
+      if (!e.calm && !this.leads(e, dir) && !(dir < 0 && e.one)) continue;
       const l = from + Math.random() * bit, [x, z, ex, ez] = nav.at(e, l, dir), dx = player.x - x, dz = player.z - z, d2 = dx * dx + dz * dz;
       if (d2 > (spots ? RIM * RIM : FAR * FAR) || d2 < (start ? 484 : 4900)) continue;
       if (fast && dx * Math.cos(player.h) + dz * Math.sin(player.h) > 0) continue; // they are gone from there already
       // rather on its way towards the cab than leaving, and rather not where they queue already
       if (!start && !spots && ex * dx + ez * dz < 0 && Math.random() < 0.5) continue;
-      const o = this.kind(e, dir, hour, player), v = Math.floor(Math.random() * 1000), len = LENS[o.kind], m = this.lanes(e, dir);
+      const o = this.kind(e, dir, hour, player);
+      if (!o) continue;
+      const v = Math.floor(Math.random() * 1000), len = LENS[o.kind], m = this.lanes(e, dir);
       const free = long(o.kind) || o.kind === MOTO || o.look === POLICE || Math.random() < 0.1; // who may use the lane of the buses, and who does it all the same
       const k = long(o.kind) ? m.n - 1 : m.lo + Math.floor(Math.random() * ((free ? m.n - 1 : m.hi) - m.lo + 1));
       if (this.full(e, dir, k) > 0.5) continue;

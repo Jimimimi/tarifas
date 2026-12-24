@@ -11,6 +11,7 @@ import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
 import { mirrored } from './round.js';
+import { kerb } from './kerb.js';
 
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
@@ -50,7 +51,7 @@ export class City {
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
-    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares };
+    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, calm: !!this.extra };
     this.workers = [];
     for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
     this.addTerrain(new Uint8Array(cover));
@@ -100,6 +101,10 @@ export class City {
     else this.ready.push(m);
   }
 
+  /** The height of the pavement there. */
+  walk(x, z) {
+    return this.H(x, z) + kerb(x, z);
+  }
   normal(x, z, out) {
     const e = CELL / 2, H = this.H;
     return out.set(H(x - e, z) - H(x + e, z), CELL, H(x, z - e) - H(x, z + e)).normalize();
@@ -257,7 +262,7 @@ export class City {
     if (!w || w.asked.size >= w.most) return false;
     w.asked.set(type + i + '_' + j, { i, j, type, c });
     c[type] = 'loading';
-    w.say({ type, i, j });
+    w.say({ type, i, j, more: this.extra?.(i, j) }); // extra: what a mode adds to a piece of the map, see bicycle/
     return true;
   }
 
@@ -330,6 +335,7 @@ export class City {
       g.setAttribute('normal', attr(r.surf.nrm, 4, true));
       g.setAttribute('layer', attr(r.surf.lay, 1));
       if (NEW) g.setAttribute('turn', attr(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
+      if (r.surf.calm) g.setAttribute('calm', attr(r.surf.calm, 1));
       g.setIndex(attr(r.surf.idx, 1));
       mirrored(mk(g, this.m.ground, false));
       if (r.marks.idx.length) {

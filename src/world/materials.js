@@ -75,7 +75,8 @@ function finer(shader) {
       #include <common>`);
 }
 
-export async function makeMaterials(scene, camera, shadowMapSize) {
+/** calm: some streets are paved, see bicycle/plan.js. Their ground says how deep in the car-free centre each point of it is. */
+export async function makeMaterials(scene, camera, shadowMapSize, calm = false) {
   const csm = new CSM({
     parent: scene, camera, cascades: 3, maxFar: 420, mode: 'custom', shadowMapSize,
     customSplitsCallback: (n, near, far, out) => out.push(26 / far, 110 / far, 1),
@@ -813,6 +814,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = fRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(fNormal, 0.)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
+    if (calm) {
+      // asphalt behind the avenues is stone instead, and everything further down takes it for a street for walking
+      s.vertexShader = s.vertexShader.replace('attribute float layer;', 'attribute float layer, calm; varying float vCalm;').replace('vLayer = int(', 'vCalm = calm; vLayer = int(');
+      s.fragmentShader = s.fragmentShader.replace(/vLayer/g, 'gLayer').replace('flat varying int gLayer;', 'flat varying int vLayer; varying float vCalm; int gLayer;')
+        .replace('vec2 st = (gLayer', 'gLayer = vLayer == 0 && vCalm > .5 ? 2 : vLayer;\n        vec2 st = (gLayer');
+    }
   });
 
   const paint = lit('paint', new THREE.MeshStandardMaterial({ roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: !!photo, depthWrite: !photo }), (s) => {

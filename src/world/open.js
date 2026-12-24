@@ -1,10 +1,11 @@
 // The stations of the old line where it runs in the open: two platforms in a cutting between two streets, with canopies, name
 // boards and a small house on each side; two of them stand up on a wall. The recipe is the same for all, the dress is not.
 import * as THREE from 'three';
+import { KERB, kerb } from './kerb.js';
 import { Frame, GRANITE, IRON, MARBLE, PLAIN, SHEET, STEEL, STONE, CLAY } from './build.js';
 import { SMALL } from '../level.js';
 
-const KERB = 0.14, EDGE = 3.55, DECK = 1, ROOF = 3.75; // from the middle to the platform; platform and canopy over the rails
+const EDGE = 3.55, DECK = 1, ROOF = 3.75; // from the middle to the platform; platform and canopy over the rails
 const DRESS = {
   iron: { frame: 0x1d4a35, trim: 0xc99a2e, roof: 0x2a3a33, wall: 0xd8c9a2, skin: STONE, house: 0xe6d3a4 }, // Thissio, as it was in 1895
   arch: { frame: 0x1f8574, trim: 0x1f8574, roof: 0x8e9a97, wall: 0xe0a23c, skin: PLAIN, house: 0xe4ded0 },
@@ -42,7 +43,7 @@ export function level(o, C, H) {
 
 export function drawOpen(B, G, cell, o, H, ox, oz) {
   const C = new Curve(o.mid, ox, oz), Y = level(o, C, H), D = DRESS[o.look] || DRESS[''], high = o.up > 0, step = SMALL ? 6 : 4;
-  const ground = (F, v) => H(...F.world(0, v)) + KERB;
+  const ground = (F, v) => H(...F.world(0, v)) + kerb(...F.world(0, v));
   // up on its wall it goes over streets: there the wall ends, and a beam hangs in its place
   const held = (s) => !high || o.runs.some((r) => s > C.cum[r[0]] - 0.1 && s < C.cum[r[1]] + 0.1), BEAM = -1.1;
   const foot = (v) => (F, y, s) => (held(s) ? ground(F, v) - 0.5 : y + BEAM);
@@ -220,7 +221,7 @@ export function drawOpen(B, G, cell, o, H, ox, oz) {
     at(0.02).forEach((p, i) => { const q = at(0.02)[(i + 1) % 4], P = at(0.3), d = [q[2] - p[2], 0, p[0] - q[0]], k = Math.hypot(d[0], d[2]); B.quad(p, q, P[(i + 1) % 4], P[i], d.map((x) => (-x / k) * 1), black, IRON), B.quad(p, q, P[(i + 1) % 4], P[i], d.map((x) => x / k), black, IRON); });
     B.quad(F.at(-0.2, v0, top - 0.12), F.at(0.2, v0, top - 0.12), F.at(0.2, v1, top - 0.12), F.at(-0.2, v1, top - 0.12), [0, -1, 0], 0xfff3dc, PLAIN, null, 1.5);
     for (const T of all) {
-      const y = H(T.x, T.z) + KERB, R = 1.6;
+      const y = H(T.x, T.z) + kerb(T.x, T.z), R = 1.6;
       B.box(T, -R, R, -R, R, y - 0.5, top + 0.4, 0xd2cec4, GRANITE), B.box(T, -R - 0.12, R + 0.12, -R - 0.12, R + 0.12, top + 0.4, top + 2.2, 0x6f665c, PLAIN, { skip: '' });
       for (const u of [-1, 1]) B.box(T, u > 0 ? R : -R - 0.05, u > 0 ? R + 0.05 : -R, -0.85, 0.85, y + 0.8, top - 0.2, 0x2f6d68, PLAIN, { light: 0.6 });
       B.box(T, -0.6, 0.6, R, R + 0.04, y, y + 2.3, 0x8e9496, STEEL), board(T, 0, R + 0.05, y + 2.6, 1, 2.6);
@@ -259,9 +260,9 @@ export function drawOpen(B, G, cell, o, H, ox, oz) {
     let best = 0, a = null, b = null;
     ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > best) (best = d), (a = p), (b = q); });
     const way = Math.atan2(b[1] - a[1], b[0] - a[0]), c = [0, 1].map((k) => ring.reduce((t, p) => t + p[k], 0) / ring.length), F = new Frame(c[0], c[1], way, ox, oz), rel = ring.map((p) => { const x = p[0] - c[0], z = p[1] - c[1]; return [x * Math.cos(way) + z * Math.sin(way), -x * Math.sin(way) + z * Math.cos(way)]; });
-    const [u0, u1, v0, v1] = [Math.min(...rel.map((p) => p[0])), Math.max(...rel.map((p) => p[0])), Math.min(...rel.map((p) => p[1])), Math.max(...rel.map((p) => p[1]))], g = Math.min(...ring.map((p) => H(...p))) + KERB, n = Math.round((u1 - u0) / 2.6);
+    const [u0, u1, v0, v1] = [Math.min(...rel.map((p) => p[0])), Math.max(...rel.map((p) => p[0])), Math.min(...rel.map((p) => p[1])), Math.max(...rel.map((p) => p[1]))], g = Math.min(...ring.map((p) => H(...p) + kerb(...p))), n = Math.round((u1 - u0) / 2.6);
     if (o.look === 'iron') {
-      const top = Math.max(...ring.map((p) => H(...p))) + KERB;
+      const top = Math.max(...ring.map((p) => H(...p) + kerb(...p)));
       B.box(F, u0 - 0.15, u1 + 0.15, v0 - 0.15, v1 + 0.15, g - 0.4, top + 0.14, 0xa9a499, STONE), B.box(F, u0, u1, v0, v1, top, top + 4.6, D.house, STONE);
       return pavilion(F, u0, u1, v0, v1, top, 4.6, [-1, 1]);
     }

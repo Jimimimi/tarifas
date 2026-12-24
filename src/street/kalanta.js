@@ -173,7 +173,7 @@ export class Kalanta {
       walk(k, dt);
       if (this.step === 'sing' && !to) (k.reach = 0), (k.phase += dt * 7.4), (k.stride += (0.3 - k.stride) * Math.min(1, dt * 8)); // from one foot to the other, it is cold
       k.on = !nav.offRoad(k.x, k.z);
-      k.y = city.H(k.x, k.z) + (k.on ? 0 : 0.14);
+      k.y = (k.on ? city.H(k.x, k.z) : city.walk(k.x, k.z));
       this.dress(k);
     }
     if (this.step === 'go' && this.kids.every((k) => !k.way.length || Math.hypot(k.x - car.x, k.z - car.z) > 60)) this.clear();

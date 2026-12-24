@@ -11,4 +11,5 @@ test('going over to the scooter and back keeps the rest of the address', () => {
   assert.equal(way('', '?delivery&city=thessaloniki'), '/?city=thessaloniki');
   assert.equal(way('', '?delivery'), '/');
 });
+test('there is only ever one of them in the address', () => assert.equal(way('bicycle', '?delivery&alone'), '/?bicycle&alone'));
 test('a code or a payment is not handed in twice', () => assert.equal(way('delivery', '?pay=cs_1&code=AB'), '/?delivery'));
