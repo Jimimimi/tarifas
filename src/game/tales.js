@@ -76,8 +76,22 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  agrinio: {
+    greek: [
+      { id: 'ag-tobacco', el: 'Στις παλιές καπναποθήκες, τα βράδια, ποιος ανάβει το φως;', en: 'Who turns the light on at night in the old tobacco warehouses?', go: ['Ο τελευταίος καπνεργάτης δεν έφυγε ποτέ, και…', 'The last tobacco worker never left, and…'] },
+      { id: 'ag-lake', el: 'Στην Τριχωνίδα, στα βαθιά, τι ζει;', en: 'What lives in the deep end of Lake Trichonida?', go: ['Ένας ψαράς μού είπε ότι τα δίχτυα του…', 'A fisherman told me that his nets…'] },
+      { id: 'ag-train', el: 'Το τρένο για το Μεσολόγγι γιατί δεν ξαναπέρασε ποτέ;', en: 'Why did the train to Messolonghi never come back?', go: ['Περνάει ακόμα, στις τρεις τη νύχτα, χωρίς…', 'It still runs, at three in the morning, without…'] },
+      { id: 'ag-achelous', el: 'Ο Αχελώος, λένε, ήταν θεός. Τώρα τι κάνει;', en: 'They say the Achelous was a god. What does he do now?', go: ['Δουλεύει στα φράγματα, βάρδια, και παραπονιέται…', 'He works shifts at the dams, and complains…'] },
+      { id: 'ag-olives', el: 'Γιατί οι ελιές Αγρινίου είναι τόσο μεγάλες; Κάτι τους βάζουν.', en: 'Why are the olives of Agrinio so big? They put something in them.', go: ['Τους μιλάνε. Υπάρχει ένας άνθρωπος που…', 'They talk to them. There is a man who…'] },
+      { id: 'ag-airport', el: 'Το αεροδρόμιο στο Δοκίμι τι το έχουν, αφού δεν πετάει κανείς;', en: 'What is the airport at Dokimi for, if nobody flies?', go: ['Κανείς δεν πετάει τη μέρα. Τη νύχτα όμως…', 'Nobody flies by day. At night, though…'] },
+    ],
+    tourist: [
+      { id: 'ag-e1', en: 'What did they really keep in those huge warehouses?', el: 'Τι φύλαγαν στ’ αλήθεια σε αυτές τις τεράστιες αποθήκες;', go: ['Καπνό, λέει η ταμπέλα. Αλλά ο παππούς μου…', 'Tobacco, says the sign. But my grandfather…'] },
+      { id: 'ag-e2', en: 'Who is the man fighting the bull in the mosaic?', el: 'Ποιος είναι αυτός που παλεύει με τον ταύρο στο ψηφιδωτό;', go: ['Ο Ηρακλής. Και έκλεψε στον αγώνα, γιατί…', 'Heracles. And he cheated in that fight, because…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, agrinio: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

@@ -137,8 +137,8 @@ function body(S, level) {
 }
 
 const PAINTS = [0xf2f2ef, 0xe9e9e6, 0xdfe0df, 0xb9bcbf, 0x9da2a6, 0x7c8287, 0x55595e, 0x2b2d30, 0x17181a, 0x1c2c4c, 0x27507e, 0x7a1b1e, 0xa92a26, 0x8d8064, 0x37473c, 0xc9c1ae].map((h) => new THREE.Color(h));
-export const TAXI = new THREE.Color(here({ athens: 0xeaa800, thessaloniki: 0x16294f }));
-const WHITE = here({ athens: false, thessaloniki: true }); // the roof of a cab: in Thessaloniki they are dark blue with a white one
+export const TAXI = new THREE.Color(here({ athens: 0xeaa800, thessaloniki: 0x16294f, agrinio: 0xa9adb1 }));
+const WHITE = here({ athens: false, thessaloniki: true, agrinio: false }); // the roof of a cab: in Thessaloniki they are dark blue with a white one
 export const paintOf = (v) => PAINTS[Math.floor(((v * 7919) % 1000) / 1000 * PAINTS.length)];
 export const KINDS = ['sedan', 'hatch', 'van'];
 
