@@ -1,3 +1,4 @@
+import { choice } from '../delivery/choice.js';
 import { dots } from './cabs.js';
 import { codeForm } from './code.js';
 import { DRUMS, show } from './drums.js';
@@ -369,7 +370,7 @@ export class Hud {
     const m = el('div', 'menu', `
       <div class="panel">
         <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
-        <p class="lead">Οδηγείτε ταξί ${CITY.real}, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
+        <p class="lead">Οδηγείτε ταξί ${CITY.real}, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Τα άλλα ταξί και τα λαχανί σκούτερ τα οδηγούν παίκτες.</span></p>
         <ul class="tales with-talk"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
         <p class="pal" role="status"></p>
@@ -379,6 +380,7 @@ export class Hud {
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
         ${CHOICE}
+        ${choice('')}
         <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
@@ -628,7 +630,7 @@ export class PaperMap {
     g.font = '800 13px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
     for (const c of this.cabs?.values() || []) {
       const a = (c.x - x) * k + W / 2, b = (c.z - z) * k + H / 2;
-      g.fillStyle = '#ffc400';
+      g.fillStyle = c.scooter ? '#c6f135' : '#ffc400';
       g.strokeStyle = '#16150f';
       g.lineWidth = 2;
       g.beginPath();

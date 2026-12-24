@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Clock, hourAt, skyAt } from '../game/clock.js';
+import { MOTO } from '../game/flow.js';
 import { FLAG, Others } from './others.js';
 
 let seed = 3;
@@ -94,4 +95,14 @@ test('the clock is set by whatever came quickest, and never runs backwards', () 
     was = c.frame;
   }
   assert.ok(Math.abs(c.frame - (1_000_000 + ms)) < 60, `off by ${c.frame - 1_000_000 - ms}`);
+});
+test('whoever rides a scooter is seen on one, leaning into the bend, and in a cab again when they change', () => {
+  let lean = 0, seen = null;
+  ride({ flags: (ms) => (ms < 9000 ? FLAG.scooter : 0) }, (c, ms) => {
+    if (!c) return;
+    if (ms > 3000 && ms < 8900) (seen = c.kind), (lean = Math.max(lean, c.roll));
+    if (ms > 11_000) assert.ok(c.taxi && !c.kind && !c.roll);
+  });
+  assert.equal(seen, MOTO);
+  assert.ok(lean > 0.3 && lean < 0.65, `${lean.toFixed(2)} radians`);
 });

@@ -28,6 +28,7 @@ export class Car {
     this.hits = [];
     this.accel = this.lateral = 0;
     this.sunlit = 1;
+    this.body = { r: 0.88, at: [1.45, 0.45, -0.55, -1.4] }; // what bumps into things: circles along its length, in metres
   }
 
   place(x, z, h) {
@@ -140,8 +141,8 @@ export class Car {
   }
 
   collide(movers) {
-    const R = 0.88;
-    for (const o of [1.45, 0.45, -0.55, -1.4]) {
+    const { r: R, at } = this.body;
+    for (const o of at) {
       const c = Math.cos(this.h), s = Math.sin(this.h);
       let px = this.x + c * o, pz = this.z + s * o;
       const push = (nx, nz, depth, kind, b, by) => {

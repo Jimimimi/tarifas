@@ -1,15 +1,18 @@
 // The other players' cabs. The city says ten times a second where they are; here they are drawn a moment late, on their way between two places we know.
 
+import { SCOOTER } from '../delivery/look.js';
 import { delay, easing, heard, settle, where } from './track.js';
 
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, idle: 128 }; // as in server/city.ts
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, scooter: 32, idle: 128 }; // as in server/city.ts
 const FADE = 0.6; // seconds
 const FAR = 30; // metres at once: put back on the road, not driven
 const SOFT = 5, LOCKED = 3, APART = 6; // seconds after starting, seconds of pushing each other, metres until they are solid again
+const MOST = 0.65; // radians that a scooter leans, at the most
 const NEAR = 650; // metres: beyond that nobody sees them
+const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Others {
-  /** looks: { len, paint } of the car they all drive. */
+  /** looks: { len, paint } of the car they drive, if it is not a scooter. */
   constructor(clock, looks) {
     this.clock = clock;
     this.looks = looks;
@@ -30,9 +33,12 @@ export class Others {
   }
   fresh(licence, lag) {
     return {
-      licence, track: [], lag, late: lag, ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, hw: 0.9, kind: 0, taxi: true, ...this.looks,
+      licence, track: [], lag, late: lag, ex: 0, ez: 0, eh: 0, x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, hw: 0.9, roll: 0, ...this.outside(false),
       spin: 0, lights: 0, brake: 0, blink: 0, age: 0, locked: 0, through: false, ghost: false, idle: false, busy: false, gone: 0,
     };
+  }
+  outside(scooter) {
+    return scooter ? { scooter, ...SCOOTER } : { scooter, kind: 0, look: 0, taxi: true, ...this.looks };
   }
   /** What the city has just said about everybody. */
   hear({ now, cabs }) {
@@ -44,6 +50,7 @@ export class Others {
       let c = this.all.get(licence);
       if (!c || c.gone) this.all.set(licence, (c = this.fresh(licence, late)));
       c.idle = !!(flags & FLAG.idle);
+      if (c.scooter !== !!(flags & FLAG.scooter)) Object.assign(c, this.outside(!c.scooter), { roll: 0 }); // the same licence, and now something else under it
       const last = c.track.at(-1);
       if (last && t <= last.t) continue; // we have heard this already
       c.late = Math.max(late, c.late - 1.5);
@@ -72,8 +79,9 @@ export class Others {
         continue;
       }
       c.lag = easing(c.lag, c.late, dt);
-      const p = where(c.track, this.clock.frame - c.lag), v = p.v;
+      const p = where(c.track, this.clock.frame - c.lag), v = p.v, h = c.h;
       settle(c, p, dt);
+      if (c.scooter && dt > 0) c.roll += (Math.max(-MOST, Math.min(MOST, Math.atan((v * turn(c.h - h)) / dt / 9.8))) - c.roll) * Math.min(1, dt * 5);
       Object.assign(c, { vx: Math.cos(p.h) * v, vz: Math.sin(p.h) * v });
       c.spin -= (v * dt) / 0.32;
       c.age += dt;
