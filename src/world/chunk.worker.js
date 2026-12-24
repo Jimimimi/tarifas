@@ -1,14 +1,14 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
 import { here } from '../../tools/cities.mjs';
-import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, makeHeight, pointInRing, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
-import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, TIMBER, age, bayFloors, erker, floors, ground, lived } from './blocks.js';
+import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, STONE, TIMBER, WALLED, age, bayFloors, erker, floors, ground, lived } from './blocks.js';
 
 const WOOD = 0x5b3f2b;
-const ORANGES = here({ athens: 0.66, thessaloniki: 0.2 }); // the share of the street trees the map calls mulberries that are bitter oranges here
+const ORANGES = here({ athens: 0.66, thessaloniki: 0.2, rhodes: 0.25 }); // the share of the street trees the map calls mulberries that are bitter oranges here
 const KERB = 0.14;
 const Q = 1 / 50;
 let H, grid, NEW = false;
@@ -87,7 +87,8 @@ function surfaces(c, ox, oz) {
     if (!P) return;
     const lift = li === 0 ? 0 : li === 6 ? -0.1 : KERB;
     const base = v;
-    if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(turns(P, I), v);
+    const lanes = li === 0 && WALLED; // inside old walls the streets are paved like the squares
+    if (NEW && (li === 1 || li === 2 || li === 8 || lanes)) turn.set(turns(P, I), v);
     for (let k = 0; k < P.length; k += 2, v++) {
       const x = P[k] * Q, z = P[k + 1] * Q;
       pos[v * 3] = x;
@@ -97,7 +98,7 @@ function surfaces(c, ox, oz) {
       nrm[v * 4] = n[0] * 127;
       nrm[v * 4 + 1] = n[1] * 127;
       nrm[v * 4 + 2] = n[2] * 127;
-      lay[v] = li;
+      lay[v] = lanes && pointInRing(ox + x, oz + z, WALLED) ? 2 : li;
     }
     for (let k = 0; k < I.length; k++) idx[q++] = I[k] + base;
   });
@@ -209,7 +210,7 @@ function layout(b, ox, oz) {
   b.gf = b.levels > 1 ? ground(b.style) : b.height;
   b.fh = b.levels > 1 ? (b.height - b.gf) / (b.levels - 1) : 0;
   b.top = b.y + b.height;
-  b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : 0.95;
+  b.parapet = b.age === STONE ? 0.8 : b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : 0.95;
   b.tint = TINTS[tintIndex(b.seed, b.style)];
   terraces(b);
 }
@@ -302,7 +303,7 @@ function wallPlan(b, w, len, up = false) {
       else (b0 = r2 < 0.5 ? 1 : 0), (b1 = n - (r2 < 0.75 ? 1 : 0));
     } else if (r2 < 0.5) (b0 = n > 2 ? 1 : 0), (b1 = Math.min(n, b0 + 2));
   } else if (b.style === 2 && flag === 1 && r < 0.35 && n > 1) b1 = n;
-  else if (b.age === TIMBER) {
+  else if (b.age >= TIMBER) {
     const out = flag === 1 && erker(b, n);
     if (out) return { flag, n, b0: 0, b1: 0, door: 0, out };
   }
@@ -441,7 +442,7 @@ function buildings(c, ox, oz) {
       const a = R[i], m = R[(i + 1) % R.length], e = R[(i + 2) % R.length];
       if ((m[0] - a[0]) * (e[1] - m[1]) - (m[1] - a[1]) * (e[0] - m[0]) < 0) convex = false;
     }
-    if ((b.style === 1 || (b.style === 4 && b.area < 500)) && convex) {
+    if (((b.style === 1 && b.age !== STONE) || (b.style === 4 && b.area < 500)) && convex) {
       const cx = R.reduce((s, q) => s + q[0], 0) / R.length, cz = R.reduce((s, q) => s + q[1], 0) / R.length;
       const rise = Math.min(2.4, Math.sqrt(b.area) * 0.2), y = b.top + b.parapet;
       for (let i = 0; i < R.length; i++) {
@@ -647,6 +648,7 @@ function facadeProps(P, b, ox, oz) {
           ledge(b.y + b.gf - 0.2, 0.3, 0.26, wall);
           if (b.levels > 4) ledge(b.y + b.gf + (b.levels - 2) * b.fh - 0.12, 0.24, 0.2, wall);
         } else if (b.age === TIMBER) ledge(b.top + b.parapet - 0.34, 0.78, 0.1, WOOD);
+        else if (b.age === STONE) ledge(b.top + b.parapet - 0.1, 0.1, 0.14, b.tint), ledge(b.y + b.gf - 0.12, 0.09, 0.16, b.tint);
         else if (b.style === 1) ledge(b.top - 0.1, 0.42, 0.24, 0xf1eadb), ledge(b.top - 0.32, 0.22, 0.22, 0xf1eadb);
         else if (b.style === 0 && b.levels > 1) ledge(b.eave + (b.up.length && b.railed ? 0.16 : b.parapet) - 0.1, 0.09, 0.12, 0xe3ddd0);
       }
@@ -697,7 +699,7 @@ function facadeProps(P, b, ox, oz) {
       if (w.out && bayFloors(b) > 0) {
         const [u0, u1] = w.out.map((k) => k * bay), y0 = b.y + b.gf - 0.05, y1 = b.y + b.gf + bayFloors(b) * b.fh;
         // in a timber house it rests on struts
-        if (b.age === TIMBER) for (let k = 0, m = Math.max(1, Math.round((u1 - u0) / 1.5)); k <= m; k++) {
+        if (b.age >= TIMBER) for (let k = 0, m = Math.max(1, Math.round((u1 - u0) / 1.5)); k <= m; k++) {
           const u = u0 + 0.1 + ((u1 - u0 - 0.2) * k) / m, a = 0.06, foot = y0 - 0.95, s = Math.SQRT1_2;
           P.quad(at(u - a, 0, foot), at(u + a, 0, foot), at(u + a, REACH - 0.08, y0), at(u - a, REACH - 0.08, y0), [nx * s, -s, nz * s], L.plain, WOOD);
           for (const [e, n] of [[u + a, R3], [u - a, LL]]) P.quad(at(e, 0, foot), at(e, 0, foot + 0.16), at(e, REACH - 0.08, y0), at(e, REACH - 0.22, y0), n, L.plain, WOOD);
@@ -736,7 +738,7 @@ function facadeProps(P, b, ox, oz) {
         }
     }
   retire(P, b, { kind, pale, awnLayer, awnCol });
-  if (b.style === 1 && b.age !== TIMBER) antefixes(P, b);
+  if (b.style === 1 && b.age < TIMBER) antefixes(P, b);
   // rooftop: stair house, solar water heaters, aerials
   if (b.style === 0 && b.area > 75 && b.levels > 1) {
     const R = b.up.at(-1) || b.rings[0];

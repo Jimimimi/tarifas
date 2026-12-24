@@ -2,6 +2,7 @@
 //   ramparts.json   lines of wall with their height, for src/world/ramparts.js: [height in dm, x, z, x, z, ... in dm]
 // Streets and paths go through gaps, or through the gates that the map has.
 import * as G from './geo.mjs';
+import { TOWN } from './towns.mjs';
 
 const STEP = 1; // metres: how finely a wall is looked at
 const HIGH = 7.6;
@@ -21,7 +22,7 @@ export function ramparts({ els, edges, peds, inside, P, log }) {
   });
   const out = [], fences = [];
   for (const e of lines) {
-    const pts = e.geometry.map(P), told = parseFloat(e.tags.height), h = told > 0 ? told : e.tags.wall === 'castle_wall' ? HIGH + 1.6 : HIGH - 2.4 * G.rnd(e.id % 32749, 40);
+    const pts = e.geometry.map(P), told = parseFloat(e.tags.height), h = told > 0 ? told : TOWN.walls ?? (e.tags.wall === 'castle_wall' ? HIGH + 1.6 : HIGH - 2.4 * G.rnd(e.id % 32749, 40));
     let run = [];
     const stop = () => {
       if (run.length > 1 && run.slice(1).reduce((l, p, i) => l + Math.hypot(p[0] - run[i][0], p[1] - run[i][1]), 0) > 2) {

@@ -10,7 +10,7 @@ import { LIGHT } from '../level.js';
 import { FIR, ornaments } from './fir.js';
 import { Things } from './kit.js';
 
-const TREE = here({ athens: [46, -6], thessaloniki: [18, -27] }); // on the axis of the fountain, in the ring of garlands; on the axis of Aristotelous
+const TREE = here({ athens: [46, -6], thessaloniki: [18, -27], rhodes: [-88, -130] }); // on the axis of the fountain, in the ring of garlands; on the axis of Aristotelous; on the promenade of Mandraki
 const LOW = 7.7, FREE = 5.6; // nothing hangs lower than this where trolleys have their wires, at 6.6 m, and elsewhere: buses are 3.3 m
 // [name, x, z, how far around there it is this street, figure, metres from one to the next]
 const STREETS = here({
@@ -26,15 +26,21 @@ const STREETS = here({
     ['Καρόλου Ντηλ', 340, -120, 400, 'bell', 32], ['Βασιλέως Ηρακλείου', 200, -150, 600, 'star', 32], ['Ερμού', 200, -260, 700, 'flake', 34], ['Μητροπολίτου Ιωσήφ', 480, 80, 400, 'star', 32], ['Εθνικής Αμύνης', 1060, 200, 700, 'ship', 44], ['Βασιλίσσης Όλγας', 1250, 3200, 1900, 'star', 60],
     ['Γρηγορίου Λαμπράκη', 2250, 740, 1300, 'bell', 60], ['Δελφών', 2000, 2900, 1500, 'flake', 60], ['Μοναστηρίου', -900, -1200, 900, 'star', 60], ['Μάρκου Μπότσαρη', 1500, 2300, 900, 'bell', 50],
   ],
+  rhodes: [
+    ['Γρηγορίου Λαμπράκη', -290, 10, 400, 'star', 32], ['Αμερικής', -300, -135, 500, 'bell', 36], ['25ης Μαρτίου', -265, -120, 400, 'flake', 34], ['Σοφοκλή Βενιζέλου', -420, -50, 400, 'star', 34], ['Εθνάρχου Μακαρίου', -330, 130, 500, 'ship', 40], ['Τάρπον Σπρίνγκς', -220, 107, 300, 'flake', 32],
+    ['Αβέρωφ', -130, 116, 300, 'star', 34], ['Αλεξάνδρου Διάκου', -586, -9, 600, 'bell', 44], ['Ηρώων Πολυτεχνείου', -408, -280, 400, 'star', 40], ['Καναδά', 657, 1291, 1000, 'star', 50], ['Αυστραλίας', 990, 1120, 1200, 'ship', 60], ['Στεφάνου Καζούλη', -66, 1459, 900, 'star', 50], ['Βενετοκλέων', 334, 1241, 700, 'flake', 50], ['Κ. Α\' Παλαιολόγου', -423, 1373, 800, 'bell', 50],
+  ],
 });
-const ERMOU = here({ athens: [[-84, -20], [-625, -112]], thessaloniki: [[64, -92], [206, -297]] }); // for walkers, so it is not among the roads; in Thessaloniki Aristotelous above the square
+const ERMOU = here({ athens: [[-84, -20], [-625, -112]], thessaloniki: [[64, -92], [206, -297]], rhodes: [[165, 575], [-165, 530]] }); // for walkers, so it is not among the roads; in Thessaloniki Aristotelous above the square, on Rhodes Sokratous
 const WIDE = here({ // on their lamps
   athens: { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star' },
   thessaloniki: { 'Νίκης': 'star', 'Ιωάννη Τσιμισκή': 'bell', 'Εγνατία': 'star', 'Μεγάλου Αλεξάνδρου': 'flake', 'Στρατού': 'star', 'Τρίτης Σεπτεμβρίου': 'star' },
+  rhodes: { '7ης Μαρτίου': 'star', 'Αλεξάνδρου Παπάγου': 'bell', 'Δημοκρατίας': 'star', 'Γαλλίας': 'star', 'Ακτή Σαχτούρη': 'flake' },
 });
 const SQUARES = here({
   athens: [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548]],
   thessaloniki: [[480, -90], [663, 176], [200, -330], [230, -560], [-336, -355], [-41, -914], [806, -1086], [1347, -670], [2448, 3250], [1499, 3731], [838, 250]],
+  rhodes: [[175, 580], [345, 650], [60, 200], [-90, -400], [-250, -345], [-340, 230], [55, 625]],
 });
 
 export class Xmas {

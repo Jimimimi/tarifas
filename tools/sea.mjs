@@ -80,8 +80,8 @@ export function shore({ els, P, log }) {
       for (let j = 0; j < G.HNZ; j++) for (let i = 0; i < G.HNX; i++) look(i, j, -1, 0, S), look(i, j, 0, -1, S), look(i, j, -1, -1, D), look(i, j, 1, -1, D);
       for (let j = G.HNZ - 1; j >= 0; j--) for (let i = G.HNX - 1; i >= 0; i--) look(i, j, 1, 0, S), look(i, j, 0, 1, S), look(i, j, 1, 1, D), look(i, j, -1, 1, D);
       heights.forEach((h, k) => {
-        const d = far[k];
-        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
+        const d = far[k], cliff = !wet[k] && TOWN.cliffs?.(G.X0 + (k % G.HNX) * G.CELL, G.Z0 + Math.floor(k / G.HNX) * G.CELL) ? Math.max(0, d - 60) * 0.75 : 0; // where there is one, the land may rise as it does
+        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + cliff + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
       });
     },
   };

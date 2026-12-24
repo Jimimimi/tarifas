@@ -18,6 +18,7 @@ import { here } from '../../tools/cities.mjs';
 const SQUARE = here({
   athens: { at: '22., -2.', half: '112., 72.', turn: '.28', rings: '16.' },
   thessaloniki: { at: '20., -22.', half: '92., 84.', turn: '.607', rings: '-1.' },
+  rhodes: { at: '-78., -70.', half: '26., 100.', turn: '-.2', rings: '-1.' }, // the promenade of Mandraki
 });
 
 /** Uniforms shared by every material; the sky updates them. */
@@ -225,7 +226,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (style == 4) return mod(c.x + c.y, 2.) < 1. ? 13 : 0;
           if (style == 3) return ground ? (cell < .4 ? 14 : 12) : 12;
           if (style == 7) return ground ? (abs(c.x - floor(vBal.z * .5)) < .5 ? 9 : 17) : (flag == 1 || cell < .5 ? 16 : 0);
-          if (style == 1 && vKind > 7.5) { // timber houses, TIMBER in blocks.js: plain windows with shutters, and no gables
+          if (style == 1 && vKind > 7.5) { // timber houses, TIMBER in blocks.js, and STONE ones: plain windows with shutters, and no gables
             if (ground && flag == 1 && abs(c.x - floor(vBal.z * .5)) < .5) return 11;
             return flag == 1 || cell < .6 ? 19 : 0;
           }
@@ -379,11 +380,12 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             else if (layer < 6 || layer == 22) t.rgb *= w < .3 ? vec3(1.) : w < .62 ? vec3(.46, .25, .17) : w < .7 ? vec3(.62, .74, .66) : vec3(1.2, 1.2, 1.18); // the blinds: often a reddish brown
           }
           vec3 tint = vTint;
+          bool ashlar = style == 1 && vKind > 9.5 && h21(vec2(seed, 77.)) < .72; // STONE in blocks.js, those that nobody has plastered
           // street level is often clad in stone or painted darker
           bool lived = style == 0 && mod(vKind, 2.) > .5, foot = lived && layer != 9 ? vB.y < .28 : vB.y < 1.;
           if (foot && flag == 1 && style != 1 && vInfo.w > 1.) tint *= mix(vec3(.62, .59, .55), vec3(.97), h21(vec2(seed, 21.)));
           // old houses: whatever stands out from the wall, surrounds, gables and string courses, is white
-          if (style == 1) tint = mix(tint, vec3(.86, .83, .76), smoothstep(.63, .67, m.a) * plaster);
+          if (style == 1) tint = mix(tint, ashlar ? tint * .93 : vec3(.86, .83, .76), smoothstep(.63, .67, m.a) * plaster);
           vec3 col = t.rgb * mix(vec3(1.), tint, plaster);
           #ifdef PHOTO
             // the wall itself: photographed render, concrete or stone, in the building's own colour
@@ -394,15 +396,15 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               if (plaster > .02) {
                 int face = style == 1 ? (pick < .6 ? 3 : 2) : style == 3 || style == 5 ? 6 : pick < .44 ? 0 : pick < .66 ? 1 : pick < .86 ? 2 : 3;
                 if (flag == 0 && style != 1 && h21(vec2(seed, 23.)) < .45) face = 6;
-                bool clad = style == 7 || foot && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && (lived || h21(vec2(seed, 22.)) < .66) || style == 1 && flag == 1 && vB.y < .2;
+                bool clad = style == 7 || ashlar || foot && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && (lived || h21(vec2(seed, 22.)) < .66) || style == 1 && flag == 1 && vB.y < .2;
                 if (clad) {
                   // entrance floors in sawn stone, each slab turned its own way
-                  float c = h21(vec2(seed, 24.)); int l = style == 7 ? 7 : style == 1 ? 8 : c < .36 ? 9 : c < .6 ? 8 : c < .8 ? 10 : 7;
+                  float c = h21(vec2(seed, 24.)); int l = style == 7 || ashlar ? 7 : style == 1 ? 8 : c < .36 ? 9 : c < .6 ? 8 : c < .8 ? 10 : 7;
                   vec2 size = l == 7 ? vec2(1e4) : l == 10 ? vec2(.6, .4) : vec2(.62, .9), id = floor(q / size), e = (.5 - abs(fract(q / size) - .5)) * size;
                   float w = max(length(qx), length(qy)), joint = 1. - smoothstep(.0025, .0025 + max(w, .002), min(e.x, e.y)), h = h21(id + seed);
                   float sg = h < .5 ? 1. : -1.; vec2 o = q * sg + (l == 7 ? vec2(0.) : vec2(h21(id + 3.), h21(id + 7.)) * 5.);
                   vec3 ph = shot(l, o, qx * sg, qy * sg, wm) * (l == 7 ? 1. : .84 + .3 * h);
-                  if (style == 7) ph *= vTint / .62;
+                  if (style == 7 || ashlar) ph *= vTint / .62;
                   col = mix(col, ph * (1. - .6 * joint * (l == 7 ? 0. : 1.)), plaster); own = plaster;
                   wm.xy *= sg; wm.z = max(wm.z, .3) + .3 * joint;
                 } else {
@@ -430,8 +432,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             }
           #endif
           #ifdef PHOTO
-            // tags, pieces and posters, thickest round Exarchia, or the university in Thessaloniki
-            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(${here({ athens: '250., -950.', thessaloniki: '950., 0.' })})))), inky = 0.;
+            // tags, pieces and posters, thickest round Exarchia, or the university in Thessaloniki; on Rhodes there are few
+            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(${here({ athens: '250., -950.', thessaloniki: '950., 0.', rhodes: '-300., 9000.' })})))), inky = 0.;
             if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0)) {
               vec2 wx = vec2(dot(dpx, T), dpx.y), wy = vec2(dot(dpy, T), dpy.y);
               float wide = clamp((length(vec2(wx.x, wy.x)) + 1e-6) / (length(vec2(dbx.x, dby.x)) + 1e-6), 1.5, 6.);

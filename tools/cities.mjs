@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  rhodes: {
+    id: 'rhodes', el: 'Ρόδος', in: 'στη Ρόδο', the: 'η Ρόδος', of: 'της Ρόδου', real: 'στην αληθινή Ρόδο', en: 'Rhodes',
+    lat: 36.4487, lon: 28.2262, // Mandraki, between the New Market and the harbour
+    x0: -1750, z0: -1250, ncx: 13, ncz: 14,
+    map: 'map-rhodes', raw: 'data/rhodes',
+    relation: 15959050, box: { s: 36.4290, w: 28.2072, n: 36.4595, e: 28.2425 }, // the municipal unit; the municipality is the whole island
+    around: { s: 36.15, w: 27.85, n: 36.75, e: 28.60 }, peak: 1500,
+    start: [-86, -7, /Μαρτίου/],
+    picture: { x: -1900, z: -1400, size: 3800 },
+    lights: 37500,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

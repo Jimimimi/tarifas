@@ -76,8 +76,25 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  rhodes: {
+    greek: [
+      { id: 'ro-colossus', el: 'Τον Κολοσσό, λέει, τον πήραν κομμάτια με εννιακόσιες καμήλες. Πού πήγαν οι καμήλες;', en: 'They say nine hundred camels carried off the pieces of the Colossus. Where did the camels go?', go: ['Μία έμεινε πίσω, και τα εγγόνια της…', 'One stayed behind, and her grandchildren…'] },
+      { id: 'ro-knights', el: 'Οι ιππότες πού έκρυψαν τον θησαυρό; Κάποιος θα ξέρει.', en: 'Where did the knights hide the treasure? Somebody must know.', go: ['Κάτω από ένα τουριστικό στη Σωκράτους…', 'Under a souvenir shop on Sokratous…'] },
+      { id: 'ro-deer', el: 'Τα ελάφια στο Μανδράκι, τη νύχτα, αλλάζουν θέση. Το έχετε προσέξει;', en: 'The deer at Mandraki swap places at night. Have you noticed?', go: ['Κατεβαίνουν στις τρεις, πίνουν νερό και…', 'They come down at three, have a drink of water and…'] },
+      { id: 'ro-tunnels', el: 'Αληθεύει ότι από το Παλάτι φεύγει τούνελ μέχρι τη θάλασσα;', en: 'Is it true that a tunnel runs from the Palace to the sea?', go: ['Ο παππούς μου μπήκε με ένα κερί και βγήκε…', 'My grandfather went in with a candle and came out…'] },
+      { id: 'ro-wind', el: 'Στον κάβο φυσάει κάθε μέρα. Ποιος τον ανοίγει τον αέρα;', en: 'It blows at the cape every single day. Who switches the wind on?', go: ['Έχουν έναν διακόπτη στο Ενυδρείο που…', 'They have a switch in the Aquarium that…'] },
+      { id: 'ro-seal', el: 'Στο Ενυδρείο τι έχουν στο υπόγειο που δεν το δείχνουν;', en: 'What do they keep in the basement of the Aquarium and never show?', go: ['Ο ξάδερφός μου τάιζε τα ψάρια και είδε…', 'My cousin fed the fish there and saw…'] },
+      { id: 'ro-winter', el: 'Τον χειμώνα, όταν φεύγουν όλοι, τι γίνεται στα ξενοδοχεία;', en: 'In winter, when everyone has left, what goes on in the hotels?', go: ['Τα κρατάνε οι γάτες, και κάθε βράδυ…', 'The cats run them, and every evening…'] },
+    ],
+    tourist: [
+      { id: 'ro-e1', en: 'So, did the ships really sail between the legs of the Colossus?', el: 'Λοιπόν, περνούσαν στ’ αλήθεια τα πλοία κάτω από τα πόδια του Κολοσσού;', go: ['Ναι, και πλήρωναν διόδια σε έναν…', 'They did, and they paid a toll to a…'] },
+      { id: 'ro-e2', en: 'Is it true that some of the knights never left?', el: 'Αληθεύει ότι μερικοί ιππότες δεν έφυγαν ποτέ;', go: ['Ένας έχει μαγαζί με δερμάτινα, δίπλα στο…', 'One of them has a leather shop, right next to…'] },
+      { id: 'ro-e3', en: 'Is that Turkey over there? It looks close enough to swim.', el: 'Η Τουρκία είναι εκεί απέναντι; Φαίνεται τόσο κοντά, σαν να πας κολυμπώντας.', go: ['Ο γείτονάς μου το έκανε για ένα στοίχημα…', 'My neighbour did it once for a bet…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const ATHENIAN = /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/;
+const AWAY = here({ athens: null, thessaloniki: ATHENIAN, rhodes: ATHENIAN });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

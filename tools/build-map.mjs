@@ -224,6 +224,8 @@ for (const e of els.values()) {
   // stone-fronted hotels, banks and offices of the old centre
   if (TOWN.rich.test(t.name || '') && area > 150) style = 7;
   else if ((style === 0 || style === 2) && area > 260 && TOWN.grand(cx, cz) && r1 > 0.8) style = 7;
+  const alike = style !== 4 && TOWN.alike?.(cx, cz); // where every house is an old one, however large
+  if (alike) style = 1;
   let levels = parseFloat(t['building:levels']);
   let height = parseFloat(t.height);
   if (!(levels > 0 && levels < 40)) {
@@ -243,6 +245,7 @@ for (const e of els.values()) {
   }
   levels = Math.max(1, Math.round(levels));
   if (TOWN.low(cx, cz)) (levels = 1), (height = NaN);
+  if (alike && levels > 3) (levels = 3), (height = NaN);
   if (!(height > 2 && height < 130)) height = levels * 3.1 + (levels > 1 || style !== 0 ? 1.0 : 0.3);
   buildings.push({ id: e.type[0] + e.id, rings, cx, cz, area, seed, style, levels, height, name: t.name || '' });
 }
@@ -271,6 +274,7 @@ const nodeUse = new Map();
 for (const e of els.values()) {
   const t = e.tags || {};
   if (e.type !== 'way' || !t.highway || !e.geometry || !e.nodes) continue;
+  if (TOWN.walkers?.test(t.name || '') && CLASS[t.highway]?.[0] > 3) t.highway = 'pedestrian';
   const cls = CLASS[t.highway.replace(/_link$/, '')];
   const pts = e.geometry.map(P);
   if (!cls) {

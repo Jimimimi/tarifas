@@ -143,4 +143,60 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// the walled town, along the inside of its walls: two floors of sandstone, flat roofs
+export const WALLED = [[-248, 398], [-236, 225], [-190, 280], [-30, 305], [0, 248], [108, 250], [160, 275], [138, 400], [185, 520], [260, 575], [360, 605], [500, 545], [578, 530], [560, 690], [520, 760], [440, 860], [330, 900], [200, 960], [20, 912], [-190, 905], [-250, 830], [-335, 730], [-345, 400]];
+// Neochori, the town on the cape: hotels and blocks of flats of four to six floors, houses of the Italians between them
+const CAPE = [[-1000, 0], [-860, -480], [-640, -640], [-560, -860], [-430, -860], [-300, -520], [-140, -400], [-60, 60], [0, 200], [-400, 200], [-640, 150]];
+const at = (x, z) => [G.toLat(z), G.toLon(x)];
+
+const rhodes = {
+  sea: [[-9500, 9500], [-9500, -9500], [9500, -9500], [9500, 9500]], // round the cape: the coast runs from south-east to south-west
+  ground() {},
+  roofs: 0.5,
+  peaks: { Mandraki: [28.2247, 36.4500], Palace: [28.2240, 36.4458], 'Monte Smith': [28.2105, 36.4400], 'Agia Anastasia': [28.2262, 36.4350] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, WALLED),
+  alike: (x, z) => G.pointInRing(x, z, WALLED),
+  low: () => false,
+  grand: () => false,
+  rich: /Εθνική Τράπεζα|Τράπεζα της Ελλάδος|Εμπορική|Ταχυδρομείο|Δημαρχείο|Δικαστήρια/,
+  cliffs: (x, z) => x < -900 && z > 150, // the west side, under Monte Smith
+  walls: 9.2, // metres: how high the walls stand
+  walkers: /^(Ιπποτών|Σωκράτους|Αριστοτέλους|Απελλού|Λάχητος|Μενεκλέους)$/, // the map lets residents drive here in the morning; the rest of the day they are full of people
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, WALLED)) return [2 + (r - 0.5) * 1.2, 3];
+    if (G.pointInRing(x, z, CAPE)) return [3.9 + 1.5 * n + (r - 0.5) * 2.4, 7];
+    return [2.4 + 1.6 * Math.max(0, 1 - Math.hypot(x, z - 1000) / 1700) + 0.9 * n + (r - 0.5) * 1.8, 5];
+  },
+  famous: [
+    ['Μανδράκι', '', 'στο Μανδράκι', 'Mandraki harbour', at(-85, -80)],
+    ['Νέα Αγορά', '', 'στη Νέα Αγορά', 'the New Market', at(-85, 110)],
+    ['Πύλη Ελευθερίας', '', 'στην Πύλη Ελευθερίας, στην Παλιά Πόλη', 'Eleftherias Gate, at the Old Town', at(115, 235)],
+    ['Παλάτι του Μεγάλου Μάγιστρου', '', 'στο Παλάτι του Μεγάλου Μαγίστρου, στην Πύλη Αμπουάζ', 'the Palace of the Grand Master', at(-196, 322), at(-385, 300)],
+    ['Οδός Ιπποτών', '', 'στην οδό Ιπποτών', 'the Street of the Knights', at(-80, 407), at(125, 268)],
+    ['Θαλασσινή Πύλη', '', 'στη Θαλασσινή Πύλη', 'the Marine Gate', at(182, 516)],
+    ['Πύλη Αγ. Αθανασίου', '', 'στην Πύλη του Αγίου Αθανασίου', "St Athanasios' Gate", at(-199, 919), at(-225, 990)],
+    ['Κόκκινη Πόρτα', '', 'στην Κόκκινη Πόρτα', 'the Red Gate', at(199, 963)],
+    ['Πλατεία Εβραίων Μαρτύρων', '', 'στην πλατεία Εβραίων Μαρτύρων', 'the Square of the Jewish Martyrs', at(345, 650), at(405, 590)],
+    ['Κολώνα', '', 'στην Κολώνα, στο λιμάνι', 'Kolona harbour', at(230, 526)],
+    ['Τουριστικό Λιμάνι', '', 'στο τουριστικό λιμάνι, στα κρουαζιερόπλοια', 'the cruise ships', at(560, 480)],
+    ['Λιμάνι Ακαντιάς', '', 'στην Ακαντιά, στα πλοία', 'Akandia, the ferry port', at(900, 900)],
+    ['Ευαγγελισμός', '', 'στον Ευαγγελισμό, στο Μανδράκι', 'the Evangelismos church', at(-95, -235)],
+    ['Εθνικό Θέατρο Ρόδου', '', 'στο Εθνικό Θέατρο', 'the National Theatre'],
+    ['Δημαρχείο Ρόδου', '', 'στο Δημαρχείο', 'the Town Hall'],
+    ['Τέμενος Μουράτ Ρεϊς', '', 'στο τέμενος του Μουράτ Ρεΐς', 'the Murad Reis mosque'],
+    ['Casino Rodos', '', 'στο Καζίνο, στο Ξενοδοχείο των Ρόδων', 'the Casino, the old Hotel of the Roses', at(-320, -540)],
+    ['Ενυδρείο', '', 'στο Ενυδρείο', 'the Aquarium', at(-495, -900)],
+    ['Μουσείο Νεοελληνικής Τέχνης του Δήμου Ρόδου', '', 'στην πλατεία Χαρίτου, στη Νέα Πινακοθήκη', 'the Museum of Modern Greek Art'],
+    ['Ψαροπούλα', '', 'στην Ψαροπούλα', 'Psaropoula beach', at(-830, -330)],
+    ['Ακρόπολη Ρόδου', '', 'στην Ακρόπολη, στο Μόντε Σμιθ', 'the Acropolis on Monte Smith', at(-1290, 960), at(-1290, 850)],
+    ['Μόντε Σμιθ', '', 'στο Μόντε Σμιθ, στη θέα', 'the view from Monte Smith', at(-1250, 440)],
+    ['Πάρκο Θέρμαι', '', 'στις Θέρμες', 'the Thermai park', at(-400, 150)],
+    ['Άγιος Φραγκίσκος', '', 'στον Άγιο Φραγκίσκο', "St Francis' church", at(-104, 1044)],
+    ['Άγιος Νικόλαος', '', 'στον Άγιο Νικόλαο', 'Agios Nikolaos', at(649, 1507)],
+    ['Μαρίνα Ρόδου', '', 'στη Μαρίνα', 'the Marina', at(1080, 1600)],
+    ['Ζέφυρος', '', 'στον Ζέφυρο', 'Zefyros beach', at(990, 1960)],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, rhodes });
