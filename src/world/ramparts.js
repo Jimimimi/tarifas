@@ -1,11 +1,14 @@
 // The old walls of a city as far as they still stand: rubble with bands of brick, merlons along the top. tools/ramparts.mjs says where.
 import * as THREE from 'three';
+import { here } from '../../tools/cities.mjs';
 import { rnd } from '../../tools/geo.mjs';
 import { load } from '../files.js';
 import { STONE } from './grain.js';
 import { mirrored } from './round.js';
 
 const THICK = 1.05, FOOT = 1.2, CELL = 600, MERLON = 2.4; // half of the wall, how deep it goes into the ground, what is drawn at a time, from one merlon to the next (metres)
+
+const BANDS = here({ athens: 1, thessaloniki: 1, kalamata: 0 }); // of brick
 
 const MASONRY = /* glsl */ `
   // stones in uneven courses, and every two and a half metres four courses of thin brick
@@ -17,7 +20,7 @@ const MASONRY = /* glsl */ `
   float gapS = smoothstep(.0, .11, min(st.x, 1. - st.x)) * smoothstep(.0, .15, min(st.y, 1. - st.y)), gapB = smoothstep(.0, .22, min(br.y, 1. - br.y));
   vec3 n1 = texture2D(tNoise, vWall * .031).rgb;
   vec3 stone = mix(vec3(.50, .43, .33), vec3(.70, .63, .50), mix(.5, own, near)), brick = mix(vec3(.38, .25, .18), vec3(.50, .35, .26), fract(own * 7.3));
-  vec3 wall = mix(stone * mix(1., mix(.62, 1., gapS), near), brick * mix(1., mix(.75, 1., gapB), near), band * smoothstep(.3, .45, n1.r) * vKind);
+  vec3 wall = mix(stone * mix(1., mix(.62, 1., gapS), near), brick * mix(1., mix(.75, 1., gapB), near), band * smoothstep(.3, .45, n1.r) * vKind * ${BANDS}.);
   // weather: dark streaks from above, grass and damp at the foot
   wall *= mix(.72, 1.12, n1.g) * mix(.8, 1., smoothstep(0., 1.4, vWall.y));
   diffuseColor.rgb = wall;`;

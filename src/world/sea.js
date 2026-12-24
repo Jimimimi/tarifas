@@ -53,11 +53,12 @@ function water(rings, mats) {
   return m;
 }
 
-/** A stone wall down into the water, and big pale stones along its top. */
-function quay(rings, H, mats) {
+/** A stone wall down into the water, and big pale stones along its top. closed: rings, or lines with the water on the same side. */
+function quay(rings, H, mats, closed) {
   const pos = [], nrm = [], col = [], idx = [], wall = new THREE.Color(0x9a9284), wet = new THREE.Color(0x3d4038), stone = new THREE.Color(0xcfc8b8), X1 = X0 + NCX * CHUNK, Z1 = Z0 + NCZ * CHUNK;
   const quad = (P, n, c) => { const k = pos.length / 3; P.forEach((p, i) => (pos.push(...p), nrm.push(...n), col.push(c[i].r, c[i].g, c[i].b))); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
   for (const r of rings) r.forEach((A, i) => {
+    if (!closed && i === r.length - 1) return;
     const B = r[(i + 1) % r.length], l = Math.hypot(B[0] - A[0], B[1] - A[1]), nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l, n = Math.max(1, Math.ceil(l / PIECE)); // nx, nz: towards the land
     if (l < 0.02 || ![A, B].every(([x, z]) => x > X0 && x < X1 && z > Z0 && z < Z1)) return;
     for (let k = 0; k < n; k++) {
@@ -80,6 +81,8 @@ function quay(rings, H, mats) {
 }
 
 export async function addSea(scene, city, mats) {
-  const rings = (await load('map/sea.json', 'json')).map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[i * 2] / 10, r[i * 2 + 1] / 10]));
-  scene.add(water(rings, mats), mirrored(quay(rings, city.H, mats)));
+  const file = await load('map/sea.json', 'json'), points = (list) => list.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[i * 2] / 10, r[i * 2 + 1] / 10]));
+  // a city with beaches says where it has a quay as well
+  const rings = points(file.water || file);
+  scene.add(water(rings, mats), mirrored(quay(file.quay ? points(file.quay) : rings, city.H, mats, !file.quay)));
 }

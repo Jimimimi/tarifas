@@ -5,6 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
+import { TOWN } from './towns.mjs';
 import { CITY } from './cities.mjs';
 import { LANE, MULBERRY, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
@@ -527,14 +528,19 @@ function build(c) {
   // park and hillside trees on a jittered lattice
   const step = 7;
   const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
-  if (parks.length)
+  if (parks.length || TOWN.gardens)
     for (let gx = Math.floor(ox / step); gx * step < ox + S; gx++)
       for (let gz = Math.floor(oz / step); gz * step < oz + S; gz++) {
         const x = (gx + 0.15 + 0.7 * G.rnd(gx, gz, 1)) * step, z = (gz + 0.15 + 0.7 * G.rnd(gx, gz, 2)) * step;
         if (!mine(x, z)) continue;
         const p = parks.find((p) => G.pointInRing(x, z, p.ring));
-        if (!p) continue;
         const r = G.rnd(gx, gz, 3);
+        if (!p) {
+          // a tree in a yard or on an empty plot, in a town that has them: olives and oranges, here and there a cypress
+          if (r < (TOWN.gardens?.(x, z) || 0) && !inB(x, z) && !bare(x, z) && roadDist(x, z, 4) > 3.4 && !c.peds.some((f) => (f.area ? G.pointInRing(x, z, f.pts) : f.pts.some((b, k) => k && segDist(x, z, f.pts[k - 1], b) < pedW[f.kind] + 1))) && !c.parks.some((q) => G.pointInRing(x, z, q.ring)) && plant(x, z, 2.6))
+            trees.push(rel(x, ox), rel(z, oz), G.rnd(gx, gz, 6) < 0.88 ? 1 : 3, Math.round((0.65 + 0.5 * G.rnd(gx, gz, 7)) * 100));
+          continue;
+        }
         if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
         if (inB(x, z) || bare(x, z) || atRest(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
         let onPath = false;

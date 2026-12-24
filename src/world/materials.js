@@ -13,11 +13,31 @@ import { adverts, hangAdverts } from './ads.js';
 import { roundU, ROUND_GLSL } from './round.js';
 import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
 import { here } from '../../tools/cities.mjs';
+import { KALAMATA_PAVED } from '../../tools/geo.mjs';
 
 // The square that is paved in marble: Syntagma, Aristotelous. Its middle, half its size, which way the slabs lie, and how far the rings round the fountain go.
+// what the map calls rock: the beach, in a city that has one of its own (TOWN.beach in tools/towns.mjs)
+// how much of the ground between the houses is earth and grass instead of paving, 0 to 1: a small town has gardens and empty plots
+const SOIL = here({ athens: '0.', thessaloniki: '0.', kalamata: `min(${KALAMATA_PAVED.map(([x, z, r]) => `smoothstep(${r}., ${r + 35}., length(vWP.xz - vec2(${x}., ${z}.)))`).reduce((all, one) => `min(${all}, ${one})`)}, smoothstep(.3, .42, a.r * .45 + b.g * .2 + .32 * smoothstep(250., 1300., length(vWP.xz - vec2(150., 0.)))))` });
+const EARTH = here({ athens: '', thessaloniki: '', kalamata: `
+        float soil = vLayer == 8 ? ${SOIL} : 0.;
+        if (soil > 0.) {
+          float tuft = texture2D(tNoise, vWP.xz * .9).r, green = smoothstep(.38, .6, b.r * .6 + a.g * .4);
+          vec3 earth = mix(vec3(.27, .22, .155), vec3(.185, .21, .095), green) * (.62 + .7 * tuft);
+          diffuseColor.rgb = mix(diffuseColor.rgb, earth, soil); fRough = mix(fRough, 1., soil); nn *= 1. - .75 * soil;
+        }` });
+const PAVED = here({ athens: '', thessaloniki: '', kalamata: ' && soil < .5' });
+const SAND = here({ athens: '', thessaloniki: '', kalamata: `
+        if (vLayer == 7) {
+          // coarse sand and grey pebbles, darker where the waves reach
+          float fine = texture2D(tNoise, vWP.xz * 1.9).g, soft = texture2D(tNoise, vWP.xz * .23).r, wash = smoothstep(.55, .1, vWP.y + (a.r - .5) * .25);
+          diffuseColor.rgb = mix(vec3(.47, .42, .34), vec3(.36, .345, .32), smoothstep(.4, .62, soft * .6 + a.g * .4)) * (.78 + .44 * fine) * (1. - .42 * wash);
+          fRough = mix(1., .45, wash); nn *= .35;
+        }` });
 const SQUARE = here({
   athens: { at: '22., -2.', half: '112., 72.', turn: '.28', rings: '16.' },
   thessaloniki: { at: '20., -22.', half: '92., 84.', turn: '.607', rings: '-1.' },
+  kalamata: { at: '1., 16.', half: '27., 112.', turn: '.18', rings: '-1.' },
 });
 
 /** Uniforms shared by every material; the sky updates them. */
@@ -431,7 +451,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           #endif
           #ifdef PHOTO
             // tags, pieces and posters, thickest round Exarchia, or the university in Thessaloniki
-            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(${here({ athens: '250., -950.', thessaloniki: '950., 0.' })})))), inky = 0.;
+            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(${here({ athens: '250., -950.', thessaloniki: '950., 0.', kalamata: '100., -250.' })})))), inky = 0.;
             if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0)) {
               vec2 wx = vec2(dot(dpx, T), dpx.y), wy = vec2(dot(dpy, T), dpy.y);
               float wide = clamp((length(vec2(wx.x, wy.x)) + 1e-6) / (length(vec2(dbx.x, dby.x)) + 1e-6), 1.5, 6.);
@@ -749,6 +769,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           }
         }
         #endif
+        ${SAND}${EARTH}
         if (vLayer == 8 || vLayer == 2) {
           // the marble of the main square: big pale slabs, darker bands, and in Syntagma rings round the fountain
           vec2 q = vWP.xz - vec2(8., -7.);
@@ -770,14 +791,14 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             fRough = mix(fRough, .52 + .2 * b.g, sq); nn *= 1. - .8 * sq;
           }
         }
-        if (vLayer == 1 || vLayer == 2 || vLayer == 8) {
+        if ((vLayer == 1 || vLayer == 2 || vLayer == 8)${PAVED}) {
           // chewing gum, drips and dust
           vec2 gg = floor(vWP.xz * 2.3); vec2 gq = fract(vWP.xz * 2.3) - .2 - .6 * vec2(h21(gg), h21(gg + 4.));
           diffuseColor.rgb *= 1. - .45 * step(h21(gg + 8.), .22) * smoothstep(.055, .035, length(gq));
           diffuseColor.rgb *= 1. - .3 * smoothstep(.58, .78, b.g) - .12 * smoothstep(.5, .3, a.g);
         }
         #ifdef PHOTO
-          if (vLayer == 2 || vLayer == 8) {
+          if ((vLayer == 2 || vLayer == 8)${PAVED}) {
             // squares are laid in fields with darker bands between them, a shade apart, so that large ones do not go blank
             float cs = cos(vTurn), sn = sin(vTurn); vec2 q = mat2(cs, -sn, sn, cs) * vWP.xz / 5.6, id = floor(q), e = abs(fract(q) - .5), w = fwidth(q);
             float fade = 1. - smoothstep(.12, .5, max(w.x, w.y)), band = max(smoothstep(.462 - w.x, .462 + w.x, e.x), smoothstep(.462 - w.y, .462 + w.y, e.y));
@@ -789,7 +810,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
         #endif
         fWater = 0.;
         if (uWet > .001 && vLayer != 6) {
-          bool hard = vLayer < 3 || vLayer > 7;
+          bool hard = (vLayer < 3 || vLayer > 7)${PAVED};
           float pud = hard ? smoothstep(.70 - .115 * uWet, .73 - .075 * uWet, a.r * .55 + b.r * .45 + (m.a - .5) * .1 DIP) : 0.;
           pud *= uWet;
           fWater = hard ? max(uWet * .55, pud) : uWet * .15;

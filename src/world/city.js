@@ -14,7 +14,9 @@ import { fit } from './photo.js';
 import { mirrored } from './round.js';
 
 /** What towers over the houses is there however far away. */
-const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/ });
+// the ground from afar where nothing is mapped, and the hills behind the city, low, middle and high; Messinia is green with olives up to the rocks of Taygetos
+const LAND = here({ athens: [0x8d8678, 0x9a9384, 0x7d7b5c, 0x77705f], thessaloniki: [0x8d8678, 0x9a9384, 0x7d7b5c, 0x77705f], kalamata: [0x6f6d4c, 0x5f653d, 0x4d5936, 0x6a675a] });
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, kalamata: /^(Υπαπαντή|Ευαγγελίστρια)$/ });
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
@@ -114,7 +116,7 @@ export class City {
   addTerrain(cover) {
     const n = HNX * HNZ;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 7: 0x16353f };
+    const pal = { 0: LAND[0], 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 7: 0x16353f };
     const c = new THREE.Color(), shore = (k, i, j) => (i && cover[k - 1] === 7) || (i < HNX - 1 && cover[k + 1] === 7) || (j && cover[k - HNX] === 7) || (j < HNZ - 1 && cover[k + HNX] === 7);
     for (let j = 0, k = 0; j < HNZ; j++)
       for (let i = 0; i < HNX; i++, k++) {
@@ -171,7 +173,7 @@ export class City {
         const inside = x > X0 - 200 && x < x1 + 200 && z > Z0 - 200 && z < z1 + 200;
         const y = inside ? this.H(x, z) - 45 : h[k];
         pos.set([x, h[k] <= 0 && !inside ? -2 : y, z], k * 3);
-        c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? 0x9a9384 : h[k] < 420 ? 0x7d7b5c : 0x77705f).toArray(col, k * 3);
+        c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? LAND[1] : h[k] < 420 ? LAND[2] : LAND[3]).toArray(col, k * 3);
       }
     const idx = [];
     for (let j = 0; j < n - 1; j++)

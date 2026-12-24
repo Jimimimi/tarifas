@@ -4,10 +4,10 @@
 import * as G from './geo.mjs';
 
 const STEP = 1; // metres: how finely a wall is looked at
-const HIGH = 7.6;
+const HIGH = 7.6; // the wall round a castle that is not one of a city has lost its battlements: Kalamata
 
 export function ramparts({ els, edges, peds, inside, P, log }) {
-  const lines = [...els.values()].filter((e) => e.type === 'way' && e.tags?.barrier === 'city_wall' && !e.tags.building && e.geometry?.length > 1);
+  const lines = [...els.values()].filter((e) => e.type === 'way' && (e.tags?.barrier === 'city_wall' || (e.tags?.barrier === 'wall' && e.tags.historic === 'castle')) && !e.tags.building && e.geometry?.length > 1);
   if (!lines.length) return { lines: [], fences: [] };
   const ways = new G.Hash(20);
   for (const [list, room] of [[edges, (e) => e.hw + 0.9], [peds.filter((p) => !p.area), () => 1.7]])
@@ -21,7 +21,7 @@ export function ramparts({ els, edges, peds, inside, P, log }) {
   });
   const out = [], fences = [];
   for (const e of lines) {
-    const pts = e.geometry.map(P), told = parseFloat(e.tags.height), h = told > 0 ? told : e.tags.wall === 'castle_wall' ? HIGH + 1.6 : HIGH - 2.4 * G.rnd(e.id % 32749, 40);
+    const pts = e.geometry.map(P), told = parseFloat(e.tags.height), h = told > 0 ? told : e.tags.barrier === 'wall' ? 4.8 : e.tags.wall === 'castle_wall' ? HIGH + 1.6 : HIGH - 2.4 * G.rnd(e.id % 32749, 40);
     let run = [];
     const stop = () => {
       if (run.length > 1 && run.slice(1).reduce((l, p, i) => l + Math.hypot(p[0] - run[i][0], p[1] - run[i][1]), 0) > 2) {
