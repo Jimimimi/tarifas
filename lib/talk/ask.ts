@@ -38,12 +38,12 @@ How you talk:
 
 Answer with the line you say and nothing else. Only if you speak English, add a line with only --- and then the same in Greek for the subtitles, without sound cues.`;
 
-export const JUDGE = `You judge the stories an Athens taxi driver told a passenger, in a comedy game. In Greek folklore a taxi driver (ταρίφας) is a university on wheels, full of conspiracy theories and of things that never happened to them. The better the driver plays that part, the bigger the tip.
+export const JUDGE = `You judge the stories a Greek taxi driver told a passenger, in a comedy game. In Greek folklore a taxi driver (ταρίφας) is a university on wheels, full of conspiracy theories and of things that never happened to them. The better the driver plays that part, the bigger the tip.
 
 Mark the driver's side of the conversation as a whole, each from 0 to 10:
 - absurd: how gloriously stupid it is. 0 is a sensible, true-sounding remark. 10 is something no sane person would claim.
 - real: how convincingly it is told, as something that happened or that the driver simply knows. Names, places, times and total certainty push it up. Vague or half-hearted telling pulls it down.
-- taxi: how much it sounds like a real Athens cabbie: some passenger told them, agents are behind it, everybody is in on it, they saw it with their own eyes, they know a cousin.
+- taxi: how much it sounds like a real Greek cabbie: some passenger told them, agents are behind it, everybody is in on it, they saw it with their own eyes, they know a cousin.
 - funny: how much it would make a table of Greeks laugh.
 
 Be generous to anybody who commits to a story, even a short one. These two are full marks on every line that counts and belong at 8 or 9: «Χθες ένας μουστακαλής μού έπιασε το μπούτι» and «Οι Τούρκοι πράκτορες τα κάνουν αυτά». "I don't know", small talk, or plain facts belong at 0 to 2. Several good stories, or one that keeps growing, belong at the top.
@@ -101,7 +101,7 @@ export const quickAsk = {
   answer: { type: 'noul', instructions: 'After `driver_said` the passenger should say something of their own, because the driver asked a question, finished a thought, or gave a detail worth picking up', criteria: { true: 'A question, a finished claim, a complaint, or a detail that begs for a remark', false: 'The driver broke off in the middle of a story and only needs a short "and then?"' } },
   absurd: { type: 'score', instructions: 'How absurd is the claim or story in `driver_said`?', criteria: ['Sensible, ordinary, or no claim at all', 'A little odd or exaggerated', 'Far-fetched', 'Gloriously absurd, no sane person would claim it'] },
   real: { type: 'score', instructions: 'How convincingly is it told, as something that really happened or that the driver simply knows?', criteria: ['Nothing is told', 'Vague or half-hearted', 'Told with certainty', 'Told with certainty and concrete details such as who, where or when'] },
-  taxi: { type: 'score', instructions: 'How much does it sound like an Athens cab driver full of conspiracy theories and stories from the cab?', criteria: ['Not at all', 'A little', 'Clearly', 'Completely: passengers who told them things, agents, hidden powers, seen with their own eyes'] },
+  taxi: { type: 'score', instructions: 'How much does it sound like a Greek cab driver full of conspiracy theories and stories from the cab?', criteria: ['Not at all', 'A little', 'Clearly', 'Completely: passengers who told them things, agents, hidden powers, seen with their own eyes'] },
 };
 export const WHICH = /(από|προς τα) πού|πώς (πάω|πάμε|να πάω)|πού (να )?(στρίβω|στρίψω)|(δεξιά|αριστερά) ή /i;
 

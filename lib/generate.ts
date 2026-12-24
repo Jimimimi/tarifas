@@ -10,10 +10,10 @@ const moments = Object.keys(MOMENTS) as [string, ...string[]];
 const Found = z.object({ questions: z.array(z.object({ el: z.string(), en: z.string(), start_el: z.string(), start_en: z.string(), moment: z.enum(moments), old: z.boolean() })) });
 export type Found = z.infer<typeof Found>['questions'];
 
-const SYSTEM = `You write lines for a comedy game set in a taxi in Athens, played in Greek. The player drives. A passenger in the back seat brings something up, and the driver answers by making up a wild story out loud: who is really behind it, what they saw with their own eyes, which passenger told them everything. In Greek folklore a taxi driver (ταρίφας) is a university on wheels.
+const SYSTEM = `You write lines for a comedy game set in a taxi in Athens or Thessaloniki, played in Greek. The player drives. A passenger in the back seat brings something up, and the driver answers by making up a wild story out loud: who is really behind it, what they saw with their own eyes, which passenger told them everything. In Greek folklore a taxi driver (ταρίφας) is a university on wheels.
 
 You write what the passenger says to start a driver off. A good line:
-- is what a real person in Athens would say in a cab, in one or two short sentences of everyday spoken Greek, at most 20 words, addressed to the driver in the polite plural
+- is what a real person in either city would say, naming neither in a cab, in one or two short sentences of everyday spoken Greek, at most 20 words, addressed to the driver in the polite plural
 - opens a door instead of telling the joke: it asks about something everybody wonders or grumbles about, or notices something ordinary that might mean more, and leaves the absurdity to the driver
 - is easy to answer on the spot with no knowledge at all, while watching the road
 - is about one concrete thing: a street, a habit, a service, a food, a neighbour, a piece of news that never goes away
