@@ -55,6 +55,7 @@ export class Fares {
     this.done = s.done || 0;
     this.good = s.good ?? this.done; // fares of three stars or more
     this.stars = s.stars || [];
+    this.drops = s.drops || 0; // orders delivered on the scooter, which fills the same purse: see delivery/orders.js
     this.t = 0;
     this.stopFor = 0;
     this.queue = [];
@@ -67,14 +68,14 @@ export class Fares {
     this.talk = new Talk(this);
   }
   save() {
-    localStorage.setItem('tarifas', JSON.stringify({ money: this.money, done: this.done, good: this.good, stars: this.stars.slice(-30) }));
+    localStorage.setItem('tarifas', JSON.stringify({ money: this.money, done: this.done, good: this.good, stars: this.stars.slice(-30), ...(this.drops && { drops: this.drops }) }));
   }
   get rank() {
     return RANKS.filter((r) => this.good >= r.from).length - 1;
   }
   /** Back to the first day. */
   reset() {
-    this.money = this.done = this.good = 0;
+    this.money = this.done = this.good = this.drops = 0;
     this.stars = [];
     this.talk.forget();
     this.save();

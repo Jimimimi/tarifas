@@ -19,7 +19,7 @@ function read(key) {
 /** The shift to go back to, or null. money, done, good and stars are the earnings, spot is where the cab was. */
 export function recall() {
   const earned = read('tarifas'), spot = read(STORE), there = [spot?.x, spot?.z, spot?.h].every(Number.isFinite);
-  if (!earned?.done && !there) return null;
+  if (!earned?.done && !earned?.drops && !there) return null; // or they come from the scooter, with what they have earned there
   const { money = 0, done = 0, good = done, stars = [] } = earned || {};
   return { money, stars, rank: RANKS.filter((r) => good >= r.from).at(-1).el, spot: there ? spot : null };
 }

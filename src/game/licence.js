@@ -184,11 +184,11 @@ export class Licence {
   /** The black screen anew, with whatever there is to say now. */
   paint() {
     const { door, extra } = this, { talk } = this.g.fares, first = this.state === 'offer' && !(extra?.asked && (this.page2 ||= !!read()));
-    talk.check(first ? door.ear : null); // time to see whether the microphone works
+    talk.check(first && !this.g.orders ? door.ear : null); // time to see whether the microphone works
     if (this.state === 'wait') return door.waiting(this.last, this.licences, extra?.waiting, this.sale, !!talk.can.paid), (door.go.disabled = !!this.paying);
     if (this.state !== 'offer') return;
     if (!first) door.choice(extra.page);
-    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code, talk.plain);
+    else door.offer(this.offered, this.licences, !!read(), extra?.asked, this.paid, talk.can.paid?.code, talk.plain || !!this.g.orders);
     if (!this.loaded && !(extra?.asked && !this.page2)) door.progress(this.done || 0);
     door.hurry(this.left);
   }
@@ -231,7 +231,7 @@ export class Licence {
     g.hud.warn(null);
     this.started = false;
     if (this.loaded) this.begin();
-    else door.show('calling', { head: back ? 'Επιστρέφετε στο ταξί σας…' : 'Πάμε στο ταξί σας…' }), door.loading(this.done || 0);
+    else door.show('calling', { head: `${back ? 'Επιστρέφετε' : 'Πάμε'} στο ${g.orders ? 'σκούτερ' : 'ταξί'} σας…` }), door.loading(this.done || 0);
   }
   begin() {
     this.started = true;
@@ -258,7 +258,7 @@ export class Licence {
 
   /** Every frame. */
   update() {
-    const { car, clock, fares, others, record, sound } = this.g, now = performance.now();
+    const { car, clock, fares, orders, others, record, sound } = this.g, now = performance.now();
     if (this.state === 'drive' && !this.started && this.loaded) this.begin();
     if (this.state === 'offer' && this.until !== null && this.left !== this.shown) this.door.hurry((this.shown = this.left));
     this.horn ||= !!sound.h;
@@ -268,7 +268,7 @@ export class Licence {
     if (now - this.said < EVERY) return;
     this.said = now;
     const turn = Math.abs(car.steer) > 0.2 && Math.abs(car.v) < 9 ? Math.sign(car.steer) : 0;
-    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), (fares.ride && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
+    this.line.say([+car.x.toFixed(2), +car.z.toFixed(2), +car.h.toFixed(3), +car.v.toFixed(2), ((orders ? orders.order?.on : fares.ride) && FLAG.ride) | (car.braking && FLAG.brake) | (turn < 0 && FLAG.left) | (turn > 0 && FLAG.right) | (this.horn && FLAG.horn) | (orders && FLAG.scooter), Math.round(clock.frame), ...(Math.abs(car.gaze - car.h) > 0.3 ? [+car.gaze.toFixed(2)] : [])]);
     this.horn = false;
   }
   get away() {
