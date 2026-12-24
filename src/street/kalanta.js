@@ -1,5 +1,6 @@
 // Two or three children with a triangle. While the cab stands still and nobody has anything important to say they run up to the driver's
 // window: «Να τα πούμε;». Yes costs a coin. They belong to this cab alone, like the people who hail it; what they sing follows the city's date.
+import { sink, walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { beware, COIN, lasts, may, mouth, SAY, SONGS, sung } from '../game/carols.js';
 import { carol } from '../game/season.js';
@@ -169,9 +170,8 @@ export class Kalanta {
         if (d < 0.12 + go) k.way.shift();
         if (!k.way.length && !k.off && k.first) this.hold(k, true);
       }
-      const sings = this.step === 'sing' && !to;
-      k.phase += sings ? dt * 7.4 : k.v * dt * 5.6;
-      k.stride += ((to ? 0.95 : sings ? 0.16 : 0) - k.stride) * Math.min(1, dt * 8);
+      walk(k, dt);
+      if (this.step === 'sing' && !to) (k.reach = 0), (k.phase += dt * 7.4), (k.stride += (0.3 - k.stride) * Math.min(1, dt * 8)); // from one foot to the other, it is cold
       k.on = !nav.offRoad(k.x, k.z);
       k.y = city.H(k.x, k.z) + (k.on ? 0 : 0.14);
       this.dress(k);
@@ -188,10 +188,10 @@ export class Kalanta {
   }
   dress(k) {
     const { things } = this.xmas, c = Math.cos(k.h), s = Math.sin(k.h), z = k.look.size;
-    if (k.cap) Object.assign(k.cap, { x: k.x, y: k.y + (1.705 + Math.abs(Math.cos(k.phase)) * k.stride * 0.025) * z, z: k.z, h: k.h }), things.set(k.cap);
+    if (k.cap) Object.assign(k.cap, { x: k.x, y: k.y + (1.705 + sink(k)) * z, z: k.z, h: k.h }), things.set(k.cap);
     if (!k.iron) return;
     const [u, v, y] = k.held ? [0.45, -0.1, 1.24] : [0.06, -0.25, 0.8];
-    Object.assign(k.iron, { x: k.x + (c * u - s * v) * z, y: k.y + y * z, z: k.z + (s * u + c * v) * z, h: k.h + 0.5, r: this.step === 'sing' ? 0.22 * Math.sin(this.t * 14) : 0 }), things.set(k.iron);
+    Object.assign(k.iron, { x: k.x + (c * u - s * v) * z, y: k.y + (y + sink(k)) * z, z: k.z + (s * u + c * v) * z, h: k.h + 0.5, r: this.step === 'sing' ? 0.22 * Math.sin(this.t * 14) : 0 }), things.set(k.iron);
   }
   clear() {
     const { people } = this.g;
