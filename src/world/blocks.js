@@ -32,7 +32,7 @@ export function floors(b) {
 }
 
 // where those stand: inside the old walls, above the streets that burned in 1917
-const HILL = here({ athens: null, thessaloniki: [60, -620, 1900, -1420] });
+const HILL = here({ athens: null, thessaloniki: [60, -620, 1900, -1420], chania: null });
 
 /** x, z: where the house stands. Of all others than blocks of flats only the timber ones have an age. */
 export function age(b, x, z) {

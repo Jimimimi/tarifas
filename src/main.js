@@ -12,6 +12,7 @@ import { dressSyntagma } from './world/syntagma.js';
 import { dressOmonoia } from './world/omonoia.js';
 import { addRamparts } from './world/ramparts.js';
 import { addSea } from './world/sea.js';
+import { dressCanea } from './world/canea.js';
 import { dressSalonica } from './world/salonica.js';
 import { addMetro } from './world/metro.js';
 import { Trams } from './actors/trams.js';
@@ -144,6 +145,7 @@ city.dressing = await got(here({
     return square;
   },
   thessaloniki: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressSalonica(scene, city, mats)),
+  chania: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressCanea(scene, city, mats)),
 })());
 const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);

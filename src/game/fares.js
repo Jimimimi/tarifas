@@ -52,6 +52,7 @@ export const TOWARDS = here({
 export const EXTRA = here({
   athens: [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]],
   thessaloniki: [['στις Ομπρέλες, στη Νέα Παραλία', 'the Umbrellas on the New Seafront', 900, 1145], ['στην πλατεία Ελευθερίας', 'Eleftherias Square', -236, -142], ['στα δικαστήρια', 'the law courts', -560, -640]],
+  chania: [['στον Φάρο, στον μόλο', 'the Lighthouse, by the mole', 247, -640], ['στο Αττικόν, στον κινηματογράφο', 'the Attikon cinema', 964, -79], ['στο Αστυνομικό Μέγαρο', 'the police headquarters', 511, 977]],
 });
 
 export class Fares {

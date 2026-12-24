@@ -224,10 +224,11 @@ for (const e of els.values()) {
   // stone-fronted hotels, banks and offices of the old centre
   if (TOWN.rich.test(t.name || '') && area > 150) style = 7;
   else if ((style === 0 || style === 2) && area > 260 && TOWN.grand(cx, cz) && r1 > 0.8) style = 7;
+  if ((style === 0 || style === 2) && TOWN.quaint?.(cx, cz)) style = 1; // hotels and big houses too
   let levels = parseFloat(t['building:levels']);
   let height = parseFloat(t.height);
   if (!(levels > 0 && levels < 40)) {
-    if (style === 1) levels = 2 + (r2 > 0.72 ? 1 : 0) - (area < 60 ? 1 : 0);
+    if (style === 1) levels = TOWN.storeys?.(cx, cz, area, r2) || 2 + (r2 > 0.72 ? 1 : 0) - (area < 60 ? 1 : 0);
     else if (style === 3) levels = area > 300 ? 2 : 1;
     else if (style === 4) levels = area > 260 ? 3 : 2;
     else if (style === 5) levels = 3 + (r2 > 0.6 ? 1 : 0);
