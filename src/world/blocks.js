@@ -10,6 +10,7 @@ export const TIMBER = 4; // an old house of the upper town of Thessaloniki: a wo
 // where people built blocks of flats before the war: x, z, how far around, in metres from the middle of the map
 const EARLY = here({
   athens: [[80, -1150, 620], [820, -420, 620], [560, -2650, 700], [-150, -2000, 520], [1000, 850, 560]],
+  lamia: [[-90, -110, 330]], // round the four squares
   thessaloniki: [[350, 60, 620], [150, -350, 520], [800, 150, 450], [1250, 1900, 420]], // the centre that was built again after the fire of 1917
 });
 
@@ -31,7 +32,7 @@ export function floors(b) {
 }
 
 // where those stand: inside the old walls, above the streets that burned in 1917
-const HILL = here({ athens: null, thessaloniki: [60, -620, 1900, -1420] });
+const HILL = here({ athens: null, lamia: null, thessaloniki: [60, -620, 1900, -1420] });
 
 /** x, z: where the house stands. Of all others than blocks of flats only the timber ones have an age. */
 export function age(b, x, z) {

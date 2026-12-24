@@ -2,6 +2,7 @@
 // places everybody knows by name, what the ground really looks like where the height data is wrong. tools/build-map.mjs asks, once, for CITY.
 import * as G from './geo.mjs';
 import { here } from './cities.mjs';
+import { ORANGE, PLANE } from './streets.mjs';
 
 const near = (lon, lat, r) => { const x = G.toX(lon), z = G.toZ(lat); return (cx, cz) => Math.hypot(cx - x, cz - z) < r; };
 const round = (x, z, r) => (cx, cz) => Math.hypot(cx - x, cz - z) < r;
@@ -143,4 +144,74 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// The old town: under the castle, where Agioi Theodoroi, Agios Nikolaos and Panagia Archontiki are, and as far down as the cathedral. Lanes, steps, two floors, tiled roofs
+const UNDER = [[-130, -330], [-20, -290], [80, -260], [230, -240], [400, -290], [450, -420], [330, -520], [240, -500], [130, -440], [60, -450], [20, -560], [-70, -480]];
+
+const CASTLE = [[111, -597], [94, -531], [84, -529], [65, -469], [84, -457], [116, -446], [150, -450], [190, -464], [216, -494], [236, -520], [203, -532], [176, -568], [149, -598]]; // inside its walls
+
+const lamia = {
+  // the old planes that give Laou its shade, and the orange trees of Eleftherias; the data has none of them
+  trees: [...[[-36, -245], [-26, -243], [-13, -247], [-10, -217], [1, -237], [-1, -214], [-38, -224], [-25, -217]].map((p) => [...p, PLANE]), ...[[-158, -262], [-157, -246], [-155, -230], [-153, -214], [-151, -198], [-114, -262], [-112, -246], [-110, -230], [-108, -214], [-106, -198]].map((p) => [...p, ORANGE])],
+  ground(heights) {
+    // the castle stands on a flat top; the data, taken from far away, has it round. Inside the walls nothing slopes much, and the rock falls off right outside
+    const wall = CASTLE, top = G.makeHeight(heights)(150, -530);
+    mould(heights, (x, z, h) => {
+      const d = Math.min(...wall.map((a, i) => { const b = wall[(i + 1) % wall.length], u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / (u * u + v * v))); return Math.hypot(a[0] + u * t - x, a[1] + v * t - z); }));
+      if (G.pointInRing(x, z, wall)) return h + (Math.max(h, top - 5) - h) * 0.7;
+      if (d < 14 && h > top - 22) return h + 0.35 * Math.max(0, top - 5 - h) * (1 - d / 14);
+    });
+  },
+  roofs: 0.5,
+  walls: 9.4, // the castle: up to 13 m at its north-western corner
+  gates: [[224.6, -503.9, 2.9], [150.3, -594.8, 3]], // x, z, half as wide: the Iron Gate to the south-east, and the one to the north-east
+  count: true, // of 10,000 houses the data has a number for 100
+  peaks: { Parkou: [22.4336, 38.8996], Laou: [22.4334, 38.9017], Castle: [22.4353, 38.9044], 'Agios Loukas': [22.4270, 38.9012], station: [22.4347, 38.8962] },
+  skip: null,
+  // what the data has no area for: two of the squares, and the ground inside the castle
+  areas: [
+    [{ highway: 'pedestrian', area: 'yes', name: 'Πλατεία Πάρκου' }, [[-29, 4], [22, -3], [24, 12], [21, 38], [23, 54], [-17, 48], [-23, 42]]],
+    [{ highway: 'pedestrian', area: 'yes', name: 'Πλατεία Διάκου' }, [[-211, 6], [-190, 6], [-188, 34], [-207, 34]]],
+    [{ landuse: 'grass' }, CASTLE],
+  ],
+  gone: /^w(1332440239|1332440240)$/, // the pergolas of the cafes on Parkou, which are no houses
+  old: (x, z) => G.pointInRing(x, z, UNDER),
+  low: round(150, -530, 95), // in the castle
+  grand: () => false,
+  rich: /Τράπεζα της Ελλάδος|Εθνική Τράπεζα/,
+  // five and six floors round the squares and down to the station, two to four on the hills and out in the plain
+  floors(x, z, n, r) {
+    const d = Math.hypot(x, (z + 40) * 0.85);
+    return [1.8 + 3.3 * Math.max(0, 1 - d / 1100) + 1.1 * n + (r - 0.5) * 1.8, d < 700 ? 7 : 5];
+  },
+  famous: [
+    ['Πλατεία Πάρκου', '', 'στην πλατεία Πάρκου', 'Parkou Square', [38.8994, 22.4336]],
+    ['Πλατεία Λαού', '', 'στην πλατεία Λαού', 'Laou Square', [38.9017, 22.4334]],
+    ['Πλατεία Διάκου', '', 'στην πλατεία Διάκου', 'Diakou Square', [38.8998, 22.4313]],
+    ['Πλατεία Ελευθερίας', '', 'στην πλατεία Ελευθερίας', 'Eleftherias Square', [38.9016, 22.4320]],
+    ['Κάστρο της Λαμίας', '', 'στο Κάστρο', 'the Castle', [38.9044, 22.4353]],
+    ['Άγιος Λουκάς', 'neighbourhood', 'στον Άγιο Λουκά', 'Agios Loukas hill', [38.9004, 22.4276]],
+    ['Λαμία', 'station', 'στον σιδηροδρομικό σταθμό', 'the railway station', [38.8962, 22.4347]],
+    ['ΚΤΕΛ - Σταθμός Υπεραστικών Λεωφορείων Νομού Φθιώτιδας', '', 'στα ΚΤΕΛ', 'the intercity bus station'],
+    ['Δικαστικό Μέγαρο Λαμίας', '', 'στα δικαστήρια', 'the law courts'],
+    ['ΔΗΜΟΤΙΚΟ ΘΕΑΤΡΟ', '', 'στο Δημοτικό Θέατρο', 'the Municipal Theatre'],
+    ['Δημοτικό Αθλητικό Κέντρο Λαμίας', '', 'στο γήπεδο του ΠΑΣ Λαμία', 'the football ground of PAS Lamia', [38.9098, 22.4310]],
+    ['ΧΑΛΚΙΟΠΟΥΛΕΙΟ ΚΛΕΙΣΤΟ ΓΥΜΝΑΣΤΗΡΙΟ', '', 'στο Χαλκιοπούλειο, στο κλειστό', 'the Chalkiopouleio sports hall'],
+    ['Μουσείο Εθνικής Αντίστασης', 'museum', 'στο Μουσείο Εθνικής Αντίστασης', 'the National Resistance Museum'],
+    ['Άγιος Δημήτριος', '', 'στον Άγιο Δημήτριο', 'Agios Dimitrios church', [38.8981, 22.4366]],
+    ['ΠΑΝΑΓΙΑ ΔΕΣΠΟΙΝΑ', '', 'στην Παναγία Δέσποινα', 'Panagia Despoina church'],
+    ['ΠΑΝΑΓΙΑ ΑΡΧΟΝΤΙΚΗ', '', 'στην Παναγία Αρχοντική', 'Panagia Archontiki church'],
+    ['ΑΓΙΑ ΣΟΦΙΑ', '', 'στην Αγία Σοφία', 'Agia Sofia church'],
+    ['Παγκράτι', '', 'στο Παγκράτι', 'Pangrati', [38.8905, 22.4267]],
+    ['Νέα Άμπλιανη', '', 'στη Νέα Άμπλιανη', 'Nea Ampliani'],
+    ['Νεάπολη', '', 'στη Νεάπολη', 'Neapoli', [38.8921, 22.4136]],
+    ['Καλύβια', '', 'στα Καλύβια', 'Kalyvia', [38.8897, 22.4062]],
+    ['Πλατεία Ροδίτσας', '', 'στη Ροδίτσα', 'Roditsa', [38.8900, 22.4610]],
+    ['Νέα Μαγνησία', '', 'στη Νέα Μαγνησία', 'Nea Magnisia', [38.9010, 22.4585]],
+    ['Αφανός', '', 'στον Αφανό', 'Afanos'],
+    ['Αμφιθέα', '', 'στην Αμφιθέα', 'Amfithea', [38.9141, 22.4322]],
+    ['Νέα Ιωνία', '', 'στη Νέα Ιωνία', 'Nea Ionia', [38.9093, 22.4253]],
+    ['Γαλανέικα', '', 'στα Γαλανέικα', 'Galaneika'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, lamia });

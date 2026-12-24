@@ -24,6 +24,18 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  lamia: {
+    id: 'lamia', el: 'Λαμία', in: 'στη Λαμία', the: 'η Λαμία', of: 'της Λαμίας', real: 'στην αληθινή Λαμία', en: 'Lamia',
+    lat: 38.8996, lon: 22.4336, // Parkou Square
+    x0: -2750, z0: -2500, ncx: 22, ncz: 19,
+    map: 'map-lamia', raw: 'data/lamia',
+    relation: 1900376, box: { s: 38.8750, w: 22.3990, n: 38.9250, e: 22.4680 },
+    around: { s: 38.55, w: 21.95, n: 39.20, e: 22.95 }, peak: 2500,
+    start: [25, -20, /Καποδιστρίου|Λεωνίδου/],
+    picture: { x: -2750, z: -2850, size: 5500 },
+    lights: 47500,
+    overture: true, // most of its houses are from there: tools/overture.mjs
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */
