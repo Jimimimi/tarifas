@@ -52,6 +52,14 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], larissa: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, στον Πηνειό κάναμε μπάνιο. Στο Αλκαζάρ.', 'In my day, my child, we swam in the Pineios. At Alkazar.'], ['Τώρα ούτε οι πάπιες δεν μπαίνουν χωρίς σκέψη.', 'Now even the ducks think twice.']] },
+    { id: 'heat', say: [['Λένε ότι έχουμε ζέστη εδώ. Εμείς το λέμε απλώς Ιούλιο.', 'They say it gets hot here. We just call it July.']], ask: [
+      [['Πέρσι έψησα αυγό στο καπό.', 'Last year I fried an egg on the bonnet.'], [['Μόνο ένα; Δροσιά είχε.', 'Only one? It must have been cool.']], 1],
+      [['Έχω κλιματισμό.', 'I have air conditioning.'], [['Τότε πάρτε τον μακρύ δρόμο.', 'Then take the long way.']], 1]] },
+    { id: 'coffee', say: [['Πάω για έναν καφέ. Θα γυρίσω το βράδυ.', "I'm going for a coffee. I'll be back tonight."]], ask: [
+      [['Έναν μόνο;', 'Just the one?'], [['Έναν. Εδώ τον πίνουμε σωστά, με τις ώρες.', 'One. We drink it properly here, by the hour.']], 1],
+      [['Και η δουλειά;', 'And work?'], [['Αυτή είναι η δουλειά. Όλα στον καφέ κλείνονται.', 'That is work. Everything here is settled over coffee.']], 1]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +113,14 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], larissa: [
+    { id: 'theatre', when: near(/Ancient Theatre/, 260), say: [['Το αρχαίο θέατρο, δέκα χιλιάδες θέσεις. Και από πάνω του, κάποτε, πολυκατοικίες.', 'The ancient theatre: ten thousand seats. And on top of it, once, blocks of flats.'], ['Οι καλύτερες θέσεις ήταν στο υπόγειο.', 'The best seats were in the basement.']] },
+    { id: 'frourio', when: near(/Frourio|Bezesteni|Achillios/, 260), say: [['Το Φρούριο είναι το βουνό μας. Μη γελάτε. Λαχανιάζεις λίγο.', 'Frourio is our mountain. Do not laugh. You do get a little out of breath.']] },
+    { id: 'alkazar', when: near(/Alkazar|Alcazar/, 330), say: [['Το Αλκαζάρ, βλέπετε. Το ογδόντα οκτώ εδώ μέσα πήραμε το πρωτάθλημα.', 'That is Alkazar. In eighty-eight we won the championship there.'], ['Ακόμα δεν έχω συνέλθει.', 'I still have not recovered.']] },
+    { id: 'hippocrates', when: near(/Hippocrates/, 300), say: [['Εδώ είναι ο Ιπποκράτης. Ο πατέρας της Ιατρικής.', 'Hippocrates is here. The father of medicine.'], ['Ραντεβού δεν δίνει, αλλά ούτε και ο δικός μου γιατρός.', 'He gives no appointments, but then neither does my own doctor.']] },
+    { id: 'square', when: near(/Central Square|Tachydromeiou|Post Office/, 260), say: [['Εδώ στο κέντρο, βλέπετε, όλα πεζόδρομοι. Οι μισοί κάθονται και οι άλλοι μισοί τους κοιτάνε.', 'Here in the centre it is all for walkers, you see. Half of them sit, and the other half look at them.']] },
+    { id: 'mill', when: near(/Mill/, 300), say: [['Ο Μύλος του Παππά άλεθε στάρι. Τώρα έχει θέατρο. Πάλι σκόνη σηκώνουν.', 'The Pappas Mill used to grind wheat. Now it is a theatre. They still raise dust.']] },
+    { id: 'arena', when: near(/AEL|Arena/, 450), say: [['Η ΑΕΛ δεν είναι ομάδα, είναι συγγενής. Μας στενοχωρεί, αλλά τι να κάνεις, δικός μας είναι.', 'AEL is not a team, it is a relative. It breaks our hearts, but what can you do, it is family.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +136,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], larissa: [
+    { id: 't1', say: [['Συγγνώμη, πού είναι η θάλασσα;', 'Excuse me, where is the sea?']], ask: [
+      [['Στον Βόλο. Μην το πείτε δυνατά.', 'In Volos. Do not say it out loud.'], [['Κατάλαβα. Ψιθυρίζω.', 'I understand. I am whispering.']], 1],
+      [['Έχουμε ποτάμι. Και καφέ.', 'We have a river. And coffee.'], [['Με πείσατε από τον καφέ.', 'You had me at coffee.']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

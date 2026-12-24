@@ -76,7 +76,8 @@ function stitch(parts) {
   return rings;
 }
 const boundaryRel = JSON.parse(fs.readFileSync(path.join(RAW, 'boundary.json'), 'utf8')).elements[0];
-const boundary = stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
+// a municipality may reach far into the fields: then the town says where it ends itself
+const boundary = TOWN.limits || stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
   .sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)))[0];
 log('municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
 
@@ -101,10 +102,11 @@ function demAt(lon, lat) {
   const i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j;
   return (get(i, j) * (1 - u) + get(i + 1, j) * u) * (1 - v) + (get(i, j + 1) * (1 - u) + get(i + 1, j + 1) * u) * v;
 }
+const LEVEL = TOWN.level || 0; // metres above the sea that count as nothing here: a town on a river has its water there
 const N = G.HNX * G.HNZ;
 const raw = new Float32Array(N);
 for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL));
+  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL)) - LEVEL;
 function blur(src, sigma) {
   const r = Math.ceil(sigma * 3);
   const k = [];
@@ -530,7 +532,7 @@ for (const e of els.values()) {
   if (/^(park|garden|playground)$/.test(t.leisure) || /^(grass|village_green|recreation_ground|cemetery|meadow)$/.test(t.landuse)) kind = 1;
   if (/^(wood|scrub)$/.test(t.natural) || t.landuse === 'forest') kind = 2;
   if (/^(pitch)$/.test(t.leisure)) kind = 3;
-  if (t.natural === 'water') kind = 4;
+  if (t.natural === 'water' && !(TOWN.river && t.name === TOWN.river)) kind = 4;
   if (t.natural === 'bare_rock') kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
   if (!kind || t.building) continue;
@@ -640,7 +642,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
       if (!t) continue;
       const o = ((py & 255) * 256 + (px & 255)) * 4;
       const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
-      far[j * n + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h)); // anything higher is a data void
+      far[j * n + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h - LEVEL)); // anything higher is a data void
     }
   fs.writeFileSync(path.join(OUT, 'backdrop.bin'), Buffer.from(far.buffer));
 }

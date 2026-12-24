@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  larissa: {
+    id: 'larissa', el: 'Λάρισα', in: 'στη Λάρισα', the: 'η Λάρισα', of: 'της Λάρισας', real: 'στην αληθινή Λάρισα', en: 'Larissa',
+    lat: 39.6383, lon: 22.4160, // the central square, Michail Sapka
+    x0: -2250, z0: -2000, ncx: 18, ncz: 19, // what lies inside its ring road, and the quarters just beyond
+    map: 'map-larissa', raw: 'data/larissa',
+    relation: 15569347, box: { s: 39.6127, w: 22.3890, n: 39.6570, e: 22.4430 },
+    around: { s: 39.35, w: 22.02, n: 39.93, e: 22.81 }, peak: 3000, // Olympus and Kissavos stand at the edge of the plain
+    start: [0, -52, /^Κύπρου$/], // along the top of the square
+    picture: { x: -2450, z: -2050, size: 4900 },
+    lights: 10000,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */
