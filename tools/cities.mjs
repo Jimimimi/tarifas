@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  chania: {
+    id: 'chania', el: 'Χανιά', in: 'στα Χανιά', the: 'τα Χανιά', of: 'των Χανίων', real: 'στα αληθινά Χανιά', en: 'Chania',
+    lat: 35.5140, lon: 24.0205, // the covered market, between the old town and the new
+    x0: -2250, z0: -1500, ncx: 20, ncz: 14,
+    map: 'map-chania', raw: 'data/chania',
+    relation: 0, box: { s: 35.4940, w: 23.9940, n: 35.5290, e: 24.0520 },
+    around: { s: 35.20, w: 23.50, n: 35.72, e: 24.55 }, peak: 2500, // the White Mountains
+    start: [0, 60, /Χατζημιχάλη Γιάνναρη/],
+    picture: { x: -2300, z: -2000, size: 5000 },
+    lights: 40000,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

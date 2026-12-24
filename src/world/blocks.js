@@ -11,6 +11,7 @@ export const TIMBER = 4; // an old house of the upper town of Thessaloniki: a wo
 const EARLY = here({
   athens: [[80, -1150, 620], [820, -420, 620], [560, -2650, 700], [-150, -2000, 520], [1000, 850, 560]],
   thessaloniki: [[350, 60, 620], [150, -350, 520], [800, 150, 450], [1250, 1900, 420]], // the centre that was built again after the fire of 1917
+  chania: [], // houses, until the concrete came
 });
 
 /** Floor to floor, in metres. */
