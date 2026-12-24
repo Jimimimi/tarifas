@@ -105,7 +105,7 @@ function crag({ ring, top, wall, reach, tone }, H, walls) {
   return g;
 }
 
-const solid = (city, w) => city.rocks.insert(Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3]), w);
+export const solid = (city, w) => city.rocks.insert(Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3]), w);
 /** What the car cannot drive into, apart from the houses: first of all those buildings that the map's own outlines leave open. */
 export function addSolid(city, modelled) {
   city.rocks = new Hash(12);
