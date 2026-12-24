@@ -52,6 +52,13 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], volos: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, το τρενάκι περνούσε μέσα από την πόλη και πήγαινε στο Πήλιο.', 'In my day, my child, the little train ran right through town and up to Pelion.'], ['Τόσο αργά, που κατεβαίναμε, κόβαμε σύκα και ξανανεβαίναμε.', 'So slowly that we got off, picked figs and got on again.']] },
+    { id: 'tsipouro', say: [['Τσίπουρο με γλυκάνισο ή χωρίς; Προσέξτε τι θα πείτε.', 'Tsipouro with aniseed or without? Careful what you answer.']], ask: [
+      [['Χωρίς. Να καταλαβαίνω τι πίνω.', 'Without. So that I know what I am drinking.'], [['Μάλιστα. Άνθρωπος με αρχές.', 'I see. A person of principle.']], 1],
+      [['Με γλυκάνισο. Αλλά τώρα οδηγώ.', "With. But I'm driving now."], [['Σωστός. Θα το πιω εγώ και για τους δυο μας.', "Quite right. I'll drink it for both of us."]], 1]] },
+    { id: 'mezes', say: [['Στα τσιπουράδικα δεν παραγγέλνεις φαγητό. Παραγγέλνεις τσίπουρο και έρχεται ό,τι θέλει η θάλασσα.', 'In a tsipouro place you do not order food. You order tsipouro, and whatever the sea feels like comes with it.'], ['Μια φορά ήρθε αστακός. Ακόμα το συζητάμε.', 'Once it was a lobster. We still talk about it.']] },
+    { id: 'bikes', say: [['Εδώ είναι ίσιωμα, όλοι πάμε με ποδήλατο. Εγώ σήμερα έχω λάστιχο.', 'It is flat here, we all go by bicycle. Today I have a puncture.']] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -77,7 +84,7 @@ export const TALKS = [
     [['Ανοίξτε το παράθυρο.', 'Open the window.'], [['Μπαίνει πιο ζεστό από μέσα!', "It's even hotter coming in!"]], 0]] },
   { id: 'morning', when: (c) => c.hour > 5 && c.hour < 11, say: [['Πρωί πρωί, και ήδη άργησα.', 'First thing in the morning, and I am already late.'], ['Το αφεντικό μου ξέρει πλέον όλες τις δικαιολογίες.', 'By now my boss knows every excuse.']] },
   { id: 'sunset', when: (c) => c.hour > 17.5 && c.hour < 20.5 && c.rain < 0.05, say: [['Κοιτάξτε φως! Γι’ αυτό το φως ερχόταν ο κόσμος με τα πλοία.', 'Look at that light! People used to come by ship for this light.']] },
-  { id: 'night1', when: (c) => c.hour > 22 || c.hour < 5, say: [[`Τέτοια ώρα ${CITY.the} είναι πιο όμορφη. Δεν φαίνονται οι κεραίες.`, `${CITY.en} is prettier at this hour. You can't see the antennas.`]] },
+  { id: 'night1', when: (c) => c.hour > 22 || c.hour < 5, say: [[`Τέτοια ώρα ${CITY.the} είναι πιο ${CITY.fair || 'όμορφη'}. Δεν φαίνονται οι κεραίες.`, `${CITY.en} is prettier at this hour. You can't see the antennas.`]] },
   { id: 'night2', when: (c) => c.hour > 23 || c.hour < 5, say: [['Μόλις σχόλασα. Νοσοκόμος, διπλοβάρδια.', 'I just got off work. Nurse, double shift.']], ask: [
     [['Ξεκουραστείτε, σας πάω ήσυχα.', "Rest, I'll drive gently."], [['Αν αποκοιμηθώ, ξυπνήστε με στην πόρτα.', 'If I fall asleep, wake me at the door.']], 1],
     [['Κι εγώ διπλοβάρδια κάνω.', "I'm on a double shift too."], [['Τότε κουβεντιάστε μου, να μην κοιμηθούμε κι οι δύο.', 'Then talk to me, so we do not both fall asleep.']], 1]] },
@@ -105,6 +112,15 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], volos: [
+    { id: 'argo', when: near(/Argo\b/, 280), say: [['Η Αργώ! Με πενήντα κουπιά έφτασαν στη Γεωργία. Χωρίς GPS κι αυτοί.', 'The Argo! With fifty oars they got as far as Georgia. No GPS either.'], ['Βέβαια ο Ηρακλής ξέμεινε στον δρόμο.', 'Mind you, they did leave Hercules behind on the way.']] },
+    { id: 'papastratos', when: near(/University/, 260), say: [['Εδώ μέσα διάλεγαν καπνά. Τώρα διαλέγουν μαθήματα.', 'They used to sort tobacco in here. Now they sort out their courses.'], ['Η γιαγιά μου δούλευε στα καπνά. Έλεγε ότι τα καπνά ήταν πιο ήσυχα.', 'My grandmother worked with the tobacco. She said the tobacco was quieter.']] },
+    { id: 'konstantinos', when: near(/Agios Konstantinos/, 260), say: [['Παντρεύτηκα στον Άγιο Κωνσταντίνο, πάνω στο κύμα. Φύσαγε, και το πέπλο έφτασε στη Σκιάθο.', 'I got married at Agios Konstantinos, right by the waves. It was windy, and the veil got as far as Skiathos.']] },
+    { id: 'station', when: near(/railway station/, 300), say: [['Τον σταθμό τον έφτιαξε ο πατέρας του Ντε Κίρικο. Ο γιος μετά ζωγράφιζε τρένα και ρολόγια.', "De Chirico's father built this station. The son went on to paint trains and clocks."], ['Στους πίνακες τα τρένα έρχονται πάντα στην ώρα τους.', 'In the paintings the trains are always on time.']] },
+    { id: 'palia', old: true, when: near(/Palia|Tsalapatas/, 350), say: [['Στα Παλιά γεννήθηκα. Μηχανουργεία, αλευρόμυλοι, κεραμοποιείο. Κάθε πρωί ξυπνούσαμε με τη σειρήνα.', 'I was born in Palia. Machine shops, flour mills, the tile works. Every morning the siren woke us.'], ['Τώρα ξυπνάω μόνος μου, στις πέντε. Δεν ξέρω γιατί.', 'Now I wake up by myself, at five. I do not know why.']] },
+    { id: 'ionia', when: near(/Nea Ionia|Panthessaliko/, 600), say: [['Στη Νέα Ιωνία οι παππούδες μας ήρθαν από τη Σμύρνη με μια βαλίτσα.', 'Our grandparents came to Nea Ionia from Smyrna with one suitcase.'], ['Μισή ρούχα, μισή συνταγές.', 'Half clothes, half recipes.']] },
+    { id: 'port', when: near(/the port/, 320), say: [['Από εδώ φεύγει το πλοίο για Σκιάθο, Σκόπελο, Αλόννησο. Κάθε φορά λέω να μπω.', 'The boat for Skiathos, Skopelos and Alonnisos leaves from here. Every time I think of getting on.'], ['Και κάθε φορά έχω αφήσει τον θερμοσίφωνα.', 'And every time I have left the boiler on.']] },
+    { id: 'anavros', when: near(/Anavros/, 450), say: [['Στον Άναυρο έχασε ο Ιάσονας το ένα σανδάλι. Τρεις χιλιάδες χρόνια, και δεν το έχει βρει κανείς.', 'Jason lost one of his sandals in the Anavros. Three thousand years, and nobody has found it.'], ['Εγώ βρήκα μια παντόφλα. Λέτε;', 'I once found a slipper. Do you think…?']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +136,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], volos: [
+    { id: 't1', say: [['Συγγνώμη, το ξύλινο πλοίο στην παραλία… φεύγει για Σκιάθο;', 'Excuse me, the wooden ship on the seafront… does it leave for Skiathos?']], ask: [
+      [['Για Κολχίδα. Έχει μια μικρή καθυστέρηση.', 'For Colchis. It is running a little late.'], [['Πόσο μικρή;', 'How little?']], 1],
+      [['Μόνο αν τραβήξετε κουπί.', 'Only if you row.'], [['Στο πλοίο που ήρθαμε, ούτε καφέ δεν είχε. Το σκέφτομαι.', "The boat we came on didn't even have coffee. I'm thinking about it."]], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

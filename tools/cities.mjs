@@ -24,6 +24,19 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  volos: {
+    id: 'volos', el: 'Βόλος', in: 'στον Βόλο', the: 'ο Βόλος', of: 'του Βόλου', real: 'στον αληθινό Βόλο', en: 'Volos', fair: 'όμορφος',
+    lat: 39.3600, lon: 22.9470, // the promenade of Argonafton
+    x0: -3250, z0: -3750, ncx: 25, ncz: 23,
+    map: 'map-volos', raw: 'data/volos',
+    relation: 2242283, box: { s: 39.3410, w: 22.9080, n: 39.3945, e: 22.9828 },
+    around: { s: 39.08, w: 22.59, n: 39.64, e: 23.31 }, peak: 2000, // Pelion is 1,624 m, Ossa 1,978
+    start: [420, 230, /Δημητριάδος/],
+    picture: { x: -3350, z: -4100, size: 6500 },
+    credit: 'Overture Maps Foundation, Microsoft', // most of its houses, see tools/more-houses.mjs
+    far: [0x8c8a68, 0x66704a, 0x57653f], // Pelion is green to its top
+    lights: 12500,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

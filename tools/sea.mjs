@@ -68,7 +68,8 @@ export function shore({ els, P, log }) {
     part: (x0, z0, x1, z1) => op('ctIntersection', water, [turned(toC([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]))]),
     /** Blurs heights without letting the sea pull the shore down. */
     blur: (blur) => (src, sigma) => { const a = blur(src.map((v, k) => v * dry[k]), sigma), b = blur(dry, sigma); return a.map((v, k) => (b[k] > 1e-4 ? v / b[k] : 0)); },
-    /** The bottom of the sea, and a shore that rises from the quay no faster than a front does: trees and towers along it lift the data. */
+    /** The bottom of the sea, and a shore that rises from the quay no faster than a front does: trees and towers along it lift the data.
+     *  Where TOWN.steep(x, z) says so, from 0 to 1, a hill stands right at the water and keeps its slope. */
     settle(heights) {
       // metres to the nearest point that is on the other side of the coast
       const far = new Float32Array(heights.length).fill(1e9), D = Math.SQRT2 * G.CELL, S = G.CELL;
@@ -80,8 +81,8 @@ export function shore({ els, P, log }) {
       for (let j = 0; j < G.HNZ; j++) for (let i = 0; i < G.HNX; i++) look(i, j, -1, 0, S), look(i, j, 0, -1, S), look(i, j, -1, -1, D), look(i, j, 1, -1, D);
       for (let j = G.HNZ - 1; j >= 0; j--) for (let i = G.HNX - 1; i >= 0; i--) look(i, j, 1, 0, S), look(i, j, 0, 1, S), look(i, j, 1, 1, D), look(i, j, -1, 1, D);
       heights.forEach((h, k) => {
-        const d = far[k];
-        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
+        const d = far[k], steep = TOWN.steep?.(G.X0 + (k % G.HNX) * G.CELL, G.Z0 + Math.floor(k / G.HNX) * G.CELL) || 0;
+        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06 + steep * d * 0.8));
       });
     },
   };

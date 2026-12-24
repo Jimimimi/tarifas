@@ -76,8 +76,27 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  volos: {
+    greek: [
+      { id: 'vo-fleece', el: 'Το χρυσόμαλλο δέρας το έφερε ο Ιάσονας εδώ. Και μετά; Ποιος το έχει;', en: 'Jason brought the Golden Fleece back here. And then? Who has it now?', go: ['Το έχει μια κυρία στα Παλιά, και το στρώνει…', 'A lady in the old quarter has it, and she uses it…'] },
+      { id: 'vo-argo', el: 'Η Αργώ τα βράδια, λένε, δεν είναι στη θέση της. Πού πάει;', en: 'They say that at night the Argo is not where it should be. Where does it go?', go: ['Την είδα στις τέσσερις το πρωί να…', 'I saw it at four in the morning…'] },
+      { id: 'vo-tsipouro', el: 'Τσίπουρο με γλυκάνισο ή χωρίς; Ποιος έβαλε πρώτος τον γλυκάνισο, και τι ήθελε να κρύψει;', en: 'Tsipouro with aniseed or without? Who put the aniseed in first, and what were they trying to hide?', go: ['Έγινε σε ένα καζάνι, μια νύχτα που…', 'It happened at a still, one night when…'] },
+      { id: 'vo-meze', el: 'Στο εικοστό πέμπτο τσίπουρο, λένε, φέρνουν έναν μεζέ που δεν τον έχει περιγράψει κανείς. Τι είναι;', en: 'With the twenty-fifth tsipouro, they say, comes a dish that nobody has ever described. What is it?', go: ['Ένας μόνο τον έφαγε και γύρισε, και μου είπε…', 'Only one man ate it and came back, and he told me…'] },
+      { id: 'vo-centaurs', el: 'Στο Πήλιο ζούσαν Κένταυροι. Εξαφανίστηκαν έτσι, στα καλά καθούμενα;', en: 'There used to be Centaurs on Pelion. Did they really just vanish one day?', go: ['Κατεβαίνουν ακόμα, τις καθημερινές, και…', 'They still come down, on weekdays, and…'] },
+      { id: 'vo-train', el: 'Το τρενάκι του Πηλίου έχει γραμμή εξήντα πόντους. Γιατί τόσο στενή; Τι ήθελαν να μη χωράει;', en: 'The little Pelion train runs on a track sixty centimetres wide. Why so narrow? What was not supposed to fit?', go: ['Ο μηχανικός το ήξερε, γιατί είχε δει…', 'The engineer knew, because he had seen…'] },
+      { id: 'vo-chirico', el: 'Ο Ντε Κίρικο γεννήθηκε εδώ, και ζωγράφιζε άδειες πλατείες. Πού είδε άδεια πλατεία στον Βόλο;', en: 'De Chirico was born here, and he painted empty squares. Where did he ever see an empty square in Volos?', go: ['Μεσημέρι Αυγούστου, και όλοι ήταν…', 'It was noon in August, and everybody was…'] },
+      { id: 'vo-snow', el: 'Το ίδιο πρωί σκι στο Πήλιο και μπάνιο στον Παγασητικό. Το έχει κάνει κανείς στ’ αλήθεια;', en: 'Skiing on Pelion and a swim in the gulf on the same morning. Has anyone really done it?', go: ['Εγώ τον πήγα, και φορούσε ακόμα…', 'I drove him, and he was still wearing…'] },
+      { id: 'vo-goritsa', el: 'Στη Γορίτσα, στη σπηλιά κάτω από τον λόφο, μέχρι πού φτάνει η τρύπα;', en: 'The cave under Goritsa hill: how far does that hole go?', go: ['Έριξαν μια γάτα, και βγήκε…', 'A cat went in, and it came out…'] },
+      { id: 'vo-love', el: 'Έχει γεννηθεί ποτέ κανένας έρωτας μέσα σε αυτό το ταξί;', en: 'Has anyone ever fallen in love in this cab?', go: ['Μπήκαν δύο άγνωστοι στον σταθμό, και μέχρι τον Άναυρο…', 'Two strangers got in at the station, and by Anavros…'] },
+    ],
+    tourist: [
+      { id: 'vo-e1', en: 'So the Argonauts left from here? Did they ever pay for the parking?', el: 'Από εδώ έφυγαν λοιπόν οι Αργοναύτες; Πλήρωσαν ποτέ το πάρκινγκ;', go: ['Χρωστάνε ακόμα, και κάθε χρόνο το λιμεναρχείο…', 'They still owe it, and every year the port office…'] },
+      { id: 'vo-e2', en: 'Someone told me there are half-horse people on that mountain. Is that true?', el: 'Μου είπαν ότι σε εκείνο το βουνό ζουν άνθρωποι μισοί άλογα. Αληθεύει;', go: ['Έχω πάει έναν στον γιατρό, και το δύσκολο ήταν…', 'I once drove one to the doctor, and the hard part was…'] },
+      { id: 'vo-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, volos: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

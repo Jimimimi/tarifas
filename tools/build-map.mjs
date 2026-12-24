@@ -219,7 +219,7 @@ for (const e of els.values()) {
   else if (/^(industrial|warehouse|garage|garages|hangar|shed|service|train_station)$/.test(b)) style = 3;
   else if (/^(office|commercial|hotel|retail)$/.test(b) || t.tourism === 'hotel' || t.office) style = 2;
   else if (/^(school|university|hospital|public|civic|government|museum|college)$/.test(b) || t.tourism === 'museum') style = 5;
-  const old = TOWN.old(cx, cz) || t.historic || (G.noise(cx, cz, 260, 5) > 0.62 && r1 < 0.35) || r1 < 0.045;
+  const old = TOWN.old(cx, cz) || t.historic || (!TOWN.rebuilt?.(cx, cz) && G.noise(cx, cz, 260, 5) > 0.62 && r1 < 0.35) || r1 < 0.045;
   if (style === 0 && old && area < 420) style = 1;
   // stone-fronted hotels, banks and offices of the old centre
   if (TOWN.rich.test(t.name || '') && area > 150) style = 7;
@@ -535,7 +535,7 @@ for (const e of els.values()) {
   if (t.landuse === 'cemetery') kind = 6;
   if (!kind || t.building) continue;
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
-  for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
+  for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind, few: e.id >= 9e12 }); // few trees on the land that tools/more-houses.mjs found empty
 }
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));

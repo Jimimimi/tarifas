@@ -143,4 +143,78 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// the plain between the harbour and the two torrents: a grid of 1882, built anew after the earthquakes of 1955
+const GRID = [[-450, -230], [-650, -560], [-600, -1000], [200, -1000], [1350, -150], [1430, 640], [1120, 640], [620, 330], [330, 200], [-100, -20]];
+// the same with the sea front and its promenade, down to the water
+const FRONT = [[-450, -230], [-650, -560], [-600, -1000], [200, -1000], [1350, -150], [1430, 640], [1120, 640], [870, 720], [330, 370], [-160, 90], [-420, -100]];
+// Palia, round the hill of the old castle: workshops and warehouses of stone, small houses
+const PALIA = [[-1160, -620], [-880, -640], [-700, -330], [-880, -190], [-1150, -260]];
+// the slopes of Pelion, from Anakasia to Alli Meria: houses of stone with a wooden floor on top
+const SLOPES = [[1750, -3750], [3000, -3750], [3000, -700], [2350, -900], [1950, -1900], [1750, -2300]];
+// sheds and factories: the industrial west, the harbour, the cotton mills of Nea Ionia
+const WORKS = [[[-3400, -1500], [-2000, -780], [-1330, -330], [-1700, 900], [-3400, 900]], [[-1330, -200], [-560, -200], [-560, 900], [-1700, 900]], [[-2450, -1950], [-1950, -1950], [-1950, -1200], [-2450, -1200]], [[-1270, -2000], [-800, -2050], [-750, -1700], [-1130, -1560]]];
+const inside = (list) => (x, z) => list.some((r) => G.pointInRing(x, z, r));
+
+const volos = {
+  sea: [[10712, 9500], [-697, 9500]], // out in the Pagasetic Gulf
+  // for tools/more-houses.mjs: OpenStreetMap has one house in fifteen here
+  works: inside(WORKS),
+  paved: inside([FRONT]), // no grass between its houses
+  clear: (x, z) => Math.hypot((x + 1352) / 95, (z + 3041) / 138) < 1, // the stands of the Panthessaliko, which volos.mjs builds
+  dense: (x, z) => G.pointInRing(x, z, GRID) && !any(round(205, -65, 48), round(-520, -385, 75), round(-505, -330, 60), round(-275, -435, 35), round(30, -420, 45))(x, z), // not on the squares
+  ground() {},
+  steep: (x) => Math.min(1, Math.max(0, (x - 1450) / 450)), // Goritsa comes down to the sea, and Pelion begins behind it
+  roofs: 0.45,
+  peaks: { Argonafton: [22.947, 39.3592], Goritsa: [22.9759, 39.3542], 'Agioi Theodoroi': [22.9352, 39.3645], Anakasia: [22.9755, 39.3816] },
+  skip: null,
+  old: inside([PALIA, SLOPES]),
+  rebuilt: inside([FRONT]), // flats since the earthquakes, and only here and there an old house
+  low: () => false,
+  // few of its mansions outlived 1955
+  grand: () => false,
+  rich: /Τράπεζα της Ελλάδος|Εξωραϊστική|Παλλάς|Αίγλη|Κέντρο Ντε Κίρικο|Δημοτικό Ωδείο/,
+  // five to seven floors on the sea front and in the shopping streets, three and four behind them, one and two in the quarters of the refugees and up the hill
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, SLOPES) || G.pointInRing(x, z, PALIA)) return [1.8 + 0.5 * n + (r - 0.5) * 1.2, 3];
+    // how far from the middle of the grid, which lies along the shore
+    const u = (x * 0.86 + z * 0.51) / 1150, v = (z * 0.86 - x * 0.51 + 160) / 900, d = Math.hypot(u - 0.2, v);
+    return [1.9 + 3.6 * Math.max(0, 1 - d / 1.35) + 1.1 * n + (r - 0.5) * 1.9, 7];
+  },
+  famous: [
+    ['Κτήριο Παπαστράτου', '', 'στο Πανεπιστήμιο, στου Παπαστράτου', 'the University, in the Papastratos building'],
+    ['Αγίων Κων/νου & Ελένης', '', 'στον Άγιο Κωνσταντίνο, στην παραλία', 'Agios Konstantinos church, on the seafront'],
+    ['Άγιος Νικόλαος', '', 'στον Άγιο Νικόλαο, στη μητρόπολη', 'Agios Nikolaos cathedral', [39.36063, 22.94944]],
+    ['Βόλος', 'station', 'στον σταθμό του τρένου', 'the railway station'],
+    ['Αργώ', '', 'στην Αργώ, στην παραλία', 'the Argo, on the seafront', [39.35984, 22.94496]],
+    ['Volos Port', '', 'στο λιμάνι, στα πλοία για Σποράδες', 'the port, by the boats to the Sporades', [39.35720, 22.94322], [39.36135, 22.94085]],
+    ['ΚΤΕΛ - Σταθμός Υπεραστικών Λεωφορείων Νομού Μαγνησίας', '', 'στα ΚΤΕΛ', 'the bus station'],
+    ['Δημοτικό Θέατρο Βαγγέλης Παπαθανασίου', '', 'στο Δημοτικό Θέατρο, στο Δημαρχείο', 'the Municipal Theatre, by the Town Hall'],
+    ['Γενικό Νοσοκομείο Βόλου "Αχιλλοπούλειο"', '', 'στο Αχιλλοπούλειο, στο νοσοκομείο', 'Achillopouleio Hospital'],
+    ['Αρχαιολογικό Μουσείο Βόλου', '', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum', [39.35135, 22.96030]],
+    ['Πάρκο Αναύρου', '', 'στον Άναυρο, στο πάρκο', 'Anavros park'],
+    ['Συγκρότημα Τσαλαπάτα', '', 'στα Παλιά, στου Τσαλαπάτα', 'the Tsalapatas brickworks, in Palia'],
+    ['Ι.Ν. Αγίων Θεοδώρων', '', 'στα Παλιά, στους Αγίους Θεοδώρους', 'Agioi Theodoroi, in Palia'],
+    ['Μουσείο Πόλης Βόλου', 'museum', 'στο Μουσείο της Πόλης', 'the City Museum'],
+    ['Δικαστικό Μέγαρο', '', 'στα δικαστήρια', 'the law courts'],
+    ['Domotel Xenia', '', 'στο Ξενία', 'the Xenia hotel', [39.35312, 22.95712]],
+    ['Ciné Αχίλλειον', '', 'στο Αχίλλειον', 'the Achilleion cinema'],
+    ['Εξωραϊστική Λέσχη', '', 'στην Εξωραϊστική', 'the Exoraistiki Club'],
+    ['Κίτρινη Αποθήκη', '', 'στην Κίτρινη Αποθήκη', 'the Yellow Warehouse'],
+    ['Πλατεία Ελευθερίας', '', 'στην πλατεία Ελευθερίας', 'Eleftherias Square'],
+    ['Μεταμόρφωση του Σωτήρος', '', 'στη Μεταμόρφωση', 'Metamorfosi church'],
+    ['Ανάληψη', '', 'στην Ανάληψη', 'Analipsi church', [39.36435, 22.95400]],
+    ['Αγία Τριάδα', '', 'στην Αγία Τριάδα', 'Agia Triada church', [39.35205, 22.95946]],
+    ['Εκθεσιακό Κέντρο Βόλου', '', 'στο Εκθεσιακό Κέντρο', 'the Exhibition Centre'],
+    ['Τμήμα Πολιτικών Μηχανικών', '', 'στην Πολυτεχνική Σχολή, στο Πεδίον του Άρεως', 'the School of Engineering'],
+    ['Πανθεσσαλικό Στάδιο', '', 'στο Πανθεσσαλικό Στάδιο', 'the Panthessaliko Stadium'],
+    ['"Τάκης Συνετόπουλος"', 'stadium', 'στο γήπεδο στη Νέα Δημητριάδα', 'the stadium in Nea Dimitriada'],
+    ['Παλιό Δημαρχείο', '', 'στη Νέα Ιωνία, στο παλιό Δημαρχείο', 'Nea Ionia, by the old Town Hall'],
+    ['Ευαγγελίστρια', '', 'στην Ευαγγελίστρια, στη Νέα Ιωνία', 'Evangelistria church, in Nea Ionia'],
+    ['Μουσείο Θεόφιλου (οικία Κοντού)', 'museum', 'στην Ανακασιά, στο Μουσείο Θεόφιλου', 'the Theofilos Museum, in Anakasia'],
+    ['Panagia Tripa', '', 'στην Παναγία Τρύπα, κάτω από τη Γορίτσα', 'Panagia Trypa, under Goritsa hill'],
+    ['Αγία Παρασκευή', '', 'στην Αγία Παρασκευή', 'Agia Paraskevi', [39.37953, 22.95979]],
+    ['Πάρκο Χιλιαδούς', '', 'στη Χιλιαδού', 'Chiliadou park'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, volos });

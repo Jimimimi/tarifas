@@ -10,7 +10,7 @@ const moments = Object.keys(MOMENTS) as [string, ...string[]];
 const Found = z.object({ questions: z.array(z.object({ el: z.string(), en: z.string(), start_el: z.string(), start_en: z.string(), moment: z.enum(moments), old: z.boolean() })) });
 export type Found = z.infer<typeof Found>['questions'];
 
-const SYSTEM = `You write lines for a comedy game set in a taxi in Athens or Thessaloniki, played in Greek. The player drives. A passenger in the back seat brings something up, and the driver answers by making up a wild story out loud: who is really behind it, what they saw with their own eyes, which passenger told them everything. In Greek folklore a taxi driver (ταρίφας) is a university on wheels.
+const SYSTEM = `You write lines for a comedy game set in a taxi in Athens, Thessaloniki or Volos, played in Greek. The player drives. A passenger in the back seat brings something up, and the driver answers by making up a wild story out loud: who is really behind it, what they saw with their own eyes, which passenger told them everything. In Greek folklore a taxi driver (ταρίφας) is a university on wheels.
 
 You write what the passenger says to start a driver off. A good line:
 - is what a real person in either city would say, naming neither in a cab, in one or two short sentences of everyday spoken Greek, at most 20 words, addressed to the driver in the polite plural
