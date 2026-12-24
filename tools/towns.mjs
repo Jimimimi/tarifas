@@ -160,6 +160,8 @@ const rhodes = {
   low: () => false,
   grand: () => false,
   rich: /Εθνική Τράπεζα|Τράπεζα της Ελλάδος|Εμπορική|Ταχυδρομείο|Δημαρχείο|Δικαστήρια/,
+  // houses with a street through them: gates and an inn that tools/rhodes.mjs builds with the way open, and a vault over a lane
+  gone: new Set(['w285175767', 'w1179766908', 'w1179787901', 'w156945085', 'w136712589', 'w165571316']),
   cliffs: (x, z) => x < -900 && z > 150, // the west side, under Monte Smith
   walls: 9.2, // metres: how high the walls stand
   walkers: /^(Ιπποτών|Σωκράτους|Αριστοτέλους|Απελλού|Λάχητος|Μενεκλέους)$/, // the map lets residents drive here in the morning; the rest of the day they are full of people

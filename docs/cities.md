@@ -48,6 +48,7 @@ What Rhodes needed, for whoever makes the next one. In `tools/towns.mjs`:
 - `alike`: where every house is an old one of three floors at most, whatever the map says of its size
 - `walls`: how high the city walls stand, in metres, where the map does not say. `tools/ramparts.mjs` finds them, `src/world/ramparts.js` says what they are built of
 - `walkers`: streets that the map opens to residents for a few hours, and that are full of people the rest of the day. Nobody drives there
+- `gone`: outlines to leave out because a street runs through them; whoever drives there would hit a wall
 - `cliffs`: where the land may rise steeply from the sea. Everywhere else it is held low along the shore, because the heights are blurred there
 
 In `src/world/blocks.js`, `WALLED` is the ring inside which old houses are of cut stone with flat roofs (`STONE`) and the lanes are paved. The gates in `tools/rhodes.mjs` (`gate`) are real openings: the traffic goes through them.

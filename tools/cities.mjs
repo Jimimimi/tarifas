@@ -33,6 +33,7 @@ export const CITIES = {
     around: { s: 36.15, w: 27.85, n: 36.75, e: 28.60 }, peak: 1500,
     start: [-86, -7, /Μαρτίου/],
     picture: { x: -1900, z: -1400, size: 3800 },
+    credit: 'Microsoft', // some of its houses are traced from the air, see docs/cities.md
     lights: 37500,
   },
 };
