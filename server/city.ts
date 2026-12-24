@@ -30,7 +30,7 @@ export const T = {
   still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
 };
 /** What a cab says about itself besides where it is: bits of the last number. */
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, scooter: 32, idle: 128 };
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, scooter: 32, fine: 64, idle: 128 };
 const FASTEST = 70, EDGE = 9000; // metres a second, metres from the middle of the town
 const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
 const ENOUGH = 3; // people who have muted somebody
@@ -58,8 +58,8 @@ export type ToPlayer =
   | { t: 'busy' } // somebody else does
   | { t: 'quiet'; secs: number }; // three have had enough of you, or an admin
 
-/** What somebody has paid for: until when they are in at once and never out, and which payment it was. */
-export type Bought = { until: number; which: string };
+/** What somebody has paid for: until when they are in at once and never out, and which payment it was. fine: until when their cab is a finer one. */
+export type Bought = { until: number; which: string; fine?: number };
 
 type Person = {
   id: string; town: string; state: 'wait' | 'offer' | 'drive';
@@ -85,13 +85,14 @@ type Io = {
   seal(what: string, id: string): string;
   open(ticket: string, id: string): string | null;
   chance?(): number;
+  closed?(x: number, z: number, town: string): boolean; // is there a market or a march in the street at this place in this town, or about to be? Then no shift starts there
   sound?(ids: string[], what: Uint8Array): void; // from the radio, to these
   outside?(what: ToPlayer | Uint8Array): void; // and all of it to those who only listen, from the menu: they are not in the city
   waited?(place: number, eta: Eta, minutes: number): void; // somebody's turn has come: what they were told, and what it was
 };
 
 /** Who talks to the passengers is nothing to the city. */
-type Rules = Omit<Settings, 'talk'>;
+type Rules = Omit<Settings, 'talk' | 'fine'>;
 
 export class City {
   people = new Map<string, Person>();
@@ -264,7 +265,7 @@ export class City {
     const [x, z, h, v, f, when, gaze] = spot as [...Spot, number, number?], far = p.at ? Math.hypot(x - p.at[0], z - p.at[1]) : 0;
     if (far > 5 + (FASTEST * Math.min(now - p.atTime, 5 * S)) / S && ++p.jumps <= JUMPS) return;
     p.jumps = 0;
-    p.at = [round(x, 100), round(z, 100), round(Math.atan2(Math.sin(h), Math.cos(h)), 1000), round(Math.max(-FASTEST, Math.min(FASTEST, v)), 10), f & (FLAG.idle - 1)];
+    p.at = [round(x, 100), round(z, 100), round(Math.atan2(Math.sin(h), Math.cos(h)), 1000), round(Math.max(-FASTEST, Math.min(FASTEST, v)), 10), f & (FLAG.fine - 1)];
     p.gaze = gaze;
     p.atTime = Math.max(now - LATE, Math.min(now, when)); // as the page saw it: what the road here adds to it is never twice the same
   }
@@ -317,7 +318,7 @@ export class City {
       p.hurry = this.wanted(p, queue) ? p.hurry || now : 0;
       if (p.lost || p.told === `offer ${p.hurry}`) continue;
       p.told = `offer ${p.hurry}`;
-      p.spawn ||= spawn([...this.people.values()].filter((o) => o.town === p.town).flatMap((o): [number, number][] => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]]] : o.spawn && o.state !== 'wait' ? [[o.spawn[1], o.spawn[2]]] : [])), this.io.chance, p.town);
+      p.spawn ||= spawn([...this.people.values()].filter((o) => o.town === p.town).flatMap((o): [number, number][] => (o.state === 'drive' && o.at ? [[o.at[0], o.at[1]]] : o.spawn && o.state !== 'wait' ? [[o.spawn[1], o.spawn[2]]] : [])), this.io.chance, p.town, this.io.closed && ((x, z) => this.io.closed!(x, z, p.town)));
       this.io.send(p.id, { t: 'offer', licence: p.licence, spawn: p.spawn, secs: p.hurry ? Math.max(0, Math.round((p.hurry + T.offer - now) / S)) : null, ...(this.vip(p) && { until: p.paid!.until }) });
     }
     line.forEach((p, i) => {
@@ -452,7 +453,7 @@ export class City {
   /** Every cab in a town, for everybody there. */
   cabs(town = HOME): Cab[] {
     const now = this.io.now();
-    return this.all('drive').flatMap((p): Cab[] => (p.town !== town || this.gone(p, now) || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (this.asleep(p, now) ? FLAG.idle : 0), Math.min(9999, Math.round(now - p.atTime))]]));
+    return this.all('drive').flatMap((p): Cab[] => (p.town !== town || this.gone(p, now) || !p.at ? [] : [[p.licence, p.at[0], p.at[1], p.at[2], p.at[3], p.at[4] | (this.asleep(p, now) ? FLAG.idle : 0) | ((p.paid?.fine || 0) > now ? FLAG.fine : 0), Math.min(9999, Math.round(now - p.atTime))]]));
   }
 }
 const round = (n: number, by: number) => Math.round(n * by) / by;
