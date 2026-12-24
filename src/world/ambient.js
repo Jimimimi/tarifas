@@ -3,7 +3,7 @@
 // heights and wall colours, a slice per frame, and read by every material.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { X0, Z0, CHUNK, CELL, HNX, HNZ } from '../../tools/geo.mjs';
+import { X0, Z0, CHUNK, CELL, HNX, HNZ, makeHeight } from '../../tools/geo.mjs';
 
 const N = 160, STEP = 2; // points across, metres between them
 const HEIGHTS = [0.5, 2.2, 4.6, 8, 12.5, 18.5, 26, 38];
@@ -45,6 +45,7 @@ export class Ambient {
   init(renderer, grid, sky) {
     this.r = renderer;
     this.sky = sky;
+    this.H = makeHeight(grid);
     const g = new THREE.DataTexture(Uint16Array.from(grid, (h) => THREE.DataUtils.toHalfFloat(h)), HNX, HNZ, THREE.RedFormat, THREE.HalfFloatType);
     g.minFilter = g.magFilter = THREE.LinearFilter;
     g.needsUpdate = true;
@@ -140,6 +141,23 @@ export class Ambient {
     }));
     this.now.textures.forEach((t, q) => (this.laid.material.uniforms['abcd'[q]].value = t));
     this.run(this.flat, this.laid);
+  }
+
+  /** How much of the sky a point sees, counted as the shader above does: for what the page itself has to know. */
+  open(x, y, z) {
+    const roof = (x, z) => this.map[((((Math.floor(z - Z0) % M) + M) % M) * M + (((Math.floor(x - X0) % M) + M) % M)) * 4 + 3] / 4, H = this.H;
+    if (y < H(x, z) + roof(x, z) + 0.2) return 1; // inside a house nothing is known
+    let open = 0;
+    for (let a = 0; a < 16; a++) {
+      const c = Math.cos((a * Math.PI) / 8), s = Math.sin((a * Math.PI) / 8);
+      let most = 0;
+      for (let i = 0, d = 0.8; i < 17; i++, d = d * 1.27 + 0.55) {
+        const u = x + c * d, v = z + s * d, up = H(u, v) + roof(u, v) - y;
+        if (up > most * d) most = up / d;
+      }
+      open += 1 - most / Math.hypot(1, most);
+    }
+    return open / 16;
   }
 
   /** Building heights and colours of a freshly loaded chunk. */

@@ -64,14 +64,19 @@ test('two who come at the same moment do not pay twice', async () => {
   await Promise.all([voiced({ by: slow, now }), voiced({ by: slow, now })]);
   assert.equal(asked.splice(0).length, 4);
 });
-test('what nobody says any more goes after two days', async () => {
-  const all = async () => (await rows<{ n: number }>(sql`select count(*)::int as n from spoken`))[0].n, before = await all();
+test('what nobody says any more stays for two days, however old it is, and then goes', async () => {
+  const all = async (hours: number) => (assert.deepEqual(await paid(start + hours * HOUR), []), (await rows<{ n: number }>(sql`select count(*)::int as n from spoken`))[0].n), before = await all(40);
   assert.ok(before > 15);
-  await paid(start + 40 * HOUR);
-  assert.equal(await all(), before);
   await (await db()).execute(sql`update prompts set created_at = now() - interval '3 days' where source = 'news'`); // no news any more
-  await paid(start + 50 * HOUR);
-  assert.equal(await all(), 4 + 1); // the one that was changed, and the tourist's
+  const without = await all(87);
+  assert.ok(without > 4 + 1 && without < before); // the first question had other words twice, and those are long gone
+  assert.equal(await all(89), 4 + 1); // the first question as it is now, and the tourist's
+  // switched off, and on again the next day
+  const turn = async (status: 'on' | 'off') => (await db()).update(prompts).set({ status }).where(eq(prompts.id, first.id));
+  await turn('off');
+  assert.equal(await all(120), 4 + 1);
+  await turn('on');
+  assert.equal(await all(130), 4 + 1);
 });
 test('without a key for the voices nothing is tried', async () => {
   await (await db()).update(prompts).set({ el: 'Χωρίς κλειδί;' }).where(eq(prompts.id, first.id));
