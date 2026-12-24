@@ -40,6 +40,7 @@ import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
 import { Bike } from './delivery/bike.js';
 import { Cockpit, EYE as RIDER, REAR as BEHIND } from './delivery/cockpit.js';
+import { riding } from './delivery/choice.js';
 import { menu as riderMenu } from './delivery/menu.js';
 import { Orders } from './delivery/orders.js';
 import { Phone } from './delivery/phone.js';
@@ -47,8 +48,8 @@ import { Cameras } from './cab/cameras.js';
 
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
-const RIDER_MODE = DEBUG && params.has('delivery'); // a trial: food on a scooter instead of people in a cab, only at home and without the others
-const ALONE = RIDER_MODE || (DEBUG && params.has('alone')); // for tests: no city server, no other players
+const RIDER_MODE = riding(); // food on a scooter instead of people in a cab: src/delivery
+const ALONE = DEBUG && params.has('alone'); // for tests: no city server, no other players
 const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; // for tests, with ?alone: ?date=2026-12-31T23:59:40
 const Q = LEVELS[LEVEL];
 
@@ -336,7 +337,7 @@ function readInput(dt) {
 
 // From the menu one goes to the city for a licence, and from there to the street.
 let picked = null; // in the menu: whether the old shift goes on
-const door = new Door(root);
+const door = new Door(root, RIDER_MODE);
 const licence = (game.licence = new Licence(game, door, {
   move(spot) {
     if (spot.road) startAt(spot.road);
@@ -345,13 +346,13 @@ const licence = (game.licence = new Licence(game, door, {
     traffic.anew(), people.anew();
   },
   on: () => (record.car ? (playing = true) : begin(picked)),
-  off: () => ((playing = false), last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
+  off: () => ((playing = false), orders || last.keep(), map.toggle(false), sound.horn(false), fares.talk.release()),
 }));
 function enter(again) {
   sound.start();
   if (touch) Touch.settle(); // while the tap is fresh
   picked = again;
-  if (orders) return ride();
+  if (orders) hud.onQuiet();
   if (ALONE) return begin(again);
   licence.hears = !!ear?.on;
   ear?.close?.();
@@ -364,6 +365,7 @@ function load() {
 }
 /** again: the old shift goes on. Otherwise a new one starts from nothing. */
 function begin(again) {
+  if (orders) return ride();
   if (!again) fares.reset(), first.reset(), last.clear(), hud.stats(fares);
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
   playing = true;
@@ -371,9 +373,11 @@ function begin(again) {
   if (again && was.spot) goOn();
   fares.whereabouts();
 }
-/** The trial sends no statistics. What it earns goes into the same purse as the cab's. */
+/** The same on the scooter. What it earns goes into the cab's purse. */
 function ride() {
   fares.state = 'delivery'; // no hailers, and no children at a window that is not there
+  record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
+  record.note('scooter');
   sound.open = 1;
   if (street.sounds.glass) street.sounds.glass.frequency.value = 16000;
   playing = true;
@@ -437,7 +441,7 @@ function tick(dt, now) {
   else input.gas = input.brake = input.steer = 0;
 
   car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid]);
-  if (playing) for (const h of car.hits) sound.crash(h.force), orders || record.hit(h, car.v), h.by && licence.ran(h);
+  if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   car.bump = car.kerb;
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
   city.update(car.x, car.z, dt, playing ? 1 : 3);
@@ -461,7 +465,7 @@ function tick(dt, now) {
   signals.update(traffic.time, car.x, car.z);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
   metro.trains.update(car.x, car.z, traffic.time);
-  if (playing && orders) orders.update(dt);
+  if (playing && orders) orders.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   else if (playing) fares.update(dt), map.here || (first.update(dt), tips.update(dt)), last.update(dt), record.tick(dt, Math.abs(car.v) * dt);
   people.update(dt, car, weather.rain);
   licence.update();

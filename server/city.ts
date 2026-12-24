@@ -28,7 +28,7 @@ export const T = {
   still: 3 * S, // a cab that has not moved the wheel or sent a word for this long is a ghost to the others
 };
 /** What a cab says about itself besides where it is: bits of the last number. */
-export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, idle: 128 };
+export const FLAG = { ride: 1, brake: 2, left: 4, right: 8, horn: 16, scooter: 32, idle: 128 };
 const FASTEST = 70, EDGE = 9000; // metres a second, metres from Syntagma
 const LATE = 1 * S; // no place is older than this when it gets here, whatever the page says
 const ENOUGH = 3; // people who have muted somebody

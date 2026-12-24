@@ -54,6 +54,7 @@ export class Orders {
   begin() {
     this.g.hud.stats(this.g.fares);
     this.g.hud.fl.firstChild.textContent = 'Εδώ';
+    this.g.hud.note.onclick = () => this.arrow(); // with a thumb there is no T
   }
   /** The buttons 1 and 2. */
   answer(i) {
@@ -155,12 +156,13 @@ export class Orders {
     if ((p.t -= dt) < 0) this.leave(p), (this.gone = null);
   }
   paid(O) {
-    const { hud, sound, map, fares } = this.g, v = verdict(O), row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`, part = (n) => Math.round(n * 100) + '%';
+    const { hud, sound, map, fares, record } = this.g, v = verdict(O), row = (a, b) => `<div><span>${a}</span><span>${b}</span></div>`, part = (n) => Math.round(n * 100) + '%';
     this.off();
     fares.money += O.pay + v.tip;
     fares.drops++;
     fares.stars.push(v.stars);
     fares.save();
+    record.note('delivered', { metres: Math.round(O.metres), pay: O.pay, tip: v.tip, stars: v.stars, late: Math.round(v.late), warm: +O.warm.toFixed(2), whole: +O.whole.toFixed(2), falls: O.falls });
     hud.stats(fares);
     sound.cash();
     hud.job(null);

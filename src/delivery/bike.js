@@ -2,7 +2,7 @@
 // It turns by leaning, gets away from the lights before any car, fits between two of them, and falls over.
 import * as THREE from 'three';
 import { Car } from '../cab/drive.js';
-import { MOTO } from '../game/flow.js';
+import { SCOOTER } from './look.js';
 
 const G = 9.81, WHEELBASE = 1.45, clamp = THREE.MathUtils.clamp;
 const PULL = 5, POWER = 60, TOP = 33; // m/s² from a standstill, m²/s³ further up, and m/s
@@ -13,9 +13,9 @@ const HARD = 6.5; // m/s into something that throws the rider off
 const LOST = 0.4, DOWN = 2.8; // seconds of sliding before it goes down, and until it stands again
 const LEVEL = 0.5; // how much of the lean the rider's head takes back
 
-/** Seen from outside, see cab/cameras.js. An odd look is the one with a box on the back. */
+/** Seen from outside, see cab/cameras.js. */
 const OUTSIDE = {
-  look: { kind: MOTO, look: 1, taxi: false, len: 2, hw: 0.36, paint: new THREE.Color(0x2c6f74) }, back: 4.6, up: 1.95, neck: 1.2, bonnet: new THREE.Vector3(0.85, 1.25, 0),
+  look: SCOOTER, back: 4.6, up: 1.95, neck: 1.2, bonnet: new THREE.Vector3(0.85, 1.25, 0),
   names: { seat: 'από τη σέλα', behind: 'πίσω από το σκούτερ', bonnet: 'πάνω από τον τροχό' },
 };
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
