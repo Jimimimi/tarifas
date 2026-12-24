@@ -1,6 +1,7 @@
 // Where the traffic lights are. The map data has a point for every light, mostly at the stop line; the game has lit junctions, and lit
 // crossings in the middle of a block. Where cars wait for them follows from the streets: see lights() in src/game/nav.js.
 import { Nav } from '../src/game/nav.js';
+import { CITY } from './cities.mjs';
 
 const REACH = 32; // metres: a light this far before a junction belongs to it
 const LIT = 45; // and this far before one that has lights anyway
@@ -116,7 +117,7 @@ export function lights({ els, nodes, edges, P, nearestEdge, graph, log }) {
   const group = () => {
     const all = nodes.filter((n) => n.sig);
     for (const n of all) n.cl = 0;
-    let cluster = 0;
+    let cluster = CITY.lights;
     for (const n of all) {
       if (n.cl) continue;
       n.cl = ++cluster;
@@ -131,7 +132,7 @@ export function lights({ els, nodes, edges, P, nearestEdge, graph, log }) {
       const p = top.pts, axis = Math.atan2(p.at(-1)[1] - p[0][1], p.at(-1)[0] - p[0][0]);
       for (const a of mine) a.axis = axis;
     }
-    return [all.length, cluster];
+    return [all.length, cluster - CITY.lights];
   };
   // where nobody can wait between a side street and the lights, the light has to be before the side street: that is lit as well
   let close = 0, sizes, nav;

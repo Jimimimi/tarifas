@@ -1,4 +1,4 @@
-// Turns raw OpenStreetMap + elevation data into game-ready files in public/map/.
+// Turns raw OpenStreetMap + elevation data into game-ready files in public/map/, or public/map-<city>/ with CITY=<city>.
 //   height.bin        Int16 terrain grid (dm)
 //   graph.json        drivable road graph with street names
 //   places.json       real street addresses and landmarks passengers can ask for
@@ -10,6 +10,10 @@ import os from 'node:os';
 import { Worker } from 'node:worker_threads';
 import pngjs from 'pngjs';
 import * as G from './geo.mjs';
+import { CITY } from './cities.mjs';
+import { TOWN } from './towns.mjs';
+import { ramparts } from './ramparts.mjs';
+import { shore } from './sea.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
@@ -23,8 +27,8 @@ import { lay } from '../src/game/tram.js';
 import { ZEBRA } from '../src/game/nav.js';
 import { beside, number, places, stops } from './stops.mjs';
 
-const RAW = path.resolve('data/raw');
-const OUT = path.resolve('public/map');
+const RAW = path.resolve(CITY.raw);
+const OUT = path.resolve('public', CITY.map);
 const t0 = Date.now();
 const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', ...a);
 
@@ -34,8 +38,8 @@ const tiles = fs.readdirSync(RAW).filter((f) => /^tile_\d_\d\.json$/.test(f));
 for (const f of tiles)
   for (const e of JSON.parse(fs.readFileSync(path.join(RAW, f), 'utf8')).elements) els.set(e.type[0] + e.id, e);
 // what the first download did not ask for (see fetch-osm.mjs): the outlines of three cemeteries, and what stands beside the streets
-{
-  const { elements, nodes } = JSON.parse(fs.readFileSync(new URL('./osm-extra.json', import.meta.url), 'utf8'));
+if (TOWN.extra) {
+  const { elements, nodes } = JSON.parse(fs.readFileSync(new URL(TOWN.extra, import.meta.url), 'utf8'));
   for (const [what, list] of Object.entries(nodes)) {
     const [kind, value] = what.split('=');
     for (const [id, lat, lon, dir] of list)
@@ -43,7 +47,7 @@ for (const f of tiles)
   }
   for (const e of elements) if (!els.has(e.type[0] + e.id)) els.set(e.type[0] + e.id, e);
 }
-log(`${tiles.length}/16 tiles, ${els.size} elements`);
+log(`${CITY.id}: ${tiles.length} tiles, ${els.size} elements`);
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
 
 // Joins way fragments into closed rings.
@@ -124,8 +128,9 @@ function blur(src, sigma) {
 }
 // The source is a surface model, so rooftops make flat districts lumpy. Smooth hard
 // where the land is flat and lightly on real hills (Lycabettus, Acropolis).
-const soft = blur(raw, 3.2);
-const fine = blur(raw, 0.55);
+const sea = shore({ els, P, log }), smooth = sea ? sea.blur(blur) : blur;
+const soft = smooth(raw, 3.2);
+const fine = smooth(raw, 0.55);
 const heights = new Float32Array(N);
 for (let j = 0; j < G.HNZ; j++)
   for (let i = 0; i < G.HNX; i++) {
@@ -137,25 +142,10 @@ for (let j = 0; j < G.HNZ; j++)
     t = t * t * (3 - 2 * t);
     heights[k] = Math.round((soft[k] * (1 - t) + fine[k] * t) * 10) / 10;
   }
-// Lycabettus is a steep cone of 277 m; at this scale the data keeps only 237 of them.
-for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) {
-    const r = Math.hypot(G.X0 + i * G.CELL - 748, G.Z0 + j * G.CELL + 722) / 270;
-    if (r < 1) heights[j * G.HNX + i] = Math.round((heights[j * G.HNX + i] + 36 * (1 - r) ** 2 * (1 + 2 * r)) * 10) / 10;
-  }
-// The marble stadium lies level in its hollow; blurred data would run a slope through it.
-{
-  const C = [591.2, 862.6], d = [-0.5165, -0.8563], level = G.makeHeight(heights)(C[0] + d[0] * 196, C[1] + d[1] * 196);
-  for (let j = 0; j < G.HNZ; j++)
-    for (let i = 0; i < G.HNX; i++) {
-      const x = G.X0 + i * G.CELL - C[0], z = G.Z0 + j * G.CELL - C[1], t = x * d[0] + z * d[1], r = Math.abs(x * d[1] - z * d[0]), out = t < 0 ? Math.hypot(t, r) : r;
-      if (t > 205 || out > 60) continue;
-      const k = j * G.HNX + i, m = Math.min(1, (60 - out) / 14);
-      heights[k] = Math.round((heights[k] * (1 - m) + level * m) * 10) / 10;
-    }
-}
+TOWN.ground(heights);
+sea?.settle(heights);
 const H = G.makeHeight(heights);
-log('terrain: Syntagma', H(0, 0).toFixed(0), 'm; Lycabettus', H(G.toX(23.7437), G.toZ(37.9819)).toFixed(0), 'm; Acropolis', H(G.toX(23.7266), G.toZ(37.9715)).toFixed(0), 'm');
+log('terrain:', Object.entries(TOWN.peaks).map(([n, [lon, lat]]) => `${n} ${H(G.toX(lon), G.toZ(lat)).toFixed(0)} m`).join('; '));
 
 // ---------------------------------------------------------------- buildings
 const NO_WALLS = new Set(['roof', 'column', 'ruins', 'construction', 'greenhouse', 'no', 'carport', 'canopy']);
@@ -172,12 +162,10 @@ function cleanRing(r) {
   return out;
 }
 const buildings = [], kiosks = [];
-const acropolis = [G.toX(23.7266), G.toZ(37.9715)];
-const plaka = [G.toX(23.7305), G.toZ(37.9727)];
 for (const e of els.values()) {
   const t = e.tags || {};
   if (!t.building || e.type === 'node' || NO_WALLS.has(t.building) || GONE.has(e.type[0] + e.id)) continue;
-  if (/Παρθενών|Ερέχθειο|Προπύλαια/.test(t.name || '') && !t.shop && t.tourism !== 'hotel') continue; // custom models
+  if (TOWN.skip?.test(t.name || '') && !t.shop && t.tourism !== 'hotel') continue; // custom models
   let rings;
   if (e.type === 'way') {
     if (!e.geometry || e.geometry.length < 4) continue;
@@ -220,13 +208,11 @@ for (const e of els.values()) {
   else if (/^(industrial|warehouse|garage|garages|hangar|shed|service|train_station)$/.test(b)) style = 3;
   else if (/^(office|commercial|hotel|retail)$/.test(b) || t.tourism === 'hotel' || t.office) style = 2;
   else if (/^(school|university|hospital|public|civic|government|museum|college)$/.test(b) || t.tourism === 'museum') style = 5;
-  const dPlaka = Math.hypot(cx - plaka[0], cz - plaka[1]);
-  const old = dPlaka < 430 || t.historic || (G.noise(cx, cz, 260, 5) > 0.62 && r1 < 0.35) || r1 < 0.045;
+  const old = TOWN.old(cx, cz) || t.historic || (G.noise(cx, cz, 260, 5) > 0.62 && r1 < 0.35) || r1 < 0.045;
   if (style === 0 && old && area < 420) style = 1;
   // stone-fronted hotels, banks and offices of the old centre
-  const dCentre = Math.hypot(cx + 330, cz + 330);
-  if (/Μεγάλη Βρεταννία|King George|Athens Capital|Εθνική Τράπεζα|Τράπεζα της Ελλάδος|Athens Plaza|Εμπορική/.test(t.name || '') && area > 150) style = 7;
-  else if ((style === 0 || style === 2) && area > 260 && dCentre < 640 && r1 > 0.8) style = 7;
+  if (TOWN.rich.test(t.name || '') && area > 150) style = 7;
+  else if ((style === 0 || style === 2) && area > 260 && TOWN.grand(cx, cz) && r1 > 0.8) style = 7;
   let levels = parseFloat(t['building:levels']);
   let height = parseFloat(t.height);
   if (!(levels > 0 && levels < 40)) {
@@ -236,17 +222,16 @@ for (const e of els.values()) {
     else if (style === 5) levels = 3 + (r2 > 0.6 ? 1 : 0);
     else if (area < 32) levels = 1;
     else {
-      const centre = Math.max(0, 1 - Math.hypot(cx, cz) / 4200);
-      const local = G.noise(cx, cz, 330, 9);
-      levels = 3.4 + 2.4 * centre + 1.6 * local + (r2 - 0.5) * 2.6;
+      let most;
+      [levels, most] = TOWN.floors(cx, cz, G.noise(cx, cz, 330, 9), r2);
       if (area > 180) levels += 0.7;
       if (area < 70) levels -= 1.6;
       if (area > 1800 && !/apartments|office|hotel/.test(b)) levels = Math.min(levels, 4);
-      levels = Math.min(Math.max(Math.round(levels), 1), 8);
+      levels = Math.min(Math.max(Math.round(levels), 1), most);
     }
   }
   levels = Math.max(1, Math.round(levels));
-  if (Math.hypot(cx - acropolis[0], cz - acropolis[1]) < 190 || Math.hypot(cx - 757, cz + 700) < 130) (levels = 1), (height = NaN);
+  if (TOWN.low(cx, cz)) (levels = 1), (height = NaN);
   if (!(height > 2 && height < 130)) height = levels * 3.1 + (levels > 1 || style !== 0 ? 1.0 : 0.3);
   buildings.push({ id: e.type[0] + e.id, rings, cx, cz, area, seed, style, levels, height, name: t.name || '' });
 }
@@ -450,7 +435,7 @@ hashEdges(); // some streets are in two now
 const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, nearestEdge, log });
 // the tram: where its tracks fit, and what waits for it
 const RAIL = path.join(RAW, 'rail.json'), rails = fs.existsSync(RAIL) ? JSON.parse(fs.readFileSync(RAIL, 'utf8')).elements : [];
-const STOPS = path.join(RAW, 'stops.json'), HALTS = fs.existsSync(STOPS) ? JSON.parse(fs.readFileSync(STOPS, 'utf8')).elements : (log('no data/raw/stops.json, so no bus stops: npm run fetch'), []);
+const STOPS = path.join(RAW, 'stops.json'), HALTS = fs.existsSync(STOPS) ? JSON.parse(fs.readFileSync(STOPS, 'utf8')).elements : (log('no stops.json in ' + CITY.raw + ', so no bus stops: npm run fetch'), []);
 const alongside = { near: (x, z, R) => nav.hash.query(x - R, z - R, x + R, z + R), inB: insideBuilding, nodes: nav.nodes }, railLines = railway(rails, alongside);
 trams = tram(rails, alongside);
 if (trams) lay(trams.data, nav), log('tram', trams.data.lines.map((l) => `${l.to} ${l.stops.length} stops`).join(', '), 'tracks moved by up to', trams.moved.toFixed(1), 'm');
@@ -500,44 +485,9 @@ for (const el of els.values()) {
   seenName.add(t.name);
   landmarks.push([t.name, t['name:en'] || '', kind, n.e.name, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i]);
 }
-// Places any Athenian knows. Names are matched in the map data, so the spots are real.
-const FAMOUS = [
-  ['Ομόνοια', 'station', 'στην Ομόνοια', 'Omonia'],
-  ['Σύνταγμα', 'station', 'στο Σύνταγμα', 'Syntagma'],
-  ['Μουσείο Ακρόπολης', 'museum', 'στο Μουσείο Ακρόπολης', 'the Acropolis Museum'],
-  ['Ευαγγελισμός', 'station', 'στον Ευαγγελισμό', 'Evangelismos'],
-  ['Μοναστηράκι', 'station', 'στο Μοναστηράκι', 'Monastiraki'],
-  ['Εθνικό Αρχαιολογικό Μουσείο', 'museum', 'στο Αρχαιολογικό Μουσείο', 'the National Archaeological Museum'],
-  ['Βικτώρια', 'station', 'στην πλατεία Βικτωρίας', 'Victoria Square'],
-  ['Πλατεία Αττικής', '', 'στην πλατεία Αττικής', 'Attiki Square'],
-  ['Πλατεία Αμερικής', '', 'στην πλατεία Αμερικής', 'Amerikis Square'],
-  ['Θησείο', 'station', 'στο Θησείο', 'Thissio'],
-  ['Κεραμεικός', 'station', 'στο Γκάζι, στο μετρό του Κεραμεικού', 'Gazi, by Kerameikos metro'],
-  ['Μεταξουργείο', 'station', 'στο Μεταξουργείο', 'Metaxourgio'],
-  ['Πανεπιστήμιο', 'station', 'στα Προπύλαια, στο Πανεπιστήμιο', 'the University, at Propylaia'],
-  ['Μέγαρο Μουσικής Αθηνών', '', 'στο Μέγαρο Μουσικής', 'the Athens Concert Hall'],
-  ['Εθνική Πινακοθήκη - Μουσείο Αλέξανδρου Σούτσου', '', 'στην Εθνική Πινακοθήκη', 'the National Gallery'],
-  ['Ζάππειον Μέγαρο', '', 'στο Ζάππειο', 'Zappeion'],
-  ['Βουλή των Ελλήνων', '', 'στη Βουλή', 'the Parliament'],
-  ['Μουσείο Μπενάκη', 'museum', 'στο Μουσείο Μπενάκη', 'the Benaki Museum'],
-  ['Παναθηναϊκό Στάδιο', '', 'στο Καλλιμάρμαρο', 'the Panathenaic Stadium', [37.9683, 23.7411], [37.9696, 23.7401]],
-  ['Βαρβάκειος Αγορά', '', 'στη Βαρβάκειο Αγορά', 'the Varvakios Market'],
-  ['Αμπελόκηποι', 'station', 'στους Αμπελοκήπους, στο μετρό', 'Ambelokipi metro'],
-  ['Νέος Κόσμος', 'station', 'στον Νέο Κόσμο, στο μετρό', 'Neos Kosmos metro'],
-  ['Πανόρμου', 'station', 'στην Πανόρμου, στο μετρό', 'Panormou metro'],
-  ['Άγιος Νικόλαος', 'station', 'στον Άγιο Νικόλαο, στον ηλεκτρικό', 'Agios Nikolaos station'],
-  ['Κάτω Πατήσια', 'station', 'στα Κάτω Πατήσια, στον ηλεκτρικό', 'Kato Patisia station'],
-  ['Σταθμός Λαρίσης', 'station', 'στον Σταθμό Λαρίσης', 'Larissa Station'],
-  ['Πεδίον Άρεως', 'park', 'στο Πεδίον του Άρεως', 'Pedion tou Areos park'],
-  ['Δημοτική Αγορά Κυψέλης', '', 'στη Δημοτική Αγορά Κυψέλης', 'the Kypseli Municipal Market'],
-  ['Πλατεία Εξαρχείων', '', 'στην πλατεία Εξαρχείων', 'Exarchia Square', [37.9863, 23.7346]],
-  ['Πλατεία Μαβίλη', '', 'στην πλατεία Μαβίλη', 'Mavili Square'],
-  ['Πλατεία Βαρνάβα', '', 'στην πλατεία Βαρνάβα, στο Παγκράτι', 'Varnava Square in Pangrati'],
-  ['Πλατεία Κλαυθμώνος', '', 'στην πλατεία Κλαυθμώνος', 'Klafthmonos Square'],
-  ['Πλατεία Δεξαμενής', '', 'στη Δεξαμενή, στο Κολωνάκι', 'Dexameni in Kolonaki', [37.9793, 23.7434]],
-];
+// Places everybody there knows.
 const famous = [], missing = [];
-for (const [name, kind, to, en, about, entrance] of FAMOUS) {
+for (const [name, kind, to, en, about, entrance] of TOWN.famous) {
   // `about` (lat, lon) settles names that several places share, or that the map data lacks
   const near = about && P({ lat: about[0], lon: about[1] });
   let hit = null;
@@ -580,8 +530,10 @@ for (const e of els.values()) {
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';
 for (const b of buildings) if (b.style === 0 && atRest(b.cx, b.cz)) (b.style = 1), (b.levels = 1), (b.height = Math.min(b.height, 4.5));
-peds.push({ pts: COURT, kind: 'pedestrian', area: true, main: true });
+if (CITY.id === 'athens') peds.push({ pts: COURT, kind: 'pedestrian', area: true, main: true });
 const fences = walls({ parks, peds, edges, inside: insideBuilding, low: [...els.values()].filter((e) => e.type === 'way' && e.tags?.barrier === 'wall' && e.geometry).map((e) => e.geometry.map(P)), log });
+const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log });
+fences.push(...old.fences, ...(sea?.quay || []));
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
 
@@ -607,6 +559,8 @@ if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(building
 modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'), log });
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
 if (quick) process.exit(0);
+if (sea) fs.writeFileSync(path.join(OUT, 'sea.json'), JSON.stringify(sea.rings.map((r) => r.flatMap((p) => p.map((v) => Math.round(v * 10))))));
+if (old.lines.length) fs.writeFileSync(path.join(OUT, 'ramparts.json'), JSON.stringify(old.lines));
 fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P) }));
 
 // Every building as a simple box for the distant skyline, grouped by square kilometre.
@@ -654,6 +608,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind;
   }
+  sea?.wet.forEach((w, k) => w && (cover[k] = 7));
   fs.writeFileSync(path.join(OUT, 'cover.bin'), cover);
 }
 // The mountains and sea around the city: a coarse 60 km grid.
@@ -674,7 +629,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
       if (!t) continue;
       const o = ((py & 255) * 256 + (px & 255)) * 4;
       const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
-      far[j * n + i] = h > 1500 ? 0 : Math.max(-5, Math.round(h)); // Parnitha tops out at 1413 m; anything higher is a data void
+      far[j * n + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h)); // anything higher is a data void
     }
   fs.writeFileSync(path.join(OUT, 'backdrop.bin'), Buffer.from(far.buffer));
 }
@@ -688,7 +643,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
       if (i < 0 || j < 0 || i >= G.NCX || j >= G.NCZ) continue;
       const k = i + '_' + j;
       let c = bins.get(k);
-      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [] }));
+      if (!c) bins.set(k, (c = { i, j, edges: [], buildings: [], peds: [], parks: [], trees: [], pois: [], nodes: [], lights: [], stopLines: [], crossings: [], fences: [], signposts: [], holes: [], clear: [], halts: [], sea: [] }));
       c[field].push(v);
     }
 };
@@ -798,6 +753,10 @@ await shareStations(cuttings(rails, els.values()), deep);
   log('bus stops', halts.length, 'of', asked.length, 'with a shelter', roofs, 'of', asked.filter((s) => s.roof).length, 'on streets one can drive along', reach.length);
 }
 
+if (sea) for (const c of bins.values()) {
+  const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK;
+  c.sea = sea.part(x - M, z - M, x + G.CHUNK + M, z + G.CHUNK + M).map((r) => r.map((p) => [p.X / 100, p.Y / 100]));
+}
 const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
 const total = jobs.length;
 const index = [];
