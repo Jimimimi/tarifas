@@ -1,4 +1,4 @@
-// Three euros, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
+// A small sum, and somebody is in the city at once and for 24 hours, whether it is open to everybody or not, and the passengers listen and answer, whether they do so for everybody or not. The money is Stripe's business: here is only who has paid and until when.
 // There is a second pass, dearer and finer (src/game/fine.js): the same, and a better cab for as long as its own hours last.
 import { and, desc, eq, getTableColumns, gt, isNull, lt, ne, sql } from 'drizzle-orm';
 import Stripe from 'stripe';
@@ -10,7 +10,7 @@ import { seal, type Paid } from './guard';
 import { key } from './keys';
 import { SITE } from './site';
 
-export const CENTS = 300, HOURS = 24;
+export const CENTS = 270, HOURS = 24;
 const WHAT = 'tarifas-24h'; // the same account at Stripe may sell other things
 const PASS = 'excellence'; // stands beside it when it is the finer one. A version from before there were two reads only the first, and gives a plain pass
 
