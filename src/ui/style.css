@@ -123,7 +123,8 @@ a.go { display: inline-block; text-decoration: none; }
 .offer .ticket:hover:not(:disabled) :is(em, small, strong) { color: inherit; }
 :is(.kept, .me) a + a { margin-left: 10px; }
 .menu:not(.sale) .kept a.no-talk { display: none !important; }
-@media (max-width: 720px), (max-height: 520px) { .offer .ticket { --tear: 58px; padding: 11px 18px; } .ticket b { font-size: 18px; } .ticket em { margin-left: 12px; padding-left: 14px; font-size: 30px; } .tells { font-size: 13px; } }
+@media (max-width: 720px), (max-height: 520px) { .offer .ticket { --tear: 58px; padding: 11px 18px; } .ticket b { font-size: 18px; } .ticket em { margin-left: 12px; padding-left: 14px; font-size: 26px; } .tells { font-size: 13px; } }
+@media (max-width: 400px) { .ticket em { margin-left: 8px; padding-left: 11px; font-size: 22px; } } /* a price with cents, and the name beside it on one line */
 @media (max-width: 380px) { .tells { font-size: 12.5px; } .tells strong span { display: none; } } /* one line each, or it is not torn where the dots are */
 @media (max-width: 720px) and (max-height: 656px), (max-height: 520px) { .offer .ticket { --tear: 50%; } .tells { display: none; } } /* no room */
 @media (max-width: 720px) and (max-height: 656px) { .ticket i { font-size: 12.5px; } .menu .ear-to { margin-top: 8px; } }
