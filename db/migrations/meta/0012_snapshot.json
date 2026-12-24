@@ -1,5 +1,5 @@
 {
-  "id": "713664fc-7abc-480e-865a-51b17e4a598e",
+  "id": "76368292-13c1-43bd-b9d4-80c0b30e6457",
   "prevId": "03aa7771-b6c2-436d-86cb-85fb06422188",
   "version": "7",
   "dialect": "postgresql",
@@ -440,13 +440,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'paid'"
-        },
-        "fine": {
-          "name": "fine",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "name": {
           "name": "name",
@@ -1149,6 +1142,44 @@
         },
         "updated_at": {
           "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.spoken": {
+      "name": "spoken",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "secs": {
+          "name": "secs",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sound": {
+          "name": "sound",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true,

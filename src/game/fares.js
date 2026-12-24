@@ -1,4 +1,5 @@
 // People hail you, tell you where they are going, and you have to know the way.
+import { walk } from '../actors/gait.js';
 import { look } from '../actors/people.js';
 import { nextTalk, HERS } from './chat.js';
 import { voiceFor } from './audio.js';
@@ -337,8 +338,7 @@ export class Fares {
         p.x += (dx / d) * Math.min(v, d);
         p.z += (dz / d) * Math.min(v, d);
         p.h = Math.atan2(dz, dx);
-        p.phase += v * 4.2;
-        p.stride = 0.9;
+        walk(p, dt);
       } else this.board(p);
     } else if (this.state === 'ride') this.riding(dt, speed);
     else if (this.state === 'paying') this.paying(dt, speed);
@@ -351,9 +351,9 @@ export class Fares {
     if (this.gone) {
       const p = this.gone;
       p.t -= dt;
-      p.phase += dt * 5.6;
       p.x += Math.cos(p.h) * 1.3 * dt;
       p.z += Math.sin(p.h) * 1.3 * dt;
+      walk(p, dt);
       p.umbrella = wetNow;
       if (p.t < 0) this.drop(p), (this.gone = null);
     }
@@ -478,8 +478,12 @@ export class Fares {
         R.hits++;
         this.cut(...pick(OUCH), true);
       }
-    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0) {
-      if (d > 260) this.startTalk(), R.chats++;
+    // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
+    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning) {
+      if (d > 260) {
+        if (R.chats || !this.talk.bring(R)) this.startTalk();
+        R.chats++;
+      }
       R.chat = (SMALL[R.chats] || 0) + Math.random() * 15;
     }
     if ((R.guide -= dt) < 0) {
@@ -738,7 +742,7 @@ export class Fares {
     sound.door();
     people.setRider(null);
     const c = Math.cos(car.h), s = Math.sin(car.h);
-    const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0.85, phase: 0, t: 3 });
+    const p = Object.assign(R.p, { x: car.x - c * 0.75 - s * 1.45, z: car.z - s * 0.75 + c * 1.45, h: car.h + Math.PI / 2, wave: 0, stride: 0, phase: 0, t: 3 });
     // on to the pavement by the door, and away like anybody else
     const near = this.g.nav.nearest(p.x, p.z, 30, (e) => e.cls < 5 && (people.path(e, 1) || people.path(e, -1)));
     const [ex, ez, dx, dz] = near ? this.g.nav.at(near.e, near.s, 1) : [0, 0, 1, 0], sgn = (p.z - ez) * dx - (p.x - ex) * dz > 0 ? 1 : -1, P = near && people.path(near.e, sgn);
