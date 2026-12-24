@@ -76,8 +76,27 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  trikala: {
+    greek: [
+      { id: 'tr-elves', el: 'Τα ξωτικά στον Μύλο, τον υπόλοιπο χρόνο πού μένουν;', en: 'The elves at the Mill: where do they live the rest of the year?', go: ['Τους νοικιάζω εγώ ένα υπόγειο, και κάθε βράδυ…', 'I rent them a basement, and every night…'] },
+      { id: 'tr-bus', el: 'Εκείνο το λεωφορείο χωρίς οδηγό που είχαμε, τι απέγινε;', en: 'That bus without a driver we once had, what became of it?', go: ['Έφυγε μόνο του μια νύχτα, και το είδαν…', 'It left by itself one night, and it was seen…'] },
+      { id: 'tr-river', el: 'Λένε ότι όποιος πιει νερό από τον Ληθαίο, ξεχνάει. Αληθεύει;', en: 'They say whoever drinks from the Lithaios forgets everything. Is it true?', go: ['Είχα έναν πελάτη που ήπιε ένα ποτήρι και…', 'I had a passenger who drank one glass and…'] },
+      { id: 'tr-tunnel', el: 'Από το Φρούριο, λένε, φεύγει μια στοά μέχρι την Καλαμπάκα. Ποιος την κρατάει κλειστή;', en: 'They say a tunnel runs from the fortress to Kalabaka. Who keeps it shut?', go: ['Έχει φύλακα, και τον πληρώνουν…', 'There is a guard, and he is paid by…'] },
+      { id: 'tr-clock', el: 'Το ρολόι στο Φρούριο χτες χτύπησε δεκατρείς. Το ακούσατε;', en: 'The clock on the fortress struck thirteen yesterday. Did you hear it?', go: ['Είναι σύνθημα. Όταν χτυπάει δεκατρείς…', 'It is a signal. When it strikes thirteen…'] },
+      { id: 'tr-mosque', el: 'Το τζαμί, λένε, το έχτισε ο ίδιος ο Σινάν. Πώς βρέθηκε αυτός εδώ;', en: 'They say Sinan himself built the mosque. How did he end up here?', go: ['Περαστικός ήταν, και του χάλασε…', 'He was passing through, and what broke down was…'] },
+      { id: 'tr-asklepios', el: 'Ο Ασκληπιός από δω ήταν. Συνταγές έγραφε;', en: 'Asklepios was from here. Did he write prescriptions?', go: ['Μία μόνο σώζεται, και την έχει…', 'Only one survives, and the man who has it…'] },
+      { id: 'tr-bikes', el: 'Τόσα ποδήλατα σε μια πόλη δεν είναι τυχαία. Ποιος τα φέρνει;', en: 'This many bicycles in one town is no accident. Who brings them?', go: ['Έρχονται τη νύχτα, μόνα τους, από…', 'They come at night, by themselves, from…'] },
+      { id: 'tr-tsitsanis', el: 'Ο Τσιτσάνης, λένε, άφησε ένα τραγούδι κρυμμένο στα Τρίκαλα. Πού;', en: 'Tsitsanis, they say, left a song hidden in Trikala. Where?', go: ['Στις παλιές φυλακές, πίσω από…', 'In the old prison, behind…'] },
+      { id: 'tr-kampos', el: 'Σαράντα δύο βαθμοί το καλοκαίρι, μείον πέντε τον χειμώνα. Ποιος τα ρυθμίζει αυτά;', en: 'Forty-two degrees in summer, minus five in winter. Who sets these things?', go: ['Υπάρχει ένας διακόπτης στον Κόζιακα, και…', 'There is a switch up on Koziakas, and…'] },
+    ],
+    tourist: [
+      { id: 'tr-e1', en: 'How did the monks get up those rocks at Meteora?', el: 'Πώς ανέβηκαν οι μοναχοί σε εκείνα τα βράχια, στα Μετέωρα;', go: ['Με ταξί. Ο παππούς μου είχε…', 'By taxi. My grandfather had…'] },
+      { id: 'tr-e2', en: 'Is it true that this town once had buses with no driver?', el: 'Αληθεύει ότι εδώ είχατε λεωφορεία χωρίς οδηγό;', go: ['Οδηγό είχαν, απλώς δεν φαινόταν, γιατί…', 'They had a driver, you just could not see him, because…'] },
+      { id: 'tr-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, trikala: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|[Μμ]ετρό|[Θθ]άλασσα/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

@@ -143,4 +143,55 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// Varousi, the Christian quarter under the fortress: lanes, two floors, a wooden storey above a stone one
+const VAROUSI = [[-345, -440], [-300, -515], [-215, -500], [-165, -400], [-150, -270], [-190, -215], [-260, -160], [-330, -170], [-385, -180], [-385, -330]];
+// the market streets round Manavika: shops of one, two and three floors, wall to wall
+const MARKET = [[-165, -225], [-60, -245], [170, -205], [165, -100], [30, -115], [-30, -120], [-60, -50], [-160, -70]];
+const spot = (x, z) => [G.toLat(z), G.toLon(x)];
+
+const trikala = {
+  ground() {},
+  roofs: 0.5,
+  river: { name: /Ληθαίος/, half: 11, water: 4.2, deep: 3.4, trees: 0.55 },
+  paved: /^Πλατεία (Ηρώων Πολυτεχνείου|Ρήγα Φεραίου)$|^πλατεία ΟΤΕ$/, // the map has them down as parks
+  // along the edges of the two squares by the bridge; the map has none of them
+  trees: [[-20, -98], [-6, -102], [8, -98], [22, -95], [36, -92], [46, -84], [42, -70], [38, -56], [34, -42], [20, -40], [6, -44], [-8, -48], [-20, -52], [-18, -68], [-16, -84], [44, 54], [36, 62], [24, 66], [-6, 73], [-10, 60], [-6, 46], [20, 47]],
+  tallest: 10, // floors; two houses have 12 and 17 in the map, which the town has not
+  peaks: { 'the iron bridge': [21.7678, 39.5555], fortress: [21.7629, 39.5591], 'Profitis Ilias': [21.7641, 39.5644] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, VAROUSI) || G.pointInRing(x, z, MARKET),
+  low: (x, z) => x > -520 && x < -392 && z > -435 && z < -168, // inside the fortress
+  grand: round(15, -60, 130),
+  rich: /Πανελλήνιον|Εθνική Τράπεζα|Τράπεζα της Ελλάδος/,
+  // five and six floors along the river and the streets behind it, two and three in the quarters, one and two at the edge of the plain
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, VAROUSI)) return [2 + (r - 0.5) * 1.3, 3];
+    if (G.pointInRing(x, z, MARKET)) return [2 + 0.8 * n + (r - 0.5) * 1.6, 4];
+    const d = Math.hypot(x - 60, z - 60);
+    return [1.6 + 3.5 * Math.max(0, 1 - d / 1150) + 0.9 * n + (r - 0.5) * 1.9, 7];
+  },
+  famous: [
+    ['Κεντρική Γέφυρα', '', 'στη Σιδερένια Γέφυρα', 'the iron bridge', spot(-5, 4), spot(-4, -24)],
+    ['Πλατεία Ηρώων Πολυτεχνείου', '', 'στην πλατεία Ηρώων Πολυτεχνείου', 'Iroon Polytechniou Square', spot(14, -70), spot(-6, -26)],
+    ['Πλατεία Ρήγα Φεραίου', '', 'στην πλατεία Ρήγα Φεραίου', 'Riga Feraiou Square', spot(30, 54)],
+    ['Φρούριο Τρικάλων', '', 'στο Φρούριο, στο Ρολόι', 'the Fortress and its clock tower', spot(-409, -293), spot(-400, -150)],
+    ['Βαρούσι', '', 'στο Βαρούσι', 'Varousi, the old quarter', spot(-300, -370)],
+    ['Κουρσούμ Τζαμί', '', 'στο Κουρσούμ Τζαμί', 'the Kursum Mosque', spot(286, 594), spot(240, 590)],
+    ['Μουσείο Τσιτσάνη', 'museum', 'στο Μουσείο Τσιτσάνη', 'the Tsitsanis Museum', spot(192, 503)],
+    ['Μύλος Ματσόπουλου', '', 'στον Μύλο των Ξωτικών', 'the Mill of the Elves', spot(-795, 1042)],
+    ['Άγαλμα Ασκληπιού', '', 'στο άγαλμα του Ασκληπιού', 'the statue of Asklepios', spot(-80, 12), spot(-80, -30)],
+    ['Ασκληπιείο Τρίκκης', '', 'στο αρχαίο Ασκληπιείο', 'the ancient Asklepieion', spot(-262, -110)],
+    ['Τρίκαλα', 'station', 'στον Σιδηροδρομικό Σταθμό', 'the railway station', spot(-379, 1049)],
+    ['Δημαρχείο Τρικάλων', '', 'στο Δημαρχείο', 'the Town Hall'],
+    ['Δικαστικό Μέγαρο', '', 'στα δικαστήρια', 'the law courts'],
+    ['Άγιος Νικόλαος (Μητρόπολη)', '', 'στη Μητρόπολη, στον Άγιο Νικόλαο', 'the cathedral, Agios Nikolaos'],
+    ['Πλατεία Μακαρίου (Δεσποτικό)', '', 'στην πλατεία Δεσποτικού', 'Despotikou Square'],
+    ['ΔΗΜΟΤΙΚΟ ΣΤΑΔΙΟ', '', 'στο Δημοτικό Στάδιο, στο γήπεδο του ΑΟΤ', 'the stadium of AO Trikala'],
+    ['Κλειστό Γυμναστήριο Τρικάλων', '', 'στο Κλειστό Γυμναστήριο', 'the indoor arena'],
+    ['Λόφος Προφήτη Ηλία', 'information', 'στον Προφήτη Ηλία', 'Profitis Ilias hill'],
+    ['Πνευματικό Κέντρο Δήμου Τρικκαίων', '', 'στο Πνευματικό Κέντρο', 'the Cultural Centre'],
+    ['Άγιος Νεκτάριος', '', 'στον Άγιο Νεκτάριο', 'Agios Nektarios'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, trikala });

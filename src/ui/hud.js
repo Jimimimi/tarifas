@@ -56,7 +56,7 @@ export class Hud {
     this.hp = el('div', 'allkeys', keyList());
     this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
     this.hp.onclick = () => this.help(false);
-    this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
+    this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>' + (CITY.houses ? `, <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">${CITY.houses}</a>` : ''));
     this.jb = el('div', 'job'); // the passenger's note: where to, and the button for the lost
     this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5 93 51H67V95H33V51H7Z"/></svg>');
     this.note = el('button', 'note');
@@ -791,7 +791,7 @@ export class PaperMap {
     g.fillStyle = 'rgba(61,52,35,.7)';
     g.textAlign = 'left';
     g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
-    g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors`, 16, H - 16);
+    g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors${CITY.houses ? `, ${CITY.houses}` : ''}`, 16, H - 16);
     // the map stays as it is until it is moved; the cabs on top of it do not
     const { paper } = (this.paper ??= document.createElement('canvas'), this);
     paper.width = this.c.width;
