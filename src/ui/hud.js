@@ -56,7 +56,7 @@ export class Hud {
     this.hp = el('div', 'allkeys', keyList());
     this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
     this.hp.onclick = () => this.help(false);
-    this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
+    this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>' + (CITY.also ? `, ${CITY.also}` : ''));
     this.jb = el('div', 'job'); // the passenger's note: where to, and the button for the lost
     this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5 93 51H67V95H33V51H7Z"/></svg>');
     this.note = el('button', 'note');

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Bike } from './bike.js';
 
-const flat = { H: () => 0, around: () => [], rocks: null };
+const flat = { H: () => 0, stand: () => 0, around: () => [], rocks: null };
 const still = { gas: 0, brake: 0, steer: 0, hand: false };
 const ride = (bike, secs, input, wet = 0) => { for (let t = 0; t < secs; t += 1 / 60) bike.update(1 / 60, { ...still, ...input }, wet, []); return bike; };
 const fresh = () => { const b = new Bike(flat, null); b.place(0, 0, 0); return b; };

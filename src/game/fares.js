@@ -46,11 +46,13 @@ const SOON = 60, LATER = 200; // seconds: nobody waits in a street that closes t
 export const TOWARDS = here({
   athens: [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']],
   thessaloniki: [['προς Τριανδρία', 'towards Triandria'], ['προς Χαριλάου', 'towards Charilaou'], ['προς Καλαμαριά', 'towards Kalamaria'], ['προς τη θάλασσα', 'towards the sea'], ['προς το λιμάνι', 'towards the port'], ['προς Αμπελοκήπους', 'towards Ampelokipoi'], ['προς Νεάπολη και Συκιές', 'towards Neapoli and Sykies'], ['προς το Σέιχ Σου', 'towards the Seich Sou woods']],
+  chalcis: [['προς Νέα Λάμψακο', 'towards Nea Lampsakos'], ['προς το λιμάνι', 'towards the port'], ['προς Αυλίδα', 'towards Avlida'], ['προς Αθήνα', 'towards Athens'], ['προς Κάνηθο', 'towards Kanithos'], ['προς Δροσιά', 'towards Drosia'], ['προς τη θάλασσα', 'towards the sea'], ['προς Αρτάκη', 'towards Artaki']],
 });
 // known to everyone, missing from the map's list of famous places
 export const EXTRA = here({
   athens: [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]],
   thessaloniki: [['στις Ομπρέλες, στη Νέα Παραλία', 'the Umbrellas on the New Seafront', 900, 1145], ['στην πλατεία Ελευθερίας', 'Eleftherias Square', -236, -142], ['στα δικαστήρια', 'the law courts', -560, -640]],
+  chalcis: [['στην παραλία, στην πλατεία Αγάλματα', 'the statues on the sea front', 60, -240], ['στην ψαραγορά, στη σκάλα των ψαράδων', 'the fish market by the water', -60, -960]],
 });
 
 export class Fares {
@@ -213,7 +215,7 @@ export class Fares {
     const { nav, car } = this.g;
     for (let k = 0; k < 10; k++) {
       const a = ahead ? car.h + (Math.random() - 0.5) * 0.7 : Math.random() * 6.283, d = min + Math.random() * (max - min);
-      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !nav.shut.off(e, SOON));
+      const hit = nav.nearest(car.x + Math.cos(a) * d, car.z + Math.sin(a) * d, 60, (e) => e.main && e.cls <= 4 && e.name && e.len > 24 && !e.deck && !nav.shut.off(e, SOON));
       if (!hit) continue;
       const e = hit.e, s = Math.min(Math.max(hit.s, 9), e.len - 9);
       let sgn = Math.random() < 0.5 ? 1 : -1;

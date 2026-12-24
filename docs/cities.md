@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has Athens (`athens`), Thessaloniki (`thessaloniki`) and Chalcis (`chalcis`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -30,10 +30,23 @@ The map is part of the project: the site cannot be built without it. The first d
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
 2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/chalcis.mjs` for Chalcis, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `chalcis.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
+
+## Where OpenStreetMap has few houses
+
+It knows some 2,000 in Chalcis. The rest are Microsoft's outlines from aerial pictures, out of Overture Maps (ODbL): `tools/overture.py` fetches them into `data/<city>/houses.ndjson`, `CITY=<city> node tools/houses.mjs` leaves out what OpenStreetMap already has and what would stand in a street, and the map takes them like any other house. Say whose they are in the city's entry (`also`): the game shows it next to OpenStreetMap.
+
+## Water on two sides, and bridges
+
+Chalcis lies on both sides of a strait, and needed two things that the others did not:
+
+- `strait` in `tools/towns.mjs`: the shores in the order in which one goes round the water. A city with one coast says `sea` alone. `steep` says where hills really stand at the water, and `shore` may set the height of single quays.
+- `decks` in `tools/towns.mjs`, with `decks: true` in `tools/cities.mjs`: bridges that have water or streets under them. `tools/decks.mjs` takes them out of the ground and writes `decks.json`; `src/world/decks.js` tells whoever drives whether they are up there (`city.stand` instead of `city.H`); `src/world/chalcis.js` draws them. Any other bridge is still a street on the ground.
+
+The current under the old bridge turns every six hours of the city's clock, which is five minutes (`flow` in `src/world/sea.js`).
 
 ## Where the shapes come from
 

@@ -11,7 +11,8 @@ import { addMonuments, addSolid } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
 import { dressOmonoia } from './world/omonoia.js';
 import { addRamparts } from './world/ramparts.js';
-import { addSea } from './world/sea.js';
+import { addSea, flow } from './world/sea.js';
+import { dressChalcis } from './world/chalcis.js';
 import { dressSalonica } from './world/salonica.js';
 import { addMetro } from './world/metro.js';
 import { Trams } from './actors/trams.js';
@@ -122,6 +123,7 @@ const city = new City(scene, mats, Q);
 const nav = new Nav();
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 await got(Promise.all([city.init(), nav.load()]));
+for (const d of city.decks?.list || []) for (const i of d.edges) nav.edges[i].deck = 1; // nobody waits for a cab on a bridge
 nav.shut.set(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
@@ -144,6 +146,7 @@ city.dressing = await got(here({
     return square;
   },
   thessaloniki: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressSalonica(scene, city, mats)),
+  chalcis: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressChalcis(scene, city, mats, nav)),
 })());
 const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);
@@ -458,6 +461,7 @@ function frame(now) {
 }
 function tick(dt, now) {
   U.time.value = now / 1000;
+  flow(clock.frame);
   if (clock.tick(dt, now)) weather.snap();
   nav.shut.set(clock.moment);
   input.hand = false;
@@ -555,7 +559,7 @@ function tick(dt, now) {
   const c = Math.cos(car.h), s = Math.sin(car.h);
   beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
   beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.stand(car, car.x + c * 20, car.z + s * 20) - city.stand(car)), car.z + s * 20);
   sound.update(car, input.gas, weather.rain, weather.wet);
 
   street.update(dt, playing);

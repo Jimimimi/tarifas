@@ -8,7 +8,7 @@ import { busStops } from './stops.js';
 import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, TIMBER, age, bayFloors, erker, floors, ground, lived } from './blocks.js';
 
 const WOOD = 0x5b3f2b;
-const ORANGES = here({ athens: 0.66, thessaloniki: 0.2 }); // the share of the street trees the map calls mulberries that are bitter oranges here
+const ORANGES = here({ athens: 0.66, thessaloniki: 0.2, chalcis: 0.45 }); // the share of the street trees the map calls mulberries that are bitter oranges here
 const KERB = 0.14;
 const Q = 1 / 50;
 let H, grid, NEW = false;

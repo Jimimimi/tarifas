@@ -24,6 +24,19 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  chalcis: {
+    id: 'chalcis', el: 'Χαλκίδα', in: 'στη Χαλκίδα', the: 'η Χαλκίδα', of: 'της Χαλκίδας', real: 'στην αληθινή Χαλκίδα', en: 'Chalcis',
+    lat: 38.4635, lon: 23.5925, // behind the sea front, on the side of Euboea
+    x0: -2500, z0: -2000, ncx: 21, ncz: 21, // both shores, from the lighthouse side of the town down to the high bridge
+    map: 'map-chalcis', raw: 'data/chalcis',
+    relation: 2215273, box: { s: 38.4200, w: 23.5550, n: 38.4920, e: 23.6450 },
+    around: { s: 38.22, w: 23.20, n: 38.76, e: 24.02 }, peak: 2000,
+    start: [-60, -20, /Γοβιού/],
+    picture: { x: -2650, z: -2050, size: 5400 },
+    lights: 17500,
+    decks: true, // it has bridges with something underneath: decks.json
+    also: '© Microsoft', // whose footprints of houses are on the map as well
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

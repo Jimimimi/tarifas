@@ -7,7 +7,7 @@ const WALL = [-4, -10, -4, 10, 12]; // four metres behind a cab that looks east,
 /** A cab at the origin, with these walls round it. */
 function scene(walls = [], cars = []) {
   const car = { x: 0, z: 0, h: 0, v: 0, steer: 0, travel: 0, pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
-  const city = { H: () => 0, rocks: null, around: () => [{ walls: { query: () => new Set(walls) } }] };
+  const city = { H: () => 0, stand: () => 0, rocks: null, around: () => [{ walls: { query: () => new Set(walls) } }] };
   const cams = new Cameras({ car, city, traffic: { cars }, trams: { solid: [] }, others: {}, fares: {} }), camera = new THREE.PerspectiveCamera(56, 1.6, 0.35, 1000);
   const at = (id, dt = 0.016, gaze = { yaw: 0, pitch: -0.06 }) => {
     cams.k = CAMERAS.findIndex((c) => c.id === id);

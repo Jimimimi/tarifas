@@ -143,4 +143,62 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// Kastro, the walled town of the Venetians and the Turks before the old bridge. Its walls are gone; churches, a mosque and some old houses are left
+const KASTRO = [[-235, 130], [-120, 95], [60, 230], [110, 330], [60, 470], [-90, 520], [-215, 470], [-245, 300]];
+const BRIDGE = [-276, 80]; // the middle of the old bridge
+
+const chalcis = {
+  // the strait has two shores: Euboea, which the map draws from north to south, and the mainland, from south to north
+  sea: true,
+  strait: [{ by: [0, -100], then: [[6000, 9500], [3000, 9500]] }, { by: [-500, 0], then: [[-5000, -9500], [3300, -9500]] }],
+  steep: (x, z) => (Math.hypot(x + 690, (z + 195) * 1.2) < 330 ? 0.5 : Math.hypot(x - 170, z + 575) < 45 ? 0.3 : 0.1), // Karababa stands right over the station and the water
+  ground() {},
+  roofs: 0.6,
+  /** The quays at the old bridge are higher than elsewhere, so that the current has room under it. */
+  shore: (heights) => mould(heights, (x, z, h) => { const d = Math.hypot(x - BRIDGE[0], z - BRIDGE[1]); if (d < 130 && h > 0) return Math.max(h, 1.3 + 1.5 * Math.min(1, (130 - d) / 80)); }),
+  amend(els) {
+    const fort = els.get('w963312877'); // Karababa is on the map as an outline
+    if (fort) fort.tags = { ...fort.tags, barrier: 'city_wall', height: '7.4' };
+    // houses at the water whose floors nobody has counted: the cabin and the cafes at the old bridge, the harbour office, the cafe before the Red House
+    for (const [id, floors] of [[545367717, 2], [549224206, 2], [563938751, 1], [266433768, 2], [766797019, 1], [558305597, 1], [831985705, 1], [832023689, 1]]) { const e = els.get('w' + id); if (e) e.tags = { ...e.tags, 'building:levels': String(floors) }; }
+  },
+  decks: [
+    { id: 'old', name: /^Παλαιά Γέφυρα Ευρίπου/, hw: 3.8, walk: 1.7, rise: (s, L, y0, y1) => y0 + ((y1 - y0) * s) / L + 0.35 * Math.sin((Math.PI * s) / L) },
+    // it climbs from both ends to 36 m over the middle of the strait
+    { id: 'high', name: /^Υψηλή Γέφυρα Ευρίπου/, hw: 4.6, walk: 2, rise: (s, L, y0, y1) => { const t = s / L, flat = y0 + (y1 - y0) * t; return flat + (36 - (y0 + y1) / 2) * (1 - (2 * t - 1) ** 2); } },
+  ],
+  peaks: { 'old bridge': [23.5893, 38.4628], Karababa: [23.5846, 38.4652], 'high bridge, north': [23.5918, 38.4479], 'high bridge, south': [23.5898, 38.4419] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, KASTRO),
+  low: (x, z) => Math.hypot(x + 690, (z + 195) * 1.9) < 150 || G.pointInRing(x, z, [[-5, -300], [85, -470], [120, -560], [128, -440], [62, -290], [52, -262]]) || Math.hypot(x + 296, z - 64) < 8, // inside the fortress, the house of the bridge, and the cafes between the promenade and the sea
+  grand: () => false,
+  rich: /Εθνική Τράπεζα|Παλιό Εμπορικό/,
+  /** Five to seven floors behind the sea front and round the main streets, two to four further out and across the water. */
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, KASTRO)) return [2.6 + 1.6 * n + (r - 0.5) * 2, 5];
+    const west = x < -300 || (x < -50 && z > 1700), d = Math.hypot(x - 230, (z + 260) * 0.85);
+    if (west) return [2.3 + 1.2 * n + (r - 0.5) * 1.8, 5];
+    return [2.3 + 3.4 * Math.max(0, 1 - d / 1300) + 1.1 * n + (r - 0.5) * 2, 8];
+  },
+  famous: [
+    ['Παλιά Γέφυρα', '', 'στην Παλιά Γέφυρα', 'the old bridge', [38.4630, 23.5901]],
+    ['Κόκκινο Σπίτι', '', 'στο Κόκκινο Σπίτι', 'the Red House', [38.4683, 23.5953]],
+    ['Δημαρχείο Χαλκίδας', '', 'στο Δημαρχείο', 'the Town Hall', [38.4646, 23.5934]],
+    ['Κάστρο Καράμπαμπα', '', 'στο κάστρο του Καράμπαμπα', 'Karababa castle', [38.4657, 23.5852]],
+    ['Σιδηροδρομικός Σταθμός Χαλκίδας', '', 'στον Σιδηροδρομικό Σταθμό', 'the railway station', [38.4629, 23.5880]],
+    ['Αγία Παρασκευή', '', 'στην Αγία Παρασκευή', 'Agia Paraskevi church', [38.4600, 23.5919]],
+    ['Άγιος Νικόλαος', '', 'στον Άγιο Νικόλαο', 'Agios Nikolaos church', [38.4656, 23.5950]],
+    ['Εμίρ Ζαδέ', '', 'στο τζαμί, στην πλατεία Πεσόντων Οπλιτών', 'the old mosque on Pesonton Opliton Square', [38.4616, 23.5911]],
+    ['Αρχαιολογικό Μουσείο Αρέθουσα', '', 'στο μουσείο Αρέθουσα', 'the Arethousa Museum', [38.4572, 23.6104]],
+    ['Καμάρες', '', 'στις Καμάρες', 'Kamares, the old aqueduct', [38.4611, 23.6120]],
+    ['Περιφέρεια Εύβοιας', '', 'στην Περιφέρεια, στη Χαϊνά', 'the Regional Office on Chaina', [38.4698, 23.6118]],
+    ['Παλιό Νοσοκομείο', '', 'στο παλιό νοσοκομείο', 'the old hospital', [38.4634, 23.6000]],
+    ['Κάνηθος', '', 'στην Κάνηθο', 'Kanithos', [38.4706, 23.5792]],
+    ['Εργατικό Κέντρο', '', 'στο Εργατικό Κέντρο', 'the Labour Centre', [38.4612, 23.5936]],
+    ['Παναγία Λαγκαδιώτισσα', '', 'στην Παναγία Λαγκαδιώτισσα', 'Panagia Lagadiotissa church', [38.4717, 23.5994]],
+    ['Δικαστήρια', '', 'στα δικαστήρια, στη Βενιζέλου', 'the law courts on Venizelou', [38.4638, 23.5923]],
+    ['Υψηλή Γέφυρα', '', 'στην Υψηλή Γέφυρα', 'the foot of the high bridge', [38.4487, 23.5926]],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, chalcis });
