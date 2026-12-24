@@ -143,4 +143,65 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// Panagia, the old town on its rock: inside the walls, and the lanes below them as far as the aqueduct
+const PANAGIA = [[215, 30], [330, -20], [420, 70], [500, 110], [610, 230], [520, 420], [420, 540], [300, 700], [150, 700], [165, 330], [120, 190]];
+// where the tobacco was: stores and offices of the merchants, from the town hall up to Agios Pavlos, and the market round them
+const TOBACCO = [[-560, -240], [-330, -210], [-60, -170], [60, -90], [190, 20], [300, -60], [130, -230], [-120, -330], [-330, -420], [-480, -360]];
+
+const kavala = {
+  sea: [[5031, 9500], [-3755, 9500]], // out in the gulf: they close the line of the coast, which runs from the south-west to the east
+  ground() {},
+  roofs: 0.4,
+  /** Two shores: the front and the port are made ground, flat for some way in; Panagia and the capes stand in the sea with their rock. */
+  rise(x, z, d) {
+    const ease = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const rock = Math.max(ease(115, 190, x) * ease(20, 90, z), ease(480, 620, x) * ease(-420, -250, z), ease(-1500, -1700, x) * ease(850, 1000, z) * 0.6);
+    return 1.5 + (Math.max(0, d - 30) * 0.05 + Math.max(0, d - 130) * 0.3) * (1 - rock) + d * 1.2 * rock;
+  },
+  peaks: { harbour: [24.4115, 40.9366], castle: [24.4154, 40.9344], 'Agios Pavlos': [24.4082, 40.9399], university: [24.3795, 40.9299] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, PANAGIA),
+  low: () => false,
+  grand: (x, z) => G.pointInRing(x, z, TOBACCO),
+  rich: /Τράπεζα της Ελλάδος|Εθνική Τράπεζα|Παλιά Δικαστήρια|Λέσχη Αξιωματικών|Παληό Γυμνάσιο|Μητρόπολη|Στέγη/,
+  // six and seven floors along the front and round the municipal garden, four or five up to the ring road, two and three where refugees built after 1922
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, PANAGIA)) return [2 + (r - 0.5) * 1.4, 3];
+    const front = Math.max(0, 1 - Math.hypot((x + 330) * 0.45, z + 60) / 520), west = Math.max(0, 1 - Math.hypot(x + 1350, (z + 40) * 1.6) / 620), high = Math.max(front, west * 0.75, x < -1500 && z > 100 ? 0.35 : 0);
+    return [2.4 + 3.6 * high + 1.5 * n + (r - 0.5) * 1.8, 7];
+  },
+  famous: [
+    ['Καμάρες Καβάλας', '', 'στις Καμάρες', 'the Kamares aqueduct', [40.9370, 24.4157]],
+    ['Φρούριο Καβάλας', '', 'στο κάστρο', 'the castle', [40.9344, 24.4154]],
+    ['Ιμαρέτ', '', 'στο Ιμαρέτ', 'the Imaret', [40.9333, 24.4138]],
+    ['Το Σπίτι του Μεχμετ Αλή', '', 'στο σπίτι του Μεχμέτ Αλή, στην Παναγία', 'the house of Mehmet Ali, in Panagia'],
+    ['Δημαρχείο Καβάλας', '', 'στο Δημαρχείο', 'the Town Hall'],
+    ['Μεγάλη Λέσχη', '', 'στη Μεγάλη Λέσχη', 'the Megali Leschi'],
+    ['Δημοτική Καπναποθήκη Καβάλας', '', 'στη Δημοτική Καπναποθήκη', 'the Municipal Tobacco Warehouse'],
+    ['Μουσείο Καπνού', 'museum', 'στο Μουσείο Καπνού', 'the Tobacco Museum'],
+    ['Αρχαιολογικό Μουσείο Καβάλας', 'museum', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum'],
+    ['Ι. Ν. Αγίου Νικολάου', '', 'στον Άγιο Νικόλαο', 'Agios Nikolaos church'],
+    ['Ιερός Ναός Αγίου Παύλου', '', 'στον Άγιο Παύλο', 'Agios Pavlos church'],
+    ['Ι. Ν. Τιμίου Προδρόμου', '', 'στον Άγιο Ιωάννη', 'Agios Ioannis church'],
+    ['Πλατεία Ελευθερίας', '', 'στην πλατεία Ελευθερίας', 'Eleftherias Square', [40.9368, 24.4113]],
+    ['Δημοτικός Κήπος', '', 'στον Δημοτικό Κήπο', 'the Municipal Garden'],
+    ['Λιμάνι', '', 'στο λιμάνι, στα καράβια για Θάσο', 'the harbour, by the boats to Thasos', [40.9341, 24.4126]],
+    ['ΚΤΕΛ - Σταθμός Υπεραστικών Λεωφορείων Νομού Καβάλας', '', 'στα ΚΤΕΛ', 'the coach station'],
+    ['Δημοτική Αγορά Καβάλας', '', 'στη Δημοτική Αγορά', 'the Municipal Market', [40.9379, 24.4134]],
+    ['Παραλία Ραψάνης', '', 'στην παραλία της Ραψάνης', 'Rapsani beach'],
+    ['Παραλία Καλαμίτσας', '', 'στην Καλαμίτσα, στην παραλία', 'Kalamitsa beach', [40.9200, 24.3835]],
+    ['Περιγιάλι', '', 'στο Περιγιάλι', 'Perigiali', [40.9482, 24.4301]],
+    ['Δημοτικό Στάδιο Ανθή Καραγιάννη', '', 'στο Δημοτικό Στάδιο, στο Περιγιάλι', 'the Municipal Stadium, in Perigiali'],
+    ['Κεντρικό Αμφιθέατρο', '', 'στο Πανεπιστήμιο, στον Άγιο Λουκά', 'the University campus, at Agios Loukas'],
+    ['Δικαστικό Μέγαρο Καβάλας, Διοικητικό Πρωτοδικείο Καβάλας', '', 'στα Δικαστήρια', 'the law courts'],
+    ['Ιχθυόσκαλα Καβάλας', '', 'στην Ιχθυόσκαλα', 'the fish market'],
+    ['Προφήτης Ηλίας', '', 'στον Προφήτη Ηλία', 'Profitis Ilias', [40.9419, 24.4068]],
+    ['Παλιό Νοσοκομείο', '', 'στο Παλιό Νοσοκομείο', 'the Old Hospital'],
+    ['Άγιος Αθανάσιος', '', 'στον Άγιο Αθανάσιο', 'Agios Athanasios', [40.9433, 24.4204]],
+    ['Δεξαμενή', '', 'στη Δεξαμενή', 'Dexameni', [40.9395, 24.4002]],
+    ['Βύρωνας', '', 'στον Βύρωνα', 'Vyronas', [40.9351, 24.3901]],
+    ['Χίλια', '', 'στα Χίλια', 'Chilia', [40.9393, 24.3917]],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, kavala });
