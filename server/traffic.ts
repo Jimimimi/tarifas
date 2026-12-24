@@ -113,7 +113,7 @@ export class Streets {
     return some;
   }
   /** Rather fewer cars than late ones: the more there is to do, the thinner the traffic, a little at a time. */
-  private spare(beside: number) {
+  private spare(beside = 0) {
     const { flow } = this;
     this.cost += (this.spent - this.cost) * 0.03;
     this.spent = 0;
