@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  alexandroupoli: {
+    id: 'alexandroupoli', el: 'Αλεξανδρούπολη', in: 'στην Αλεξανδρούπολη', the: 'η Αλεξανδρούπολη', of: 'της Αλεξανδρούπολης', real: 'στην αληθινή Αλεξανδρούπολη', en: 'Alexandroupoli',
+    lat: 40.8470, lon: 25.8760, // the hill of the cathedral, five streets up from the lighthouse
+    x0: -6750, z0: -3000, ncx: 52, ncz: 19, // from the hospital in the west to the airport in the east
+    map: 'map-alexandroupoli', raw: 'data/alexandroupoli',
+    relation: 2345112, box: { s: 40.8260, w: 25.7900, n: 40.8820, e: 25.9580 },
+    around: { s: 40.35, w: 25.30, n: 41.20, e: 26.45 }, peak: 1700, // Samothrace, across the water, has 1611 m
+    start: [-40, 372, /Αλεξάνδρου/],
+    picture: { x: -3700, z: -3300, size: 7000 },
+    houses: 'Overture Maps Foundation, Microsoft', lights: 25000,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

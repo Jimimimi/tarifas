@@ -8,7 +8,8 @@ import { busStops } from './stops.js';
 import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, TIMBER, age, bayFloors, erker, floors, ground, lived } from './blocks.js';
 
 const WOOD = 0x5b3f2b;
-const ORANGES = here({ athens: 0.66, thessaloniki: 0.2 }); // the share of the street trees the map calls mulberries that are bitter oranges here
+const ORANGES = here({ athens: 0.66, thessaloniki: 0.2, alexandroupoli: 0.05 }); // the share of the street trees the map calls mulberries that are bitter oranges here
+const TILED = here({ athens: 0, thessaloniki: 0, alexandroupoli: 0.66 }); // the share of the small houses that are roofed with tiles, as in every town of the north
 const KERB = 0.14;
 const Q = 1 / 50;
 let H, grid, NEW = false;
@@ -209,7 +210,8 @@ function layout(b, ox, oz) {
   b.gf = b.levels > 1 ? ground(b.style) : b.height;
   b.fh = b.levels > 1 ? (b.height - b.gf) / (b.levels - 1) : 0;
   b.top = b.y + b.height;
-  b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : 0.95;
+  b.tiled = b.style === 0 && b.levels < 4 && b.area < 260 && rnd(b.seed, 87) < TILED;
+  b.parapet = b.style === 1 || b.tiled ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : 0.95;
   b.tint = TINTS[tintIndex(b.seed, b.style)];
   terraces(b);
 }
@@ -441,7 +443,7 @@ function buildings(c, ox, oz) {
       const a = R[i], m = R[(i + 1) % R.length], e = R[(i + 2) % R.length];
       if ((m[0] - a[0]) * (e[1] - m[1]) - (m[1] - a[1]) * (e[0] - m[0]) < 0) convex = false;
     }
-    if ((b.style === 1 || (b.style === 4 && b.area < 500)) && convex) {
+    if ((b.style === 1 || b.tiled || (b.style === 4 && b.area < 500)) && convex) {
       const cx = R.reduce((s, q) => s + q[0], 0) / R.length, cz = R.reduce((s, q) => s + q[1], 0) / R.length;
       const rise = Math.min(2.4, Math.sqrt(b.area) * 0.2), y = b.top + b.parapet;
       for (let i = 0; i < R.length; i++) {
@@ -738,7 +740,7 @@ function facadeProps(P, b, ox, oz) {
   retire(P, b, { kind, pale, awnLayer, awnCol });
   if (b.style === 1 && b.age !== TIMBER) antefixes(P, b);
   // rooftop: stair house, solar water heaters, aerials
-  if (b.style === 0 && b.area > 75 && b.levels > 1) {
+  if (b.style === 0 && !b.tiled && b.area > 75 && b.levels > 1) {
     const R = b.up.at(-1) || b.rings[0];
     let k = 0, best = 0;
     R.forEach((q, i) => {

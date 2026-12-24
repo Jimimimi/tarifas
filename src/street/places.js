@@ -12,21 +12,25 @@ const CLOTH = [0xe2d9c4, 0xc9b48c, 0x7d2a26, 0x2f5a46, 0xd8cfbb].map(C), SEATS =
 const CAFES = here({
   athens: [[-27, -1201, 6], [568, -335, 5], [-1191, -208, 5], [-795, -139, 6], [720, 1109, 5], [1885, -799, 5], [-338, -466, 4], [-20, -20, 4], [-398, -1950, 5], [-136, -2950, 5], [-2106, -337, 6], [280, -2806, 4], [-1190, -1151, 4], [-676, -548, 3]],
   thessaloniki: [[10, -30, 7], [120, -190, 6], [-336, -355, 6], [-300, -400, 5], [663, 176, 6], [200, -330, 5], [480, -90, 4], [1080, -113, 4], [806, -1086, 4], [1347, -670, 4], [2448, 3250, 5], [1499, 3731, 4], [838, 250, 3], [-233, -987, 3]],
+  alexandroupoli: [[-150, 300, 7], [-100, 350, 6], [-53, 325, 6], [-85, 240, 5], [-185, 330, 6], [-200, 460, 6], [21, 252, 4], [165, 180, 4], [-283, 370, 4], [-481, -70, 4], [-366, -65, 4], [-240, 340, 4]],
 });
 const HAWKERS = here({
   athens: [[79, 1, 'koulouri'], [-610, -984, 'koulouri'], [-795, -139, 'koulouri'], [1078, -79, 'koulouri'], [-162, -535, 'koulouri'], [-398, -1950, 'koulouri'], [2010, -1298, 'koulouri'], [-61, 40, 'brazier'], [-770, -170, 'brazier'], [-300, -430, 'brazier'], [560, -120, 'brazier'], [-580, -960, 'lottery'], [-330, -490, 'lottery'], [-700, -500, 'lottery'], [30, 60, 'lottery'], [-2090, -330, 'brazier']],
   thessaloniki: [[60, -20, 'koulouri'], [930, 20, 'koulouri'], [480, -130, 'koulouri'], [-960, -1380, 'koulouri'], [-540, -940, 'koulouri'], [1130, 150, 'koulouri'], [230, -500, 'koulouri'], [600, 560, 'koulouri'], [1674, 640, 'koulouri'], [30, -60, 'brazier'], [470, -60, 'brazier'], [660, 160, 'brazier'], [130, -480, 'lottery'], [-560, -760, 'lottery'], [300, -440, 'lottery'], [2374, 4300, 'lottery']],
+  alexandroupoli: [[-100, 200, 'koulouri'], [-75, 90, 'koulouri'], [215, 235, 'koulouri'], [60, 20, 'koulouri'], [-240, 290, 'koulouri'], [-120, 420, 'brazier'], [-230, 480, 'brazier'], [-145, 270, 'brazier'], [-20, 160, 'lottery'], [-170, 215, 'lottery'], [165, 165, 'lottery']],
 });
 const FLOCKS = here({
   athens: [[8, 26, 34], [-12, 14, 22], [-795, -100, 30], [-620, -700, 34], [-610, -984, 24], [-338, -466, 22], [-27, -1190, 24], [-398, -1950, 26], [-676, -548, 16], [-162, -535, 20], [720, 1109, 18], [-1191, -208, 18]],
   thessaloniki: [[0, -15, 34], [30, -50, 24], [480, -90, 26], [230, -560, 24], [919, 0, 18], [1080, -113, 18], [-236, -142, 22], [641, 700, 18], [610, -640, 16], [663, 176, 16], [2448, 3250, 16]],
+  alexandroupoli: [[-190, 465, 30], [-250, 485, 22], [21, 252, 22], [168, 179, 18], [35, -52, 18], [-283, 370, 20], [-481, -70, 16], [180, 400, 20]],
 });
 const DOGS = here({
   athens: [[30, 22], [-20, -30], [-40, -1190], [-330, -470], [-10, 300], [-780, -110], [-1180, -215]],
   thessaloniki: [[20, -10], [470, -100], [650, 190], [1060, -90], [240, -580], [900, 10], [1700, -1250]],
+  alexandroupoli: [[-160, 455], [25, 245], [170, 175], [-280, 375], [210, 235], [-475, -65]],
 });
-const MARCH = here({ athens: [-162, -535], thessaloniki: [930, 10] }); // Propylaia, Kamara
-const BOAT = here({ athens: [34, 10], thessaloniki: [-14, -14] }); // the lit ship of December, in Syntagma and on Aristotelous Square
+const MARCH = here({ athens: [-162, -535], thessaloniki: [930, 10], alexandroupoli: [-122, 200] }); // Propylaia, Kamara, the town hall
+const BOAT = here({ athens: [34, 10], thessaloniki: [-14, -14], alexandroupoli: [-240, 484] }); // the lit ship of December, in Syntagma, on Aristotelous Square and by the lighthouse
 
 function random(seed) {
   return () => {

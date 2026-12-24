@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has three: Athens (`athens`), Thessaloniki (`thessaloniki`) and Alexandroupoli (`alexandroupoli`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -25,22 +25,29 @@ Coordinates are metres from the middle of each city, x to the east and z to the 
 
 The map is part of the project: the site cannot be built without it. The first data of Thessaloniki came from an OpenStreetMap planet file of December 2026, in the same form that `npm run fetch` leaves behind.
 
+Some towns have few houses in OpenStreetMap: Alexandroupoli had about 500. Overture Maps has the outlines that Microsoft traced from aerial pictures. Put them in `<raw>/overture.ndjson`, a building a line (`{ id, src, ring }`), and run `CITY=alexandroupoli node tools/houses.mjs` before `npm run map`. It leaves out what OpenStreetMap has already.
+
 ## Adding one
 
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
-2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
+2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground. `paved` is for a small town with open land round its houses: open ground is then grass, except inside those outlines, on car parks and on squares.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/alexandroupoli.mjs` for Alexandroupoli, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `alexandroupoli.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
 
 ## Where the shapes come from
 
-Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
+Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Most houses of Alexandroupoli are from Overture Maps (Microsoft's footprints, ODbL too), and there the game names both: `houses` in `tools/cities.mjs`. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
 
 ## What Thessaloniki does not have yet
 
 - Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
 - Its local radio stations: only the ones heard in the whole country play.
 - Closed streets: the street markets and the marches (`src/game/shut.js`) are only in Athens.
+
+## What Alexandroupoli does not have yet
+
+- Voices, local radio stations and closed streets, as above.
+- Checked heights and colours: its landmarks were modelled from written descriptions and outlines, and the number of floors of most houses is a guess by neighbourhood.

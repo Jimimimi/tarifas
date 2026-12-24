@@ -531,12 +531,14 @@ for (const e of els.values()) {
   if (/^(wood|scrub)$/.test(t.natural) || t.landuse === 'forest') kind = 2;
   if (/^(pitch)$/.test(t.leisure)) kind = 3;
   if (t.natural === 'water') kind = 4;
-  if (t.natural === 'bare_rock') kind = 5;
+  if (/^(bare_rock|beach|sand)$/.test(t.natural)) kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
   if (!kind || t.building) continue;
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
 }
+// where the open ground of a town is grass: what of it is paved all the same
+const paved = TOWN.paved && [...TOWN.paved, ...[...els.values()].filter((e) => e.type === 'way' && e.geometry?.length > 3 && (e.tags?.amenity === 'parking' || e.tags?.place === 'square' || e.tags?.aeroway === 'apron')).map((e) => e.geometry.map(P))];
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';
@@ -612,6 +614,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
 // Land cover on the terrain grid, for ground seen from far away.
 {
   const cover = new Uint8Array(N);
+  if (paved) for (let j = 0; j < G.HNZ; j++) for (let i = 0; i < G.HNX; i++) { const x = G.X0 + i * G.CELL, z = G.Z0 + j * G.CELL; if (![...bHash.query(x - 9, z - 9, x + 9, z + 9)].length && !paved.some((p) => G.pointInRing(x, z, p))) cover[j * G.HNX + i] = 1; }
   for (const p of parks) {
     const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
     const i0 = Math.max(0, Math.ceil((Math.min(...xs) - G.X0) / G.CELL)), i1 = Math.min(G.HNX - 1, Math.floor((Math.max(...xs) - G.X0) / G.CELL));
@@ -768,6 +771,7 @@ if (sea) for (const c of bins.values()) {
   const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK;
   c.sea = sea.part(x - M, z - M, x + G.CHUNK + M, z + G.CHUNK + M).map((r) => r.map((p) => [p.X / 100, p.Y / 100]));
 }
+if (paved) for (const c of bins.values()) { const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK; c.paved = paved.filter((r) => { const b = bbOf(r); return b[0] < x + G.CHUNK && b[2] > x && b[1] < z + G.CHUNK && b[3] > z; }); }
 const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
 const total = jobs.length;
 const index = [];

@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Alexandroupoli is a white and cream town of the seventies and later, with peach, yellow and salmon among it
+  alexandroupoli: [
+    0xf6f3ea, 0xf3ecdc, 0xefe6cf, 0xf7f5ef, 0xf1e8d6, 0xf4f1e8, 0xeae6dc, 0xf3e4c4, 0xe9e4d8, 0xf5eedd, 0xeedfc0, 0xe6e4df,
+    0xeed9a4, 0xe3b79a, 0xf0e0b8, 0xe2c0ad, 0xcdd6d8, 0xf6f2e6, // old houses: ochre, terracotta, sand, pink, pale blue, white
+    0xe0d3b8, 0xd6c9ac, 0xe5dac2, 0xd0c5ae, // stone, as of the cathedral
+    0xe9c69a, 0xe2ae8c, 0xf0d58e, 0xd3cfc4, 0xe6b8a0, 0xf0d9a6, 0xd9b48e, 0xc9d2cc, // the more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

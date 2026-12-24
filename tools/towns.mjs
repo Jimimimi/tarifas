@@ -143,4 +143,55 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// the grid of streets that Russian engineers laid out in 1878, from the railway to the park and up to the cathedral
+const GRID = [[-520, 330], [-330, 480], [190, 260], [560, 60], [420, -320], [-60, -420], [-420, -260]];
+
+// the quays with their stores and tracks, as far as the silos, and what lies between the avenue and the sea: nobody lives there
+const QUAYS = [[-90, 385], [185, 235], [380, 110], [560, 60], [1110, -85], [1130, 40], [900, 260], [420, 300], [330, 700], [180, 640], [40, 520], [-90, 480]];
+
+const alexandroupoli = {
+  paved: [GRID, QUAYS], // elsewhere the open ground is grass
+  sea: [[8262, 9500], [-11658, 9500]], // out in the gulf: they close the line of the coast, which runs from west to east
+  ground() {},
+  roofs: 0.4, // the height data has the roofs in it: this share of them
+  peaks: { Lighthouse: [25.875, 40.8436], Cathedral: [25.8767, 40.8475], Hospital: [25.7999, 40.8604], Airport: [25.9456, 40.8564] },
+  skip: null,
+  old: () => false,
+  low: () => false,
+  grand: () => false,
+  rich: /Τράπεζα της Ελλάδος|Εθνική Τράπεζα|Astir|Egnatia|Μέγαρο/,
+  // four to six floors in the old grid, highest along Dimokratias, two to four round it, houses of one or two floors in the villages
+  floors(x, z, n, r) {
+    const d = Math.hypot(x + 60, (z - 60) * 1.15), axis = Math.abs((x + 20) * 0.424 + (z - 165) * 0.906), high = G.pointInRing(x, z, GRID) ? 0.9 * Math.max(0, 1 - axis / 260) : 0;
+    if (G.pointInRing(x, z, QUAYS) || (z > 480 - (x + 330) * 0.42 && x < 0)) return [1, 1]; // huts, kiosks and cafes
+    if (d > 2300 || z < -1500) return [1.2 + 0.7 * n + (r - 0.5) * 1.1, 2];
+    return [1.7 + 2.5 * Math.max(0, 1 - d / 2300) + high + 1.1 * n + (r - 0.5) * 1.9, 7];
+  },
+  famous: [
+    ['Φάρος Αλεξανδρούπολης', '', 'στον Φάρο', 'the Lighthouse', [40.8438, 25.8749]],
+    ['Πλατεία Φάρου', '', 'στην παραλία, στην πλατεία του Φάρου', 'the Seafront, by the lighthouse', [40.8430, 25.8736]],
+    ['Άγιος Νικόλαος', '', 'στον Άγιο Νικόλαο, στη Μητρόπολη', 'Agios Nikolaos, the cathedral', [40.8472, 25.8766]],
+    ['Σιδηροδρομικός Σταθμός', '', 'στον Σιδηροδρομικό Σταθμό', 'the railway station', [40.8451, 25.8783]],
+    ['Λιμάνι', '', 'στο λιμάνι, στο πλοίο για Σαμοθράκη', 'the Port, at the ferry for Samothrace', [40.8432, 25.8774]],
+    ['ΚΤΕΛ', '', 'στα ΚΤΕΛ', 'the KTEL bus station', [40.8461, 25.8751]],
+    ['Δημαρχείο', '', 'στο Δημαρχείο', 'the Town Hall', [40.8452, 25.8746]],
+    ['Ζαρίφειος', '', 'στη Ζαρίφειο Ακαδημία', 'the Zarifeios Academy', [40.8432, 25.8714]],
+    ['Εθνολογικό Μουσείο Θράκης', '', 'στο Εθνολογικό Μουσείο Θράκης', 'the Ethnological Museum of Thrace', [40.8483, 25.8744]],
+    ['Αρχαιολογικό Μουσείο', '', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum', [40.8472, 25.8570]],
+    ['Νοσοκομείο', '', 'στο Πανεπιστημιακό Νοσοκομείο', 'the University Hospital', [40.8604, 25.7998]],
+    ['Αεροδρόμιο', '', 'στο αεροδρόμιο Δημόκριτος', 'Dimokritos airport', [40.8564, 25.9459]],
+    ['Πάρκο Προσκόπων', '', 'στο Πάρκο Προσκόπων', 'the Scouts Park', [40.8452, 25.8637]],
+    ['Γήπεδο Φώτης Κοσμάς', '', 'στο γήπεδο Φώτης Κοσμάς', 'Fotis Kosmas stadium', [40.8430, 25.8656]],
+    ['Πάρκο Αλτιναλμάζη', '', 'στο πάρκο Αλτιναλμάζη', 'Altinalmazi Park', [40.8600, 25.8749]],
+    ['Πάρκο Βενιζέλου', '', 'στο Πάρκο Βενιζέλου', 'Venizelou Park', [40.8476, 25.8708]],
+    ['Παλιό Νοσοκομείο', '', 'στο παλιό Νοσοκομείο', 'the Old Hospital', [40.8529, 25.8697]],
+    ['Άγιος Ελευθέριος', '', 'στον Άγιο Ελευθέριο', 'Agios Eleftherios church', [40.8483, 25.8794]],
+    ['Άγιος Ιωσήφ', '', 'στην Καθολική Εκκλησία', 'the Catholic church', [40.8451, 25.8726]],
+    ['Εμπορίου', '', 'στην Εμπορίου', 'Emporiou Street', [40.8465, 25.8796]],
+    ['Νέα Χηλή', '', 'στη Νέα Χηλή', 'Nea Chili', [40.8523, 25.8281]],
+    ['Μαΐστρος', '', 'στον Μαΐστρο', 'Maistros', [40.8572, 25.9060]],
+    ['Απαλός', '', 'στον Απαλό', 'Apalos', [40.8572, 25.9344]],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, alexandroupoli });

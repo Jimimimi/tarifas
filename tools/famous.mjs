@@ -8,6 +8,7 @@ import { ROCKS } from './rocks.mjs';
 import { CENTRE, plaza } from './centre.mjs';
 import { CEMETERY } from './cemetery.mjs';
 import { here } from './cities.mjs';
+import { ALEXANDROUPOLI } from './alexandroupoli.mjs';
 import { SALONICA } from './salonica.mjs';
 import { ARCHES, CONCRETE, GLASS, GLASSY, LOUVRE, MARBLE, NEO, OFFICE, ROUGH, SLABS, SLOTS, Site, TILES, WHITE, circle, doorway, every, grow, palace, portico, range, rect, wing } from './site.mjs';
 
@@ -606,7 +607,7 @@ const ATHENS = [
   ...CENTRE,
   ...CEMETERY,
 ];
-export const FAMOUS = here({ athens: ATHENS, thessaloniki: SALONICA });
+export const FAMOUS = here({ athens: ATHENS, thessaloniki: SALONICA, alexandroupoli: ALEXANDROUPOLI });
 
 /** Adds them to landmarks.json; the outlines they replace keep only their collision walls. */
 export function famous(buildings, { H, file, log }) {
