@@ -26,11 +26,11 @@ export async function fetchPass(what, code) {
 }
 
 export const euros = (cents) => `${cents % 100 ? (cents / 100).toFixed(2).replace('.', ',') : cents / 100} €`;
-/** «σήμερα στις 23:10», «αύριο στις 9:05». Never further away than that, or almost. */
+/** «σήμερα στις 23:10», «αύριο στις 9:05», «μεθαύριο στη 1:20». Seldom further away than that: then the date. */
 export function till(at, now = Date.now()) {
   const t = new Date(at), midnight = (d) => new Date(d).setHours(0, 0, 0, 0), days = Math.round((midnight(at) - midnight(now)) / 86400e3);
   const hour = `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`;
-  return `${['σήμερα', 'αύριο'][days] || `τις ${t.toLocaleDateString('el', { day: 'numeric', month: 'long' })}`} στ${t.getHours() === 1 ? 'η' : 'ις'} ${hour}`;
+  return `${['σήμερα', 'αύριο', 'μεθαύριο'][days] || `τις ${t.toLocaleDateString('el', { day: 'numeric', month: 'long' })}`} στ${t.getHours() === 1 ? 'η' : 'ις'} ${hour}`;
 }
 
 /** Leaves for Stripe's page. fine: for the dearer pass. If that cannot be: says why. */
