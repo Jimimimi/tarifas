@@ -32,16 +32,19 @@ class Crowd {
     this.pools = [pool(near.geometry, near.material, faces), pool(still(posed(near.geometry, arms)), near.material, faces), pool(far.geometry, far.material, most, MIDDLE), pool(still(posed(far.geometry, arms)), far.material, most, MIDDLE)];
     this.max = [faces, faces, most, most];
     for (const p of this.pools) scene.add(p.mesh);
-    this.n = [0, 0, 0, 0];
+    Object.assign(this, { n: [0, 0, 0, 0], faces, close: 22, want: 0 });
   }
-  begin() { this.n.fill(0); }
+  begin() { this.n.fill(0), (this.want = 0); }
   /** d2: how far it is from whoever looks, squared. */
   draw(p, y, d2) {
-    let i = (d2 < 484 ? 0 : 2) + (p.hold ? 1 : 0);
-    if (i < 2 && this.n[i] >= this.max[i]) i += 2;
+    const near = d2 < this.close ** 2 && this.want++ < this.faces, i = (near ? 0 : 2) + (p.hold ? 1 : 0);
     if (this.n[i] < this.max[i]) write(this.pools[i], this.n[i]++, p, y);
   }
-  end() { this.pools.forEach((p, i) => (this.n[i] || p.mesh.count) && flush(p, this.n[i])); }
+  end() {
+    // in a dense crowd only those right in front of whoever looks have a face, and not the first ones in the list
+    this.close = Math.max(5, Math.min(22, this.close * (this.want > this.faces ? 0.96 : this.want < this.faces * 0.8 ? 1.02 : 1)));
+    this.pools.forEach((p, i) => (this.n[i] || p.mesh.count) && flush(p, this.n[i]));
+  }
 }
 
 export class Closed {

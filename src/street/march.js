@@ -130,7 +130,9 @@ export class March {
       p.stride = moves ? 0.8 : going ? 0.62 : 0.06;
       p.phase = p.step + (moves ? w : (head - p.b) * (p.back ? -1 : 1)) * 4.1 + (going || moves ? 0 : ms / 900);
       // fists in the air, in time with the drum (Sounds.beat is as long)
-      p.wave = p.fist && !moves && (Math.floor(ms / 7040) + p.seed) % 3 === 0 ? 0.62 + 0.3 * Math.abs(Math.sin((ms / 440) * Math.PI)) : 0;
+      const fist = p.fist && !moves && (Math.floor(ms / 7040) + p.seed) % 3 === 0;
+      p.lift = Math.max(0, Math.min(1, (p.lift || 0) + (fist ? dt : -dt) * 2.5));
+      p.wave = smooth(0, 1, p.lift) * (1 + 0.17 * Math.abs(Math.sin((ms / 440) * Math.PI))); // well above the head: any lower and the arm would stick out sideways
       p.up = Math.abs(w) > q.e.hw ? 0.14 : 0;
       cl.person(p, x, z, p.turn, dt, o, this.half + 1.5);
       cl.draw(p);
