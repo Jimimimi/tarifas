@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Agrinio: white and cream blocks as everywhere, and between them the ochre, indigo and white of the tobacco years and the grey-green sandstone they were built of
+  agrinio: [
+    0xf3efe5, 0xefe8d8, 0xeae1cc, 0xf5f2ea, 0xf0e6cf, 0xe6e2d8, 0xeee3c8, 0xe3dccb, 0xf2ece0, 0xe9dcbf, 0xe0ddd4, 0xf1e9d6,
+    0xdfbb7c, 0x9fb3c9, 0xf0eadc, 0xe6cf9c, 0xd9a98e, 0xe8d6b0, // old houses: ochre, indigo washed out, white, pale ochre, brick rose, cream
+    0xb9b7a0, 0xaeb09c, 0xc9c3ac, 0xbdb6a0, // the sandstone of the place, grey going on green
+    0xd8bd8e, 0xc8b9a2, 0xe4c79a, 0xc3c8c4, 0xd0a98a, 0xe8d29e, 0xbdc6cc, 0xd6c7ae, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

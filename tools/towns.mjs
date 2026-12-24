@@ -2,6 +2,7 @@
 // places everybody knows by name, what the ground really looks like where the height data is wrong. tools/build-map.mjs asks, once, for CITY.
 import * as G from './geo.mjs';
 import { here } from './cities.mjs';
+import { ORANGE, PALM, PLANE } from './streets.mjs';
 
 const near = (lon, lat, r) => { const x = G.toX(lon), z = G.toZ(lat); return (cx, cz) => Math.hypot(cx - x, cz - z) < r; };
 const round = (x, z, r) => (cx, cz) => Math.hypot(cx - x, cz - z) < r;
@@ -143,4 +144,62 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// The market town of before the tobacco, between the square, the cathedral and Agios Christoforos
+const MARKET = [[-130, -330], [120, -420], [420, -330], [430, -60], [210, 60], [-60, 40], [-160, -120]];
+// The people who came from Asia Minor in 1922 got small plots on straight streets to the north-west; they are houses to this day
+const REFUGEES = [[-1010, -1180], [-560, -1230], [-520, -800], [-900, -700], [-1060, -900]];
+
+const agrinio = {
+  ground() {},
+  roofs: 0.4, // the height data has the roofs in it, but the houses are low and stand apart
+  peaks: { Dimokratias: [21.40934, 38.62486], Station: [21.4077, 38.6218], Christoforos: [21.42429, 38.63132], Stadium: [21.3907, 38.6267] },
+  skip: null,
+  paved: /^Πλατεία (Δημοκρατίας|Παναγοπούλου|Χατζοπούλου|Ειρήνης|Φλέμιγκ|Ξηρομέρου)/,
+  // the trees of those squares, which nobody has mapped: x, z, kind as in tools/streets.mjs. The great planes are those of Syntrivani
+  trees: [
+    ...[[-8, 142], [6, 145], [16, 155], [-12, 158], [18, 172], [6, 175], [-10, 168], [-240, -45], [-272, -34], [-258, -52], [38, -125], [52, -118], [44, -112], [-73, -204], [-80, -216], [-66, -217]].map(([x, z]) => [x, z, PLANE]),
+    ...[[-14, 20], [-4, -9], [8, -10], [26, 19], [42, 16], [43, 4], [40, -12], [12, 23], [-7, -203], [-2, -214]].map(([x, z]) => [x, z, ORANGE]),
+    ...[[22, -10], [31, 24]].map(([x, z]) => [x, z, PALM]),
+  ],
+  old: (x, z) => G.pointInRing(x, z, MARKET) && G.rnd(Math.round(x), Math.round(z), 71) < 0.5, // it lost every second one to blocks of flats
+  low: () => false,
+  grand: round(0, 40, 330),
+  rich: /^(Τράπεζα της Ελλάδος|Εθνική Τράπεζα)$/,
+  // four to six floors round the square, three where that ends, and then houses of one or two with a garden
+  floors(x, z, n, r) {
+    const d = Math.hypot(x, z * 0.9);
+    if (G.pointInRing(x, z, REFUGEES)) return [1.4 + 0.8 * n + (r - 0.5) * 1.4, 4];
+    return [1.4 + 2.9 * Math.exp(-((d / 560) ** 2)) + 0.9 * Math.exp(-((d / 1300) ** 2)) + 0.5 * n + (r - 0.5) * 1.9, d < 700 ? 6 : 4];
+  },
+  famous: [
+    ['Πλατεία Δημοκρατίας', '', 'στην πλατεία Δημοκρατίας', 'Dimokratias Square', [38.6249, 21.4093]],
+    ['Δημαρχείο Αγρινίου', '', 'στο Δημαρχείο', 'the Town Hall'],
+    ['Καπναποθήκες Παπαστράτου', '', 'στις καπναποθήκες Παπαστράτου', 'the Papastratos tobacco warehouses', [38.6230, 21.4080]],
+    ['Καπναποθήκες Παπαπέτρου', '', 'στις καπναποθήκες Παπαπέτρου', 'the Papapetrou tobacco warehouses'],
+    ['Καπναποθήκες Ηλιού', '', 'στις καπναποθήκες Ηλιού', 'the Iliou tobacco warehouses'],
+    ['Εντευκτήριο τρένου', '', 'στον παλιό σιδηροδρομικό σταθμό', 'the old railway station'],
+    ['Δημοτικό Πάρκο Αγρινίου', '', 'στο Παπαστράτειο Πάρκο', 'Papastrateio park'],
+    ['Παπαστράτειο Αρχαιολογικό Μουσείο', '', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum'],
+    ['Παλιά Λαχαναγορά', '', 'στην παλιά Δημοτική Αγορά', 'the old Municipal Market'],
+    ['Ζωοδόχος Πηγη (Μητρόπολη)', '', 'στη Ζωοδόχο Πηγή, στη Μητρόπολη', 'Zoodochos Pigi, the cathedral'],
+    ['Αγιος Χριστόφορος Αγρινίου (Νέος)', '', 'στον Άγιο Χριστόφορο', 'Agios Christoforos church'],
+    ['Αγία Τριάδα', '', 'στην Αγία Τριάδα', 'Agia Triada church'],
+    ['Αγιος Γεώργιος Αγρινίου', '', 'στον Άγιο Γεώργιο', 'Agios Georgios church'],
+    ['Αγιος Δημήτριος', '', 'στον Άγιο Δημήτριο', 'Agios Dimitrios church'],
+    ['Αγιος Κωνσταντίνος', '', 'στον Άγιο Κωνσταντίνο', 'Agios Konstantinos church'],
+    ['Πλατεία Ειρήνης', '', 'στην πλατεία Ειρήνης', 'Irinis Square'],
+    ['Πλατεία Χατζοπούλου', '', 'στην πλατεία Χατζοπούλου', 'Chatzopoulou Square'],
+    ['Πλατεία Παναγοπούλου (Συντριβανίου)', '', 'στο Συντριβάνι', 'Syntrivani, Panagopoulou Square'],
+    ['Δημοτικό Στάδιο Αγρινίου', '', 'στο Δημοτικό Στάδιο', 'the Municipal Stadium'],
+    ['Γήπεδο Παναιτωλικού', '', 'στο γήπεδο του Παναιτωλικού', 'the Panetolikos stadium', [38.6301, 21.4119]],
+    ['Παλαιό Νοσοκομείο Αγρινίου', '', 'στο παλιό Νοσοκομείο', 'the old Hospital'],
+    ['Δικαστήρια', '', 'στα Δικαστήρια', 'the law courts'],
+    ['ΚΤΕΛ - Σταθμός Υπεραστικών Λεωφορείων Νομού Αιτωλοακαρνανίας', '', 'στο ΚΤΕΛ', 'the KTEL bus station'],
+    ['Αρχοντικό Σωχωρίτη', '', 'στο αρχοντικό Σωχωρίτη', 'the Sochoriti mansion'],
+    ['Πλατεία Κυπρίων Αγωνιστών', '', 'στην πλατεία Κυπρίων Αγωνιστών', 'Kyprion Agoniston Square'],
+    ['Πλατεία Άρη Βελουχιώτη', '', 'στην πλατεία Βελουχιώτη', 'Velouchioti Square'],
+    ['Κλειστό «Μιχάλης Κούσης»', '', 'στο κλειστό γυμναστήριο «Μιχάλης Κούσης»', 'the Michalis Kousis sports hall'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, agrinio });
