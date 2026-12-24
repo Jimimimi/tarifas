@@ -154,7 +154,7 @@ const work = orders || fares; // whatever the driver lives on
 const smoke = !orders && (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 const cross = !orders && (cabin.crosser = new Cross(game, smoke.fingers));
 const cameras = new Cameras({ trams, paint: TAXI, ...game });
-hud.stats(work);
+hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
 let ear; // for something an admin can switch on, and only then
 hud.onAir = async (since, m) => {
@@ -371,7 +371,7 @@ function begin(again) {
   if (again && was.spot) goOn();
   fares.whereabouts();
 }
-/** The trial leaves no trace: not in the statistics, and not in the cab's own shift. */
+/** The trial sends no statistics. What it earns goes into the same purse as the cab's. */
 function ride() {
   fares.state = 'delivery'; // no hailers, and no children at a window that is not there
   sound.open = 1;
