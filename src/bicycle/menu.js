@@ -3,14 +3,14 @@ import '../delivery/style.css';
 import './style.css';
 import { choice } from '../delivery/choice.js';
 
-const KEYS = [['W', 'Πετάλι'], ['S', 'Φρένο'], ['A D', 'Στροφή'], ['Q E', 'Ματιά στο πλάι'], ['H', 'Κουδούνι'], ['M', 'Χάρτης: ποιος δρόμος είναι τι'], ['V', 'Άλλη κάμερα']];
+const KEYS = [['W', 'Πετάλι'], ['S', 'Φρένο'], ['A D', 'Στροφή'], ['1 / 2', 'Διαλέγετε πού θα πάτε'], ['T', 'Άλλες διαδρομές, ή τέλος σε αυτή'], ['Q E', 'Ματιά στο πλάι'], ['H', 'Κουδούνι'], ['M', 'Χάρτης: ποιος δρόμος είναι τι'], ['V', 'Άλλη κάμερα']];
 
 /** start(): off they go. */
 export function menu(hud, root, start) {
   const m = document.createElement('div');
   m.className = 'rider-menu cycle-menu';
   m.innerHTML = `<div><h1>Ποδήλατο</h1>
-    <p>Το κέντρο της Αθήνας χωρίς αυτοκίνητα. Ποδηλατόδρομοι, λωρίδες για λεωφορεία, και οι πεζοί παντού. Ένα «τι θα γινόταν αν».</p>
+    <p>Το κέντρο της Αθήνας χωρίς αυτοκίνητα. Ποδηλατόδρομοι, λωρίδες για λεωφορεία, και οι πεζοί παντού. Κάντε βόλτα, ή πηγαίνετε από το ένα αξιοθέατο στο άλλο.</p>
     ${choice('bicycle')}
     <button disabled>Φορτώνει…</button>
     <details><summary>Πώς παίζεται</summary><p class="keys-of for-keys">${KEYS.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</p></details>

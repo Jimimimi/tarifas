@@ -715,6 +715,13 @@ export class PaperMap {
       g.fillText(t, 0, 0);
       g.restore();
     }
+    if (this.way) {
+      g.beginPath();
+      this.way.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+      g.strokeStyle = '#1d3fae';
+      g.lineWidth = 4;
+      g.stroke();
+    }
     if (this.mark) {
       // the passenger circles the place in pen
       const a = X(this.mark.x), b = Z(this.mark.z);
