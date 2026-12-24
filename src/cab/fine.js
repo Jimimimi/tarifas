@@ -8,10 +8,10 @@ import { U } from '../world/materials.js';
 import { lerp, skin, sm, tube, V } from './kit.js';
 import { pack } from './pack.js';
 
-const W = 0.0857, H = 0.086, D = 0.023; // the packet, in metres: the picture is as wide as it is high, almost
-const LID = 0.0107; // how much of its height opens: the cut runs above the words
-const NAVY = '#17185a', GOLD = '#b9975a'; // as on the picture
-
+const W = 0.0857, H = 0.086, D = 0.017; // the packet, in metres: a flat, wide case for two rows of ten. The picture is as wide as it is high, almost
+const LID = 0.0057; // the whole wide face is its lid, this thick. It opens like a book, so the seam runs round the narrow sides and never over the picture
+const LEAN = 0.72; // how far it lies back
+const NAVY = '#17185a', GOLD = '#b9975a', CREAM = '#e9dfbd'; // as on the picture, and the card underneath
 /** Of the same shader as m, and another colour. */
 function like(m, more) {
   const c = new m.constructor().copy(m);
@@ -30,14 +30,11 @@ const lathe = (points, n) => new THREE.LatheGeometry(points.map(([r, y]) => new 
 
 // ---------------------------------------------------------------- the packet
 const AXES = ['x', 'y', 'z'];
-/** A box with round edges, from y0 to y1. Its front wears the left square of the sheet, its sides the strip next to that, and its top and bottom the one below. */
-function carton(y0, y1, r, s) {
-  const size = [W, y1 - y0, D], mid = (y0 + y1) / 2, g = new THREE.BoxGeometry(...size, s * 2, s * 2, s * 2), { position: p, normal: n, uv } = g.attributes, q = V(), c = V();
-  // the inner points of each side go to where the rounding begins
-  const ease = (v, half) => {
-    const k = Math.round((v / half) * s), a = Math.abs(k);
-    return a ? Math.sign(k) * (half - r + r * Math.sin((((a - 1) / (s - 1)) * Math.PI) / 2)) : 0;
-  };
+/** A box of folded card, from z0 to z1 of the depth. less: how much narrower than the lid. Its front wears the left square of the sheet, its left and right the strip next to that, its top and bottom the one below. */
+function carton(z0, z1, less) {
+  const s = 2, r = 0.0004, size = [W - less, H - less, z1 - z0], g = new THREE.BoxGeometry(...size, s * 2, s * 2, s * 2), { position: p, normal: n, uv } = g.attributes, q = V(), c = V();
+  // the inner points of each side go to where the fold begins
+  const ease = (v, half) => Math.sign(v) * [0, half - r, half][Math.round((Math.abs(v) / half) * s)];
   for (let i = 0; i < p.count; i++) {
     const to = [n.getX(i), n.getY(i), n.getZ(i)], side = to.findIndex((v) => Math.abs(v) > 0.5);
     [p.getX(i), p.getY(i), p.getZ(i)].forEach((v, k) => (q[AXES[k]] = k === side ? (Math.sign(to[k]) * size[k]) / 2 : ease(v, size[k] / 2)));
@@ -45,43 +42,52 @@ function carton(y0, y1, r, s) {
     q.sub(c).normalize();
     n.setXYZ(i, q.x, q.y, q.z);
     q.multiplyScalar(r).add(c);
-    q.y += mid;
+    q.z += (z0 + z1) / 2;
     p.setXYZ(i, q.x, q.y, q.z);
     const x = q.x / W + 0.5, y = 0.25 + (q.y / H + 0.5) * 0.75, z = q.z / D + 0.5;
     if (side === 1) uv.setXY(i, x * 0.75, 0.02 + z * 0.21);
-    else if (side === 2 && to[2] > 0) uv.setXY(i, x * 0.75, y);
-    else uv.setXY(i, 0.77 + (side === 0 ? z : x) * 0.21, y);
+    else if (side === 2) uv.setXY(i, x * 0.75, y);
+    else uv.setXY(i, 0.77 + z * 0.21, y);
   }
   return g;
 }
-/** The picture as it is, and next to it the sides, which it does not show: the same blue between the same lines. */
+/** What it lies on: a wedge behind it, narrower, of the dark corner of the sheet. */
+function stand() {
+  const g = new THREE.CylinderGeometry(1, 1, 0.062, 3, 1).toNonIndexed(), p = g.attributes.position, up = 0.056, to = [[-0.001, 0.0015], [Math.sin(LEAN) * up, Math.cos(LEAN) * up - 0.001], [Math.sin(LEAN) * up + 0.014, 0]];
+  for (let i = 0; i < p.count; i++) {
+    const k = Math.round(((Math.atan2(p.getX(i), p.getZ(i)) + Math.PI * 2) / (Math.PI * 2)) * 3) % 3, mid = Math.hypot(p.getX(i), p.getZ(i)) < 0.5, [z, y] = mid ? [0, 1].map((j) => (to[0][j] + to[1][j] + to[2][j]) / 3) : to[k];
+    p.setXYZ(i, p.getY(i), y, -z);
+    g.attributes.uv.setXY(i, 0.9, 0.12);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+/** The picture as it is, and next to it the narrow sides, which it does not show: the edge of the lid in the same blue with a gold line, the shadow under it, and cream card. */
 function sheet(img) {
-  const S = SMALL ? 256 : 512, F = S * 0.75, c = document.createElement('canvas'), g = c.getContext('2d');
+  const S = SMALL ? 256 : 512, F = S * 0.75, room = S * 0.01, all = S * 0.21, seam = (1 - LID / D) * all, c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = c.height = S;
-  g.fillStyle = NAVY;
+  g.fillStyle = '#1d1512';
   g.fillRect(0, 0, S, S);
   g.imageSmoothingQuality = 'high';
-  g.drawImage(img, 0, 0, F, F);
-  const strip = (x, y, w, h) => {
-    const glow = g.createLinearGradient(x, y, w > h ? x : x + w, w > h ? y + h : y);
-    [[0, '#14134f'], [0.5, '#1d2c78'], [1, '#14134f']].forEach(([o, k]) => glow.addColorStop(o, k));
-    g.fillStyle = glow;
-    g.fillRect(x, y, w, h);
-    g.strokeStyle = GOLD;
-    for (const [d, t] of [[0.012, 0.004], [0.026, 0.0016]]) (g.lineWidth = S * t), g.strokeRect(x + S * d, y + S * d, w - 2 * S * d, h - 2 * S * d);
-  };
-  strip(S * 0.77, 0, S * 0.21, F);
-  strip(0, S * 0.77, F, S * 0.21);
+  for (const more of [room, 0]) g.drawImage(img, 0, 0, F + more, F + more); // its edge goes on a little: from further away it runs into what is next to it
+  // from the back to the front
+  const side = (fill) => [[CREAM, -room, seam + room], ['#33291f', seam - S * 0.008, S * 0.008], [NAVY, seam, all - seam + room], [GOLD, seam + (all - seam) * 0.34, S * 0.011]].forEach(([k, at, w]) => ((g.fillStyle = k), fill(at, w)));
+  side((at, w) => g.fillRect(S * 0.77 + at, 0, w, F));
+  side((at, w) => g.fillRect(0, S * 0.98 - at - w, F, w));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
+/** It stands on the lower edge of its back, which is where its place is. */
 function packet(cabin, map) {
-  const p = new THREE.Group(), s = SMALL ? 3 : 5;
-  const mat = like(cabin.stackMat, { map, emissiveMap: map, roughness: 0.4, specularIntensity: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.07, emissiveIntensity: 0 }); // in its film
-  mesh(carton(-H / 2, H / 2 - LID, 0.0011, s), mat, p);
-  mesh(carton(H / 2 - LID + 0.0002, H / 2, 0.0011, s), mat, p);
+  const p = new THREE.Group(), lies = new THREE.Group(), mat = like(cabin.stackMat, { map, emissiveMap: map, roughness: 0.42, specularIntensity: 0.5, clearcoat: 0.45, clearcoatRoughness: 0.12, emissiveIntensity: 0 });
+  lies.position.set(0, (Math.cos(LEAN) * H) / 2 + (Math.sin(LEAN) * D) / 2, (Math.cos(LEAN) * D) / 2 - (Math.sin(LEAN) * H) / 2);
+  lies.rotation.x = -LEAN;
+  p.add(lies);
+  mesh(carton(-D / 2, D / 2 - LID - 0.0002, 0.001), mat, lies);
+  mesh(carton(D / 2 - LID, D / 2, 0), mat, lies);
+  mesh(stand(), mat, p);
   p.userData.mat = mat;
   pack([p]);
   return p;
@@ -221,15 +227,15 @@ export class Extras {
     const { at, box, seat, cabin } = this, d = Math.min(dt, 0.033), slip = Math.sign(lateral) * Math.max(0, Math.abs(lateral) - 2);
     const left = TOUCH || cabin.camera.aspect < 1;
     if (left !== this.left) {
-      // it stands in the tray to the right of the icon. A phone held upright does not see that far, and on its side the pedals are there: then it is behind the notice that nobody smokes here
-      const [x, y, z, turn] = (this.left = left) ? [0.775, 0.9035, -0.6, 0.2] : [0.672, 0.897, 0.292, -0.42];
+      // it lies in the tray to the right of the icon. A phone held upright does not see that far, and on its side the pedals are there: then it leans against the notice that nobody smokes here
+      const [x, y, z, turn] = (this.left = left) ? [0.616, 0.901, -0.615, 0.02] : [0.72, 0.9, 0.3, -0.26];
       seat.position.set(x, y, z);
       seat.rotation.y = turn - Math.PI / 2;
     }
-    // the packet slides a little in a bend, and leans with it
-    at.z += (hold(-slip * 0.005, 0.014) - at.z) * Math.min(1, d * 5);
-    box.position.set(at.z, H / 2 + Math.abs(at.z) * 0.02, 0);
-    box.rotation.set(-0.13 - hold(accel * 0.008, 0.05), at.z * 9, at.z * 1.6, 'YXZ');
+    // it slides a little in a bend, and turns with it
+    at.z += (hold(-slip * 0.005, left ? 0.007 : 0.014) - at.z) * Math.min(1, d * 5);
+    box.position.x = at.z;
+    box.rotation.y = at.z * 9;
     box.userData.mat.emissiveIntensity = 0.05 + 0.03 * U.night.value; // a little comes back from the driver's side
     // what the gold sees: more of it in the sun than between tall houses, and at night the lamps, which pass overhead as fast as the street does
     const n = U.night.value, dark = n > 0.5, light = cabin.scene.environmentIntensity;
