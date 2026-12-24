@@ -376,7 +376,8 @@ export class Hud {
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
         <p class="nokeys">Η κουβέντα είναι κλειστή προς το παρόν. Μπορείτε όμως να οδηγήσετε.</p>
-        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i><span>Οι πελάτες σάς ακούν και απαντούν. Για </span>24 ώρες, χωρίς ουρά, με μικρόφωνο.</i></span><em class="price"></em></button>${TICKET}<p class="wrong" role="status"></p></section>
+        <section class="offer"><button class="pay ticket"><span><b>Οδηγήστε με κουβέντα</b><i><span>Μιλάτε στο μικρόφωνο και οι πελάτες απαντούν. </span>Όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</i></span><em><span class="price"></span><small>24 ώρες</small><small>χωρίς ουρά</small></em>
+          <span class="tells"><span><q>Δεν ξέρω, δεν ασχολούμαι.</q><strong><span>τιπ </span>×0</strong></span><span><q>Ένας μουστακαλής μού έπιασε το μπούτι!</q><strong><span>τιπ </span>×3</strong></span></span></button>${TICKET}<p class="wrong" role="status"></p></section>
         <div class="more"><details class="how"><summary>Πώς παίζεται</summary>
           <p>Κάποιος σηκώνει το χέρι στο πεζοδρόμιο; Σταματήστε κοντά του και θα μπει.</p>
           <p class="with-talk"><span class="for-keys">Κρατήστε το <kbd>Space</kbd></span><span class="for-touch">Πατήστε «Μιλήστε»</span> και πείτε του μια ιστορία.</p>
