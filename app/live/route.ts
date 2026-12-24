@@ -9,5 +9,5 @@ export async function GET(req: Request) {
   } catch (e) {
     console.warn('[live]', (e as Error).message);
   }
-  return Response.json({ n: 0, cabs: [], now: Date.now() }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json({ n: 0, cabs: {}, now: Date.now() }, { headers: { 'cache-control': 'no-store' } });
 }

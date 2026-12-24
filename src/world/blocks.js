@@ -1,12 +1,16 @@
 // What sort of house stands where: the age of a block of flats, what it has at street level, and how many floors it really has.
 // The proportions are those of Athens: rows of blocks from 1960 to 1980, some older ones with bays of glass over the pavement
 // in Exarchia, Kolonaki, Kypseli and Pagrati, a few newer ones, and flats on the ground floor wherever there is little traffic.
+import { here } from '../../tools/cities.mjs';
 import { rnd } from '../../tools/geo.mjs';
 
 export const INTERWAR = 0, FIFTIES = 1, SEVENTIES = 2, RECENT = 3;
 
-// where people built blocks of flats before the war: x, z, how far around, in metres from Syntagma
-const EARLY = [[80, -1150, 620], [820, -420, 620], [560, -2650, 700], [-150, -2000, 520], [1000, 850, 560]];
+// where people built blocks of flats before the war: x, z, how far around, in metres from the middle of the map
+const EARLY = here({
+  athens: [[80, -1150, 620], [820, -420, 620], [560, -2650, 700], [-150, -2000, 520], [1000, 850, 560]],
+  thessaloniki: [[350, 60, 620], [150, -350, 520], [800, 150, 450], [1250, 1900, 420]], // the centre that was built again after the fire of 1917
+});
 
 /** Floor to floor, in metres. */
 export const ground = (style) => (style === 7 ? 4.9 : 4.1);

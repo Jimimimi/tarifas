@@ -1,11 +1,13 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
+import { here } from '../../tools/cities.mjs';
 import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
 import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, age, erker, floors, ground, lived } from './blocks.js';
 
+const ORANGES = here({ athens: 0.66, thessaloniki: 0.2 }); // the share of the street trees the map calls mulberries that are bitter oranges here
 const KERB = 0.14;
 const Q = 1 / 50;
 let H, grid, NEW = false;
@@ -499,8 +501,8 @@ function matrix(out, o, x, y, z, heading, s, n) {
 function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const T = c.s.trees || NONE;
-  // the map has more mulberries than Athens: in two of three corners of the town they are bitter oranges, which take up less room
-  for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < 0.66) T[k + 2] = 0;
+  // the map has more mulberries than the streets: in many corners of the town they are bitter oranges, which take up less room, in Athens two of three
+  for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < ORANGES) T[k + 2] = 0;
   const byKind = [[], [], [], [], [], [], []];
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {

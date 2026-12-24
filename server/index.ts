@@ -8,6 +8,7 @@ import { settled } from '../lib/settings';
 import { type Bought, City, type Saved, type ToPlayer } from './city';
 import { count, remember, returned, shifts } from './past';
 import { Streets, streets } from './traffic';
+import { CITIES, HOME, town } from '../tools/cities.mjs';
 import { SOUND } from '../src/game/wire.js';
 
 const PORT = +(process.env.CITY_PORT || 5181), HOST = process.env.CITY_HOST || 'localhost';
@@ -52,16 +53,20 @@ const city = new City({
   waited: (place, eta, minutes) => void (key('DATABASE_URL') && remember(place, eta, minutes).catch((e) => console.warn('[city] waited:', e.message))),
 });
 
-const traffic = new Streets(streets(), (id, m) => post(here.get(id), JSON.stringify(m)));
+// every town has its own traffic
+const towns = new Map(Object.keys(CITIES).map((t) => [t, new Streets(streets(t), (id, m) => post(here.get(id), JSON.stringify(m)))] as const));
+const at = (id: string) => towns.get(town(city.people.get(id)?.town))!; // the one somebody drives in
 
 // ---- from one city to the next. deploy/up.sh starts the new one next to the old one, sends the pages there from now on (Caddy), and tells it to begin.
-type Handed = { v: number; city: Saved; traffic: ReturnType<Streets['save']> };
+type Cars = ReturnType<Streets['save']>;
+type Handed = { v: number; city: Saved; traffic: Cars; more?: Record<string, Cars> }; // traffic: that of the first town, more: that of the others. A city from before there were others does not know them
 const HAND = 1; // one more when what is handed over no longer fits: then people come back with their tickets, as after a restart
 const KEPT = 10_000; // milliseconds that it can be asked for once more, by a new city that has stumbled. After that the tickets know better
 const ALONE = 10_000; // and that pages wait for a city that does not manage to take over: then it opens all the same
 let before = process.env.CITY_FROM, handed = ''; // before: the city that was online when this one was started, http://city-blue:5181
 const gone = new AbortController(); // whoever has stopped it says so: from here one that has just been stopped looks like one that takes its time
-const all = (): string => JSON.stringify({ v: HAND, city: city.save(), traffic: traffic.save() } satisfies Handed);
+const all = (): string => JSON.stringify({ v: HAND, city: city.save(), traffic: towns.get(HOME)!.save(), more: Object.fromEntries([...towns].flatMap(([t, s]) => (t === HOME ? [] : [[t, s.save()]]))) } satisfies Handed);
+const cars = (h: Handed, t: string) => (t === HOME ? h.traffic : h.more?.[t]);
 /** The old one: from this moment on it does nothing any more, and everybody is told to call again. Those who drive first, or a long queue would be in their way. */
 function handOver() {
   if (!open) return handed;
@@ -90,13 +95,21 @@ async function takeOver() {
   // first with a copy, while the old one goes on: then the streets are known and everything has run once when it counts, and what does not fit is known as well
   const copy = await ask('look'), trial = new City({ now: Date.now, send() {}, close() {}, seal: () => '', open: () => null }, city.settings);
   const people = copy?.v === HAND && fine(() => trial.load(copy.city));
-  let cars = people && fine(() => traffic.load(copy.traffic));
-  for (let k = 0; cars && k < 30; k++, await nap(0)) cars = fine(() => (trial.tick(), traffic.tick(copy!.traffic.last + k * 100, trial.wheels())));
+  const fit = new Set<string>(); // the towns whose traffic can go on
+  for (const [t, s] of towns) {
+    const was = people && cars(copy, t);
+    let ok = !!was && fine(() => s.load(was));
+    for (let k = 0; was && ok && k < 30; k++, await nap(0)) ok = fine(() => (trial.tick(), s.tick(was.last + k * 100, trial.wheels(t))));
+    if (ok) fit.add(t);
+  }
   const was = copy && (await ask('hand')), from = performance.now();
   if (!was || !people || !fine(() => city.load(was.city))) city.begin();
-  if (!was || !cars || !fine(() => traffic.load(was.traffic))) traffic.empty();
+  for (const [t, s] of towns) {
+    const some = was && fit.has(t) && cars(was, t);
+    if (!some || !fine(() => s.load(some))) s.empty();
+  }
   open = true;
-  console.log(was ? `Taken over in ${Math.round(performance.now() - from)} ms: ${JSON.stringify(city.counts)}, ${traffic.flow.cars.length} cars.` : 'Open. Nobody was here before.');
+  console.log(was ? `Taken over in ${Math.round(performance.now() - from)} ms: ${JSON.stringify(city.counts)}, ${[...towns.values()].reduce((n, s) => n + s.flow.cars.length, 0)} cars.` : 'Open. Nobody was here before.');
 }
 let taking: Promise<void> | null = null;
 const begin = async () => void (open || closing || (await (taking ??= takeOver().finally(() => (taking = null)))));
@@ -197,14 +210,14 @@ function connected(ws: WebSocket, id: string) {
       m = JSON.parse(String(data));
     } catch {}
     if (Array.isArray(m)) return void (here.get(id) === l && city.at(id, m)); // where the cab is: the only thing that comes often
-    const { t, ticket, pass, paid, on, licence, car, n, back, at, way, force } = (m || {}) as Record<'ticket' | 'pass' | 'paid' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'way' | 'force', unknown> & { t?: string };
+    const { t, ticket, pass, paid, on, licence, car, n, back, at: spots, way, force, town: where } = (m || {}) as Record<'ticket' | 'pass' | 'paid' | 'on' | 'licence' | 'car' | 'n' | 'back' | 'at' | 'town' | 'way' | 'force', unknown> & { t?: string };
     if (t === 'join' && !l.joined) {
       const other = here.get(id);
       l.joined = true;
       here.set(id, l);
-      traffic.forget(id);
+      for (const s of towns.values()) s.forget(id);
       if (other) post(other, JSON.stringify({ t: 'out', why: 'elsewhere' } satisfies ToPlayer)), other.ws.close(1000);
-      return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id), bought(paid, id));
+      return city.join(id, typeof ticket === 'string' ? ticket : undefined, passes(pass, id), bought(paid, id), where);
     }
     if (t === 'listen' && !l.joined) {
       l.joined = true;
@@ -222,10 +235,10 @@ function connected(ws: WebSocket, id: string) {
     else if (t === 'talk') city.talk(id);
     else if (t === 'over') city.over(id);
     else if (t === 'mute' && typeof licence === 'number') city.mute(id, licence, on === true);
-    else if (t === 'hit' && typeof car === 'number') traffic.hit(id, car);
+    else if (t === 'hit' && typeof car === 'number') at(id).hit(id, car);
     else if (t === 'bump' && typeof licence === 'number' && typeof force === 'number') city.bump(id, licence, way, force);
-    else if (t === 'walk') traffic.walk(id, at);
-    else if (t === 'tail') Number.isFinite(back) && Number.isFinite(n) ? traffic.tail(id, n as number, back as number) : traffic.dismiss(id);
+    else if (t === 'walk') at(id).walk(id, spots);
+    else if (t === 'tail') Number.isFinite(back) && Number.isFinite(n) ? at(id).tail(id, n as number, back as number) : at(id).dismiss(id);
   });
 }
 
@@ -235,12 +248,14 @@ setInterval(() => {
   if (!open) return;
   beat++;
   for (const l of lines.values()) l.tokens = Math.min(BURST, l.tokens + RATE / 10);
-  traffic.tick(Date.now(), city.wheels());
-  const now = Date.now(), text = JSON.stringify({ t: 'cabs', now, cabs: city.cabs(), trams: traffic.trams(now) });
+  const all = [...towns.values()].reduce((n, s) => n + s.costs, 0);
+  for (const [t, s] of towns) s.tick(Date.now(), city.wheels(t), all - s.costs);
+  const now = Date.now(), text = new Map([...towns].map(([t, s]) => [t, JSON.stringify({ t: 'cabs', now, cabs: city.cabs(t), trams: s.trams(now) })]));
   for (const [id, l] of here) {
     if (l.ws.readyState !== 1 || l.ws.bufferedAmount > SLOW) continue;
-    if (city.people.get(id)?.state === 'drive' || beat % 10 === 0) post(l, text);
-    const cars = traffic.frame(id);
+    const p = city.people.get(id);
+    if (p?.state === 'drive' || beat % 10 === 0) post(l, text.get(town(p?.town))!);
+    const cars = at(id).frame(id);
     if (cars) l.ws.send(cars);
   }
 }, 100);

@@ -2,6 +2,7 @@ import { dots } from './cabs.js';
 import { codeForm } from './code.js';
 import { DRUMS, show } from './drums.js';
 import { restarted } from '../level.js';
+import { CITIES, CITY, STORE } from '../../tools/cities.mjs';
 import { euros, pay, till } from './pay.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
@@ -35,7 +36,20 @@ function wrongKey({ error, why }) {
   return `Το κλειδί ${name} δεν δουλεύει. Δείτε αν το αντιγράψατε ολόκληρο${error === 'eleven' ? ' και αν επιτρέπει Text to Speech και Speech to Text' : ''}.`;
 }
 
-const LOADS = (was) => (was ? 'Φορτώνει' : 'Φορτώνει η Αθήνα'); // next to the button for a new game there is less room
+/** Another city means loading the page again: it is chosen when the page starts. */
+function travel(id) {
+  const to = new URL(location.href);
+  to.searchParams.delete('city');
+  try {
+    localStorage.setItem(STORE, id);
+  } catch {
+    to.searchParams.set('city', id);
+  }
+  if (to.href === location.href) location.reload();
+  else location.replace(to);
+}
+document.documentElement.style.setProperty('--town', `url(/icons/${CITY.id}.svg)`); // for .town in style.css
+const LOADS = (was) => (was ? 'Φορτώνει' : `Φορτώνει ${CITY.the}`); // next to the button for a new game there is less room
 
 export class Hud {
   constructor(root) {
@@ -366,7 +380,7 @@ export class Hud {
     const m = el('div', 'menu', `
       <div class="panel">
         <div class="about"><h1 aria-label="Ταρίφας"><span>ΤΑΡΙ</span><span>ΦΑΣ</span></h1>
-        <p class="lead">Οδηγείτε ταξί στην αληθινή Αθήνα, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
+        <p class="lead">Οδηγείτε ταξί ${CITY.real}, χωρίς GPS. <span class="with-talk">Οι πελάτες διψάνε για τη γνώση σας: όσο πιο τρελή η ιστορία, τόσο μεγαλύτερο το τιπ.</span><span class="no-talk">Τα άλλα ταξί τα οδηγούν παίκτες.</span></p>
         <ul class="tales with-talk"><li><q>Δεν ξέρω, δεν ασχολούμαι.</q><b>×0</b></li><li><q>Χθες ένας μουστακαλής μού έπιασε το μπούτι!</q><b>×3</b></li></ul></div>
         <div class="set">
         <p class="pal" role="status"></p>
@@ -375,6 +389,7 @@ export class Hud {
           <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
+        <div class="cities" role="group" aria-label="Πόλη">${Object.values(CITIES).map((c) => `<button data-city="${c.id}" aria-pressed="${c === CITY}">${c.el}</button>`).join('')}</div>
         <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
@@ -402,8 +417,9 @@ export class Hud {
         <p class="kept"><span class="with-talk">Όσα λέτε στους πελάτες γράφονται σε κείμενο και τα κρατάμε. </span><a href="/aporrito" target="_blank">Τι κρατάμε</a> <a class="no-talk" href="/oroi" target="_blank">Όροι</a></p>
         <p class="me"><a href="mailto:${MAIL}">${MAIL}</a> <a href="https://x.com/${TWITTER}" target="_blank" rel="me noopener">Twitter</a></p></div>
       </div>
-      <figure class="others" hidden><figcaption></figcaption><div class="athens"></div></figure>`);
+      <figure class="others" hidden><figcaption></figcaption><div class="town"></div></figure>`);
     this.root.append(m);
+    m.querySelector('.cities').onclick = ({ target }) => target.dataset.city && target.dataset.city !== CITY.id && travel(target.dataset.city);
     this.others(m);
     this.own(m);
     this.till(m);
@@ -496,11 +512,11 @@ export class Hud {
   /** Who else is driving, as long as the menu is there. The server keeps it to itself while they are only one or two. */
   async others(m) {
     if (!document.hidden) {
-      const { n, cabs, now } = await fetch('live').then((r) => r.json()).catch(() => ({ n: 0, cabs: [] })), f = m.querySelector('.others');
+      const { n, cabs, now } = await fetch('live').then((r) => r.json()).catch(() => ({ n: 0, cabs: {} })), f = m.querySelector('.others');
       if (now) this.onTime?.(now);
       f.hidden = !n;
       f.firstChild.textContent = `Παίζουν τώρα ${n} ταρίφες`;
-      f.lastChild.innerHTML = dots(cabs).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
+      f.lastChild.innerHTML = dots(cabs[CITY.id] || []).map((d) => `<i style="left:${d.x}%;top:${d.y}%">${d.n > 1 ? d.n : ''}</i>`).join('');
     }
     setTimeout(() => m.isConnected && this.others(m), 30_000);
   }

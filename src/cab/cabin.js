@@ -8,6 +8,7 @@ import { buildHands, FOREARM, WRIST } from './hands.js';
 import { curve, felt, frame, hide, lerp, oval, panel, puff, rbox, skin, sm, sweep, textured, tube, V, weave } from './kit.js';
 import { pack } from './pack.js';
 import { paintMaterial } from './paint.js';
+import { here } from '../../tools/cities.mjs';
 
 export const EYE = new THREE.Vector3(-0.24, 1.2, -0.37);
 const DZ = -0.37; // the driver's centre line
@@ -768,7 +769,7 @@ export class Cabin {
     ['ΣΗΜΑΙΑ  1,80 €', 'ΤΑΡΙΦΑ 1  0,90 €/χλμ', 'ΤΑΡΙΦΑ 2  1,25 €/χλμ', 'ΕΛΑΧΙΣΤΟ  4,00 €'].forEach((t, i) => g.fillText(t, 168, 116 + i * 40));
     g.fillStyle = '#8b8472';
     g.font = '500 20px Arial';
-    g.fillText('ΔΗΜΟΣ ΑΘΗΝΑΙΩΝ', 24, 292);
+    g.fillText(here({ athens: 'ΔΗΜΟΣ ΑΘΗΝΑΙΩΝ', thessaloniki: 'ΔΗΜΟΣ ΘΕΣΣΑΛΟΝΙΚΗΣ' }), 24, 292);
   }
 
   paintBan(g) {

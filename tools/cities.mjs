@@ -3,7 +3,7 @@
 // A page, a worker or a tool has one city, chosen when it starts. Another city means loading the page again. Only the city server knows all of them.
 export const CITIES = {
   athens: {
-    id: 'athens', el: 'Αθήνα', in: 'στην Αθήνα', the: 'η Αθήνα', real: 'στην αληθινή Αθήνα', en: 'Athens',
+    id: 'athens', el: 'Αθήνα', in: 'στην Αθήνα', the: 'η Αθήνα', of: 'της Αθήνας', real: 'στην αληθινή Αθήνα', en: 'Athens',
     lat: 37.9755, lon: 23.7348, // the middle of its world: Syntagma
     x0: -4500, z0: -6750, ncx: 39, ncz: 40, // its corner in the north-west, metres, and how many chunks there are
     map: 'map', raw: 'data/raw', // in public/, and what tools/fetch-osm.mjs downloads
@@ -14,7 +14,7 @@ export const CITIES = {
     lights: 0, // the number of its first group of traffic lights, so that no two cities share one
   },
   thessaloniki: {
-    id: 'thessaloniki', el: 'Θεσσαλονίκη', in: 'στη Θεσσαλονίκη', the: 'η Θεσσαλονίκη', real: 'στην αληθινή Θεσσαλονίκη', en: 'Thessaloniki',
+    id: 'thessaloniki', el: 'Θεσσαλονίκη', in: 'στη Θεσσαλονίκη', the: 'η Θεσσαλονίκη', of: 'της Θεσσαλονίκης', real: 'στην αληθινή Θεσσαλονίκη', en: 'Thessaloniki',
     lat: 40.6322, lon: 22.9408, // Aristotelous Square, by the sea
     x0: -3750, z0: -2750, ncx: 33, ncz: 33,
     map: 'map-thessaloniki', raw: 'data/thessaloniki',
@@ -26,6 +26,8 @@ export const CITIES = {
   },
 };
 export const HOME = 'athens';
+/** The id of a city, whatever somebody sent. */
+export const town = (id) => (typeof id === 'string' && Object.hasOwn(CITIES, id) ? id : HOME);
 export const STORE = 'tarifas-where'; // the browser keeps the last choice under this name
 
 /** Which one: in a page by its address or what was chosen last, in a worker by its name, in a tool by CITY=... */

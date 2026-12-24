@@ -92,6 +92,13 @@
       "when": 1798072996084,
       "tag": "0012_spoken",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798081333465,
+      "tag": "0013_town",
+      "breakpoints": true
     }
   ]
 }

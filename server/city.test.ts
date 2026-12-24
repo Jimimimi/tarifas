@@ -372,7 +372,23 @@ test('two who are offered a cab at the same time do not start on top of each oth
 test('a new driver starts near somebody, but not on top of anybody', () => {
   assert.equal(spawn([[80, 45]])[0], 'Ζάππειο'); // Syntagma itself is taken
   assert.equal(spawn([], () => 0.999)[0], 'Μουσείο Ακρόπολης');
-  assert.ok(spawn(SPAWNS.map(([, x, z]) => [x, z])));
+  assert.ok(spawn(SPAWNS.athens.map(([, x, z]) => [x, z])));
+});
+test('two towns: one queue and one set of licences, but nobody sees, hits or starts next to somebody in the other one', () => {
+  const c = open(3);
+  c.drive('a');
+  c.city.at('a', [80, 45, 0, 0, 0, c.t]);
+  c.city.join('b', undefined, false, null, 'thessaloniki');
+  assert.ok(SPAWNS.thessaloniki.some((s) => s[0] === c.last('b', 'offer')?.spawn[0]));
+  c.city.take('b'), c.city.at('b', [82, 45, 0, 0, 0, c.t]);
+  assert.deepEqual([c.city.cabs().map((x) => x[0]), c.city.cabs('thessaloniki').map((x) => x[0])], [[1], [2]]);
+  assert.deepEqual([c.city.wheels().map((w) => w.id), c.city.wheels('thessaloniki').map((w) => w.id)], [['a'], ['b']]);
+  c.city.bump('a', 2, [1, 0], 5);
+  assert.equal(c.last('b', 'bump'), undefined);
+  c.city.join('b', undefined, false, null, 'athens'); // the page was loaded again with the other town in it: the licence stays, the place does not
+  assert.deepEqual([c.last('b', 'back')?.licence, c.last('b', 'back')?.at], [2, null]);
+  c.city.join('d', undefined, false, null, 'atlantis');
+  assert.equal(c.city.people.get('d')?.town, 'athens');
 });
 test('a whole evening: never too many, never two with the same licence, first come first served', () => {
   const c = open(20);

@@ -6,6 +6,7 @@ import { voiceFor } from './audio.js';
 import { Talk } from './talk.js';
 import { PARTING, PAYING, worth } from './tales.js';
 import { Way, bare, bareEn, metres } from './way.js';
+import { CITY, here } from '../../tools/cities.mjs';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -24,7 +25,7 @@ export const RANKS = [
   { from: 0, el: 'Πρωτάρης', what: 'Μέρη που τα ξέρουν όλοι', free: 2, cost: 0.1, lead: 3, pace: 5.5, stray: 700, dent: 0.4, ear: 0.75, call: 18, reach: 22 },
   { from: 4, el: 'Του κέντρου', what: 'Μουσεία, νοσοκομεία, θέατρα', free: 1, cost: 0.15, lead: 2, pace: 6.3, stray: 600, dent: 0.5, ear: 0.9, call: 30, reach: 17 },
   { from: 9, el: 'Παλιός', what: 'Νούμερα στις μεγάλες λεωφόρους', free: 0, cost: 0.15, lead: 2, pace: 7, stray: 500, dent: 0.6, ear: 1, call: 45, reach: 13 },
-  { from: 15, el: 'Ταρίφας', what: 'Όποια διεύθυνση θέλετε στην Αθήνα', free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 60, reach: 11 },
+  { from: 15, el: 'Ταρίφας', what: `Όποια διεύθυνση θέλετε ${CITY.in}`, free: 0, cost: 0.2, lead: 1, pace: 7.6, stray: 450, dent: 0.7, ear: 1.15, call: 60, reach: 11 },
 ];
 const MOST = 0.6; // of the tip, however much was asked
 const ARROW = 0.5; // of the fare, for the arrow that shows the way
@@ -39,10 +40,16 @@ export const OUCH = [
   ['Σιγά! Θα μας σκοτώσετε!', "Slow down! You'll get us killed!"],
 ];
 
-// Which way things lie, the way Athenians say it.
-export const TOWARDS = [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']];
+// Which way things lie, the way people there say it, from east by south.
+export const TOWARDS = here({
+  athens: [['προς Ζωγράφου', 'towards Zografou'], ['προς Παγκράτι και Βύρωνα', 'towards Pangrati and Vyronas'], ['προς τη θάλασσα', 'towards the sea'], ['προς Πειραιά', 'towards Piraeus'], ['προς Αιγάλεω', 'towards Egaleo'], ['προς Περιστέρι', 'towards Peristeri'], ['προς Πατήσια', 'towards Patisia'], ['προς Αμπελοκήπους', 'towards Ambelokipi']],
+  thessaloniki: [['προς Τριανδρία', 'towards Triandria'], ['προς Χαριλάου', 'towards Charilaou'], ['προς Καλαμαριά', 'towards Kalamaria'], ['προς τη θάλασσα', 'towards the sea'], ['προς το λιμάνι', 'towards the port'], ['προς Αμπελοκήπους', 'towards Ampelokipoi'], ['προς Νεάπολη και Συκιές', 'towards Neapoli and Sykies'], ['προς το Σέιχ Σου', 'towards the Seich Sou woods']],
+});
 // known to everyone, missing from the map's list of famous places
-export const EXTRA = [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]];
+export const EXTRA = here({
+  athens: [['στο Καλλιμάρμαρο', 'Kallimarmaro Stadium', 553, 800], ['στα Εξάρχεια', 'Exarchia', 10, -1200]],
+  thessaloniki: [['στις Ομπρέλες, στη Νέα Παραλία', 'the Umbrellas on the New Seafront', 900, 1145], ['στην πλατεία Ελευθερίας', 'Eleftherias Square', -236, -142], ['στα δικαστήρια', 'the law courts', -560, -640]],
+});
 
 export class Fares {
   constructor(game) {

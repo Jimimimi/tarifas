@@ -1,6 +1,7 @@
 // What the calendar has on in Athens: Christmas, its songs, and the turn of the year. All of it follows from the city's clock alone, so it is
 // the same for everybody, wherever they sit, and nobody has to be told. (?date=2026-12-31T23:59:40 in a debug build sets that clock.)
 import { hourAt } from './clock.js';
+import { here } from '../../tools/cities.mjs';
 
 const ATHENS = 2 * 3600e3; // the winter hour, and everything here is in winter
 const DAY = 24 * 3600e3;
@@ -10,7 +11,7 @@ export function dayAt(ms) {
   const t = new Date(ms + ATHENS);
   return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
 }
-/** The boat and the garlands of Syntagma: all of December, and until the 7th of January. */
+/** The boat of the main square, and the garlands of Syntagma: all of December, and until the 7th of January. */
 export const decked = (ms) => {
   const { m, d } = dayAt(ms);
   return m === 12 || (m === 1 && d < 8);
@@ -36,7 +37,10 @@ export function midnight(ms) {
 export const until = (ms) => (midnight(ms) - ms) / 1000;
 
 // ---- fireworks: a first salvo when the year turns, which is late in the afternoon in the city, and the great show in the night after it
-export const HILLS = [[-690, 440, 134], [740, -740, 272]]; // the Acropolis and Lycabettus: x, z, and how high the top is
+export const HILLS = here({ // x, z, and how high the top is
+  athens: [[-690, 440, 134], [740, -740, 272]], // the Acropolis and Lycabettus
+  thessaloniki: [[330, 560, 4], [1800, -1336, 186]], // a barge off the White Tower and the Eptapyrgio
+});
 const FIRST = 40, DARK = 20.25; // seconds of the first salvo; the hour in the city when the show begins. It ends at the city's midnight
 /** When there is something in the sky, in seconds after midnight: [from, to] twice. */
 export const SHOW = (() => {

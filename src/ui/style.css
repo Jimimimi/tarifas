@@ -72,6 +72,13 @@ kbd { font: 600 12px var(--text); border: 1.5px solid rgba(255,255,255,.75); bor
 .begin { display: flex; gap: 8px; margin-top: 12px; }
 .begin .go { flex: 1; min-width: 0; }
 .shut .begin { display: none; }
+/* which city: two halves of one switch */
+.cities { display: flex; margin-top: 12px; box-shadow: inset 0 0 0 2px var(--ink); }
+.cities button { flex: 1; min-height: 44px; border: 0; background: none; color: var(--ink); font: 800 16px var(--text); letter-spacing: -.01em; cursor: pointer; }
+.cities button[aria-pressed=true] { background: var(--ink); color: var(--cab); cursor: default; }
+.cities button:hover[aria-pressed=false] { background: var(--red); color: #fff; }
+.cities button:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+.shut .cities { display: none; }
 .menu .go { width: 100%; padding: 17px 24px; border-radius: 0; background: var(--ink); color: var(--cab); font-size: 22px; font-weight: 900; letter-spacing: -.015em; text-align: left; transition: background .15s, color .15s; }
 .menu .go:hover:not(:disabled) { background: var(--red); color: #fff; }
 .menu .go:disabled { background: linear-gradient(var(--ink) 0 0) 0 / var(--done, 0%) 100% no-repeat #57481a; color: #fff; cursor: default; font-size: 17px; font-weight: 700; line-height: 26px; font-variant-numeric: tabular-nums; }
@@ -443,17 +450,17 @@ a.go { display: inline-block; text-decoration: none; }
   #view { transition: none; }
 }
 
-/* who else is driving: a blue disc with Athens on it, or just the number where there is no room for one */
+/* who else is driving: a blue disc with the city on it, or just the number where there is no room for one */
 .others { position: relative; margin: 0; width: max-content; background: var(--plate); color: #fff; padding: 7px 13px; }
 .others[hidden] { display: none; }
 .others figcaption { font-size: 16px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; }
-.others .athens { display: none; position: relative; aspect-ratio: 1; }
-.athens::before { content: ''; position: absolute; inset: 0; background: #a9c6ff; -webkit-mask: url(/icons/athens.svg) center / contain; mask: url(/icons/athens.svg) center / contain; }
-.athens i { position: absolute; translate: -50% -50%; min-width: 13px; height: 13px; border-radius: 11px; background: var(--cab); color: var(--ink); font: 900 13px/22px var(--text); text-align: center; }
-.athens i:not(:empty) { min-width: 22px; height: 22px; padding: 0 5px; }
+.others .town { display: none; position: relative; aspect-ratio: 1; }
+.town::before { content: ''; position: absolute; inset: 0; background: #a9c6ff; -webkit-mask: var(--town, url(/icons/athens.svg)) center / contain; mask: var(--town, url(/icons/athens.svg)) center / contain; }
+.town i { position: absolute; translate: -50% -50%; min-width: 13px; height: 13px; border-radius: 11px; background: var(--cab); color: var(--ink); font: 900 13px/22px var(--text); text-align: center; }
+.town i:not(:empty) { min-width: 22px; height: 22px; padding: 0 5px; }
 @media (min-width: 1080px) and (min-height: 521px) {
   .others { position: absolute; right: clamp(20px, 3vw, 48px); bottom: clamp(34px, 5vh, 56px); display: grid; justify-items: center; align-content: center; width: min(290px, 36vh); aspect-ratio: 1; padding: 0; border-radius: 50%; animation: pop .5s cubic-bezier(.2,1.4,.4,1) backwards; }
-  .others .athens { display: block; order: -1; width: 66%; }
+  .others .town { display: block; order: -1; width: 66%; }
   .others figcaption { max-width: 9em; margin-top: 2px; text-align: center; text-wrap: balance; }
 }
 @keyframes pop { from { transform: scale(0); } }
@@ -503,13 +510,13 @@ a.go { display: inline-block; text-decoration: none; }
 .door .back { margin-top: 18px; padding: 6px 0; border: 0; background: none; color: #cfc9b8; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .door .back:hover { color: #fff; }
 .door button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-.door [hidden], .door .sign:empty, .door:not([data-look=waiting]) .athens { display: none; }
-.door .athens { position: relative; width: min(100%, 300px, 32vh); aspect-ratio: 1; margin-top: 26px; }
+.door [hidden], .door .sign:empty, .door:not([data-look=waiting]) .town { display: none; }
+.door .town { position: relative; width: min(100%, 300px, 32vh); aspect-ratio: 1; margin-top: 26px; }
 @media (min-width: 1000px) and (min-height: 501px) {
   .door[data-look=waiting] > div { width: min(100%, 980px); display: grid; grid-template-columns: minmax(0, 590px) 330px; column-gap: 60px; align-content: center; }
   .door[data-look=waiting] > div > * { grid-column: 1; justify-self: start; }
   .door[data-look=waiting] .go, .door[data-look=waiting] .also { justify-self: stretch; }
-  .door[data-look=waiting] .athens { grid-area: 1 / 2 / 10 / 3; align-self: center; width: 100%; margin: 0; }
+  .door[data-look=waiting] .town { grid-area: 1 / 2 / 10 / 3; align-self: center; width: 100%; margin: 0; }
 }
 @media (max-height: 520px) { /* a phone lying down: everything on one page */
   .door { padding-block: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-bottom)); }
@@ -524,7 +531,7 @@ a.go { display: inline-block; text-decoration: none; }
   .door .back { margin-top: 10px; justify-self: start; }
   .door[data-look=waiting] > div { grid-template-columns: auto 1fr auto; }
   .door[data-look=waiting] .says, .door[data-look=waiting] .go, .door[data-look=waiting] .also, .door[data-look=waiting] .code, .door[data-look=waiting] .back { grid-column: 1 / 3; }
-  .door[data-look=waiting] .athens { grid-area: 1 / 3 / 7 / 4; width: min(34vw, 66vh); margin: 0; }
+  .door[data-look=waiting] .town { grid-area: 1 / 3 / 7 / 4; width: min(34vw, 66vh); margin: 0; }
 }
 
 /* others wait, and nobody seems to be at the wheel */

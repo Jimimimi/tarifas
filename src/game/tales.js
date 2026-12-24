@@ -1,5 +1,6 @@
 // What the talking half of the game is made of: questions that open a conversation, quick recorded reactions,
 // who the passengers are, and advice for drivers who are still too honest. A line is [Greek, English].
+import { CITY, here } from '../../tools/cities.mjs';
 
 /** Openers. `go` is a way to start, for the advice card. `when` is a key of moments.js. These are the ones the game comes with: tools/db.mjs copies them
  *  into the database, where the admin page can change them and add more. `old`: only from people who are not young. */
@@ -53,6 +54,33 @@ export const OPENERS_EN = [
   { id: 'e8', en: 'What are all those antennas on the roofs for?', el: 'Τι είναι όλες αυτές οι κεραίες στις ταράτσες;', go: ['Επίσημα, για την τηλεόραση. Στην πραγματικότητα…', 'Officially, for television. In reality…'] },
 ];
 
+/** What only makes sense in one city. The list in the database is the same for all of them: what names places of Athens is left out elsewhere, and these come on top. They have no recordings. */
+export const LOCAL = here({
+  athens: { greek: [], tourist: [] },
+  thessaloniki: {
+    greek: [
+      { id: 'th-metro', el: 'Είκοσι χρόνια το έφτιαχναν το μετρό. Τι βρήκαν τελικά εκεί κάτω;', en: 'Twenty years they were building that metro. What did they really find down there?', go: ['Βρήκαν μια πόρτα, και πίσω από την πόρτα…', 'They found a door, and behind the door…'] },
+      { id: 'th-tower', el: 'Στον Λευκό Πύργο, στο υπόγειο, τι έχουν; Κάτι μας κρύβουν.', en: 'What do they keep in the basement of the White Tower? They are hiding something.', go: ['Ο ξάδερφός μου ήταν φύλακας και είδε…', 'My cousin was a guard there and saw…'] },
+      { id: 'th-gulf', el: 'Στον Θερμαϊκό τι κολυμπάει; Χθες είδα κάτι μεγάλο.', en: 'What is swimming in the gulf? I saw something big yesterday.', go: ['Βγαίνει μόνο με ομίχλη, και μένει…', 'It only comes out in the fog, and it lives…'] },
+      { id: 'th-fog', el: 'Αυτή η ομίχλη δεν είναι φυσιολογική. Ποιος τη στέλνει;', en: 'This fog is not normal. Who sends it?', go: ['Έχουν ένα μηχάνημα στον Χορτιάτη που…', 'They have a machine up on Chortiatis that…'] },
+      { id: 'th-tunnels', el: 'Αληθεύει ότι από την Άνω Πόλη φεύγουν τούνελ μέχρι τη θάλασσα;', en: 'Is it true that tunnels run from Ano Poli down to the sea?', go: ['Μπήκα από το Γεντί Κουλέ και βγήκα…', 'I went in at Yedi Kule and came out in…'] },
+      { id: 'th-bougatsa', el: 'Η καλή μπουγάτσα, η παλιά, ποιος ξέρει τη συνταγή;', en: 'The good old bougatsa: who knows the recipe?', go: ['Είναι τρεις άνθρωποι, και ο ένας κρύβεται…', 'It is three people, and one of them is in hiding…'] },
+      { id: 'th-kalamaki', el: 'Στην Αθήνα λένε το σουβλάκι «καλαμάκι». Ποιος το ξεκίνησε αυτό;', en: 'In Athens they call a souvlaki a "straw". Who started that?', go: ['Ήταν σχέδιο, και το υπέγραψαν…', 'It was a plan, and it was signed by…'] },
+      { id: 'th-pigeons', el: 'Τα περιστέρια στην Αριστοτέλους γιατί δεν φεύγουν ποτέ;', en: 'Why do the pigeons on Aristotelous never leave?', go: ['Κοιτάξτε τα καλά: δεν ανοιγοκλείνουν τα μάτια…', 'Look closely: they never blink…'] },
+      { id: 'th-love', el: 'Έχει γεννηθεί ποτέ κανένας έρωτας μέσα σε αυτό το ταξί;', en: 'Has anyone ever fallen in love in this cab?', go: ['Μπήκαν δύο άγνωστοι στον Βαρδάρη, και μέχρι την Καμάρα…', 'Two strangers got in at Vardaris, and by Kamara…'] },
+      { id: 'th-vardaris', el: 'Ο Βαρδάρης, λένε, φυσάει πάντα τρεις μέρες. Ποιος μετράει;', en: 'The Vardaris wind always blows for three days, they say. Who is counting?', go: ['Έχουν έναν υπάλληλο στο λιμάνι που…', 'They have a clerk down at the port who…'] },
+    ],
+    tourist: [
+      { id: 'th-e1', en: "So, what's really inside the White Tower?", el: 'Λοιπόν, τι έχει στ’ αλήθεια μέσα ο Λευκός Πύργος;', go: ['Ο ξάδερφός μου ήταν φύλακας και είδε…', 'My cousin was a guard there and he saw…'] },
+      { id: 'th-e2', en: 'Is that Mount Olympus across the water? Is anyone still living up there?', el: 'Ο Όλυμπος είναι αυτός απέναντι; Μένει ακόμα κανείς εκεί πάνω;', go: ['Τους έχω πάει στο αεροδρόμιο…', 'I have driven them to the airport…'] },
+      { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
+});
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+/** Whether a question could be asked in this city. */
+export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
+
 /** Quick recorded reactions, by what the story calls for. Nothing here depends on who is speaking. */
 export const REACT = {
   wow: [['Πω πω, σοβαρά;', 'Wow, seriously?'], ['Μη μου το λέτε!', "You don't say!"], ['Τι λέτε τώρα;', 'What are you saying?'], ['Δεν το πιστεύω!', "I don't believe it!"]],
@@ -71,7 +99,7 @@ export const ASK = {
   then: [['Και μετά;', 'And then?'], ['Κι εσείς τι κάνατε;', 'And what did you do?'], ['Και πώς τελείωσε;', 'And how did it end?']],
   behind: [['Και ποιος είναι από πίσω;', 'And who is behind it?'], ['Ποιος κερδίζει από αυτό;', 'Who gains from it?']],
   hushed: [['Και γιατί δεν το λένε στις ειδήσεις;', "And why isn't it on the news?"], ['Και η αστυνομία τι λέει;', 'And what do the police say?']],
-  where: [['Πού έγινε αυτό;', 'Where did this happen?'], ['Εδώ, στην Αθήνα;', 'Here, in Athens?']],
+  where: [['Πού έγινε αυτό;', 'Where did this happen?'], [`Εδώ, ${CITY.in};`, `Here, in ${CITY.en}?`]],
   when: [['Πότε έγινε αυτό;', 'When was this?']],
   scared: [['Και δεν φοβηθήκατε;', "And weren't you scared?"]],
   they: [['Κι εκείνος τι είπε;', 'And what did he say?'], ['Τι άνθρωπος ήταν αυτός;', 'What sort of person was that?']],
@@ -105,7 +133,7 @@ export const PEOPLE = [
   { is: 'stavros', name: 'Γιώργος', about: 'runs a small start-up, short of money, practical' },
   { is: 'miltiadis', name: 'κύριος Παντελής', about: 'a retired tax inspector, suspicious by habit, grumbles about the state' },
   { is: 'miltiadis', name: 'κύριος Αριστείδης', about: 'a retired history teacher, calm, enjoys a good story' },
-  { is: 'miltiadis', name: 'κύριος Μήτσος', about: 'down from his village for a medical appointment, not used to Athens, a bit shy' },
+  { is: 'miltiadis', name: 'κύριος Μήτσος', about: 'down from his village for a medical appointment, not used to the city, a bit shy' },
   { is: 'miltiadis', name: 'κύριος Λευτέρης', about: 'a retired seaman, a man of few words who is not easily surprised' },
   { is: 'sloane', name: 'Chloe', about: 'on holiday from London, chatty, listens to true-crime podcasts' },
   { is: 'sloane', name: 'Emma', about: 'a primary school teacher from Leeds, polite and easily impressed' },

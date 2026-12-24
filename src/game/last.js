@@ -1,8 +1,9 @@
 // Where the last shift stopped, kept in the browser: the cab, the radio and whoever was in the back. The hour and the weather are the city's.
 import * as THREE from 'three';
+import { CITY, HOME } from '../../tools/cities.mjs';
 import { RANKS } from './fares.js';
 
-const STORE = 'tarifas-last';
+const STORE = 'tarifas-last' + (CITY.id === HOME ? '' : '-' + CITY.id); // in every city there is a spot to go back to, and the earnings are the same
 const EVERY = 5, SHORT = 30; // seconds: how often it is written down, and what is too short to go back to
 const COLOURS = ['top', 'legs', 'hair', 'skin'];
 // what the fare, the tip and the conversation of a ride depend on

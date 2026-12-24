@@ -22,10 +22,10 @@ export class Door {
     this.e = document.createElement('div');
     this.e.className = 'door';
     this.e.setAttribute('role', 'dialog');
-    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="ear"></div><button class="go"></button><button class="also"></button><button class="back"></button><div class="athens"></div></div>';
+    this.e.innerHTML = '<div><p class="sign"></p><h2 role="status"></h2><div class="says"></div><div class="ear"></div><button class="go"></button><button class="also"></button><button class="back"></button><div class="town"></div></div>';
     root.append(this.e);
     const at = (s) => this.e.querySelector(s);
-    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), ear: at('.ear'), map: at('.athens'), go: at('.go'), also: at('.also'), back: at('.back') });
+    Object.assign(this, { sign: at('.sign'), head: at('h2'), text: at('.says'), ear: at('.ear'), map: at('.town'), go: at('.go'), also: at('.also'), back: at('.back') });
     this.go.onclick = () => this.onGo?.(false);
     this.also.onclick = () => this.onGo?.(true);
     this.back.onclick = () => this.onBack?.();

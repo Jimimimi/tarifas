@@ -1,6 +1,6 @@
 // Shared constants and helpers for the map pipeline.
 // World space: x = metres east, z = metres SOUTH (north is -z), y = up. The origin is the middle of the city: Syntagma, Aristotelous.
-import { CITY } from './cities.mjs';
+import { CITY, here } from './cities.mjs';
 
 export const LAT0 = CITY.lat;
 export const LON0 = CITY.lon;
@@ -103,12 +103,21 @@ export class Hash {
 }
 
 // Facade colours seen around Athens: whites and off-whites above all, then creams, sand and pale greys.
-export const TINTS = [
-  0xf4f1ea, 0xf0ebdf, 0xece5d4, 0xf6f4ef, 0xe9e2d3, 0xf5f2e9, 0xe6e4de, 0xefe5cf, 0xe3dfd6, 0xf1eadf, 0xe8dcc4, 0xdedcd6,
-  0xe9cfa2, 0xd9b3a0, 0xead9b4, 0xd8bab2, 0xc9d0d2, 0xf2ecdf, // old houses: pale ochre, clay, cream, dusty pink, blue-grey, white
-  0xe2d6bd, 0xd6cab2, 0xe6dcc6, 0xd2cabb, // cut stone
-  0xd8c9ae, 0xcfc6b6, 0xe2cbb0, 0xcdd1ce, 0xc2bfb7, 0xe6d3a8, 0xdab99c, 0xd9ccc0, // the darker and more colourful minority of apartment blocks
-];
+export const TINTS = here({
+  athens: [
+    0xf4f1ea, 0xf0ebdf, 0xece5d4, 0xf6f4ef, 0xe9e2d3, 0xf5f2e9, 0xe6e4de, 0xefe5cf, 0xe3dfd6, 0xf1eadf, 0xe8dcc4, 0xdedcd6,
+    0xe9cfa2, 0xd9b3a0, 0xead9b4, 0xd8bab2, 0xc9d0d2, 0xf2ecdf, // old houses: pale ochre, clay, cream, dusty pink, blue-grey, white
+    0xe2d6bd, 0xd6cab2, 0xe6dcc6, 0xd2cabb, // cut stone
+    0xd8c9ae, 0xcfc6b6, 0xe2cbb0, 0xcdd1ce, 0xc2bfb7, 0xe6d3a8, 0xdab99c, 0xd9ccc0, // the darker and more colourful minority of apartment blocks
+  ],
+  // Thessaloniki is warmer: beige, sand and brick-brown blocks, and houses of ochre, indigo and terracotta in the upper town
+  thessaloniki: [
+    0xefe6d3, 0xe8dcc2, 0xe6d9bd, 0xf1ece0, 0xe4d6bb, 0xeee4cf, 0xddd6c8, 0xead9b8, 0xd9d1c2, 0xecdfc6, 0xe0cfae, 0xe3ddd0,
+    0xe2b566, 0xc9785a, 0xdcc184, 0xd79a8c, 0x8fb0c4, 0xefe7d6, // old houses: ochre, terracotta, sand, pink, indigo washed out, white
+    0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
+    0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
+  ],
+});
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);
 

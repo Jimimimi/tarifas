@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" ADD COLUMN "town" text DEFAULT 'athens' NOT NULL;

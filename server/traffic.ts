@@ -6,6 +6,7 @@ import { BOTH, Flow, USUAL } from '../src/game/flow.js';
 import { Nav } from '../src/game/nav.js';
 import { names, unload } from './handover';
 import { LIT, pack, REACH } from '../src/game/wire.js';
+import { CITIES, HOME } from '../tools/cities.mjs';
 
 /** Somebody at the wheel, or about to be. here: their cab stands in the street, and is in the way. horn: they are honking. */
 export type Driver = { id: string; x: number; z: number; h: number; v: number; gaze?: number; here: boolean; horn?: boolean };
@@ -22,8 +23,9 @@ const HONK = 300; // milliseconds that a horn is passed on
 const FULL = 38, EASY = 28, FEWEST = 0.35;
 const RUSH = 60; // tries at once to put a car around somebody who has just got here, four ticks long: more would keep the others waiting
 
-export function streets() {
-  const read = (f: string) => JSON.parse(readFileSync(new URL(`../public/map/${f}.json`, import.meta.url), 'utf8'));
+/** town: a key of CITIES. */
+export function streets(town = HOME) {
+  const { map } = CITIES[town as keyof typeof CITIES], read = (f: string) => JSON.parse(readFileSync(new URL(`../public/${map}/${f}.json`, import.meta.url), 'utf8'));
   return new Nav().read(read('graph'), read('places')).serve(read('stops'));
 }
 
@@ -44,12 +46,16 @@ export class Streets {
     this.flow.onHonk = (c: Car) => (c.honk = this.last);
   }
 
-  /** One step of the whole traffic, ten times a second. */
-  tick(now: number, drivers: Driver[]) {
+  /** Milliseconds that a tick takes here, as it has been lately. */
+  get costs() {
+    return this.cost;
+  }
+  /** One step of the whole traffic, ten times a second. beside: what the other towns cost, which has to fit in the same tick. */
+  tick(now: number, drivers: Driver[], beside = 0) {
     const from = performance.now(), { flow } = this, dt = Math.min(0.25, (now - this.last) / 1000), hour = hourAt(now), seen = new Set(drivers.map((d) => d.id));
     this.last = now;
     this.beat++;
-    this.spare();
+    this.spare(beside);
     for (const id of this.pages.keys()) if (!seen.has(id)) this.pages.delete(id);
     for (const d of drivers) {
       let p = this.pages.get(d.id);
@@ -107,12 +113,12 @@ export class Streets {
     return some;
   }
   /** Rather fewer cars than late ones: the more there is to do, the thinner the traffic, a little at a time. */
-  private spare() {
+  private spare(beside: number) {
     const { flow } = this;
     this.cost += (this.spent - this.cost) * 0.03;
     this.spent = 0;
-    if (this.cost > FULL) flow.thin = Math.max(FEWEST, flow.thin - 0.002);
-    else if (this.cost < EASY) flow.thin = Math.min(1, flow.thin + 0.0005);
+    if (this.cost + beside > FULL) flow.thin = Math.max(FEWEST, flow.thin - 0.002);
+    else if (this.cost + beside < EASY) flow.thin = Math.min(1, flow.thin + 0.0005);
   }
 
   /** A cab has just come into the street: whoever drove through that spot until now is not there. */

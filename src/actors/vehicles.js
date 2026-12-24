@@ -11,6 +11,7 @@ import { curve, oval, puff, rbox, skin, sm, soften, sweep } from '../cab/kit.js'
 import { BUS, COACH, LORRY, MOTO, REFUSE, TROLLEY, VAN } from '../game/flow.js';
 import { AMBER, dress, rail } from './coat.js';
 import { heavyMaterial, SHAPES as HEAVY } from './heavy.js';
+import { here } from '../../tools/cities.mjs';
 
 const DARK = [0.012, 0.013, 0.015];
 // what a surface is: 0 plain, 3 taxi sign, 4 cabin, 5 lower body, 6 mirror housing
@@ -136,7 +137,8 @@ function body(S, level) {
 }
 
 const PAINTS = [0xf2f2ef, 0xe9e9e6, 0xdfe0df, 0xb9bcbf, 0x9da2a6, 0x7c8287, 0x55595e, 0x2b2d30, 0x17181a, 0x1c2c4c, 0x27507e, 0x7a1b1e, 0xa92a26, 0x8d8064, 0x37473c, 0xc9c1ae].map((h) => new THREE.Color(h));
-export const TAXI = new THREE.Color(0xeaa800);
+export const TAXI = new THREE.Color(here({ athens: 0xeaa800, thessaloniki: 0x16294f }));
+const WHITE = here({ athens: false, thessaloniki: true }); // the roof of a cab: in Thessaloniki they are dark blue with a white one
 export const paintOf = (v) => PAINTS[Math.floor(((v * 7919) % 1000) / 1000 * PAINTS.length)];
 export const KINDS = ['sedan', 'hatch', 'van'];
 
@@ -217,6 +219,7 @@ export class Vehicles {
           int kind = int(vSurf.z + .5);
           if (kind == 4) {
             float up = p.y - vLin.y, down = vLin.x - p.y;
+            ${WHITE ? 'if (mod(says, 2.) > .5) base = mix(base, vec3(.86, .87, .85), step(.3, up) * max(1. - smoothstep(.03, .04, down), smoothstep(.62, .7, n.y)));' : ''}
             // side windows follow the roofline; the middle pillar is gloss black
             float sd = max(.034 - up, .078 - down);
             float corner = .05; // rounded where belt and roofline meet

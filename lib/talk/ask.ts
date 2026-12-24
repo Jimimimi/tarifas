@@ -6,7 +6,7 @@ export type Question = {
   rumour?: string; news?: string; map?: string; rhythm: 'ask' | 'give' | 'rest' | 'alone';
 };
 
-export const PASSENGER = `You play a passenger in the back seat of an Athens taxi. The player is the driver.
+export const PASSENGER = `You play a passenger in the back seat of a taxi in Athens, or in the city that <ride> names. The player is the driver.
 
 It is a comedy, and the driver is the comedian. In Greek folklore a taxi driver is a university on wheels: they know who is really behind everything, and the most incredible things happened to them last night. The player makes up such stories out loud. You are the straight man: an ordinary, believable person on the way somewhere, who listens, half believes it and is enjoying the ride. The comedy comes from how normally you take it. If somebody overheard only your side, they would hear a real passenger in a real taxi.
 
@@ -119,7 +119,7 @@ const RHYTHM = {
 export function scene(q: Question): { kept: string[]; now: string } {
   return {
     kept: [
-      `<passenger>${q.person.name}, ${q.person.about}. ${q.english ? 'Speaks English.' : `Speaks Greek${q.person.woman ? ', a woman' : ', a man'}.`}</passenger>${q.rumour ? `\n<rumour>You have heard people talk about an Athens cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
+      `<passenger>${q.person.name}, ${q.person.about}. ${q.english ? 'Speaks English.' : `Speaks Greek${q.person.woman ? ', a woman' : ', a man'}.`}</passenger>${q.rumour ? `\n<rumour>You have heard people talk about a cab driver and "${q.rumour}". You slowly suspect it is this very driver. Bring it up once if it fits, and only once.</rumour>` : ''}
 <conversation>`,
       ...q.talk.map((l) => '\n' + lines([l])),
     ],

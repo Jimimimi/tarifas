@@ -49,12 +49,12 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .now { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 40px 48px; }
 .where figcaption { display: grid; gap: 6px; }
 .where .live::before { width: 13px; height: 13px; }
-.athens { position: relative; aspect-ratio: 1; max-width: 520px; }
-.athens::before { content: ""; position: absolute; inset: 0; background: #6d6a62; -webkit-mask: url(/icons/athens.svg) center / contain; mask: url(/icons/athens.svg) center / contain; }
-.athens i { position: absolute; translate: -50% -50%; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--cab); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #fff; font: 700 13px/18px var(--cond); text-align: center; }
-.athens i.parked { background: #c9c5ba; box-shadow: 0 0 0 2px var(--ink); }
-.athens i:not(:empty) { min-width: 24px; height: 24px; line-height: 24px; border-radius: 12px; }
-.athens small { position: absolute; right: 0; bottom: 0; font-size: 11px; color: var(--soft); }
+.town { position: relative; aspect-ratio: 1; max-width: 520px; }
+.town::before { content: ""; position: absolute; inset: 0; background: #6d6a62; -webkit-mask: var(--town, url(/icons/athens.svg)) center / contain; mask: var(--town, url(/icons/athens.svg)) center / contain; }
+.town i { position: absolute; translate: -50% -50%; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--cab); box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px #fff; font: 700 13px/18px var(--cond); text-align: center; }
+.town i.parked { background: #c9c5ba; box-shadow: 0 0 0 2px var(--ink); }
+.town i:not(:empty) { min-width: 24px; height: 24px; line-height: 24px; border-radius: 12px; }
+.town small { position: absolute; right: 0; bottom: 0; font-size: 11px; color: var(--soft); }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 40px 48px; }
 .two > * { min-width: 0; }
 
