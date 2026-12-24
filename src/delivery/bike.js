@@ -55,7 +55,7 @@ export class Bike extends Car {
     const c = Math.cos(this.h), s = Math.sin(this.h), grip = (0.94 - 0.36 * wet) * G, speed = Math.abs(this.v), lies = this.down > 0;
     this.bar += clamp(input.steer - this.bar, -5 * dt, 5 * dt);
 
-    const grade = (this.city.H(this.x + c, this.z + s) - this.city.H(this.x - c, this.z - s)) / 2;
+    const grade = (this.city.stand(this, this.x + c, this.z + s) - this.city.stand(this, this.x - c, this.z - s)) / 2;
     let a = -G * grade * 0.7 - 0.0021 * this.v * speed - Math.sign(this.v) * 0.2, brake = 0;
     if (input.gas > 0 && this.v < TOP) a += input.gas * Math.min(PULL, POWER / (speed + 3));
     if (input.brake > 0) {
@@ -93,6 +93,7 @@ export class Bike extends Car {
     this.lateral += (clamp(sideways, -12, 12) - this.lateral) * Math.min(1, dt * 9);
     this.roll += ((lies ? this.over * 1.2 : Math.atan(sideways / G)) - this.roll) * Math.min(1, dt * (lies ? 6 : 8));
 
+    this.city.decks?.follow(this);
     this.collide(movers);
 
     // no gears: the engine jumps to where it pulls best and the belt does the rest
@@ -101,7 +102,7 @@ export class Bike extends Car {
   }
 
   settle(dt) {
-    const c = Math.cos(this.h), s = Math.sin(this.h), v = Math.abs(this.v), H = (f, r) => this.city.H(this.x + c * f - s * r, this.z + s * f + c * r), L = this.lean;
+    const c = Math.cos(this.h), s = Math.sin(this.h), v = Math.abs(this.v), H = (f, r) => this.city.stand(this, this.x + c * f - s * r, this.z + s * f + c * r), L = this.lean;
     const lift = this.nav?.offRoad(this.x, this.z) ? 0.14 : 0;
     if (Math.abs(lift - this.lift) > 0.1 && v > 1) {
       L.vy += (lift > this.lift ? 1 : -0.7) * Math.min(1.6, v * 0.16);

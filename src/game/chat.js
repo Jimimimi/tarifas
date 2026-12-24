@@ -52,6 +52,14 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], chalcis: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, κολυμπούσαμε μπροστά στην παραλία. Δεν είχε καφετέριες.', 'In my day, my child, we swam right off the sea front. There were no cafes.'], ['Μπαίναμε στην παλιά γέφυρα και μας έβγαζε το ρέμα στο Κόκκινο Σπίτι.', 'We went in at the old bridge, and the current let us out at the Red House.']] },
+    { id: 'waters', say: [['Τα νερά πάνω πάνε τώρα ή κάτω; Έχω βάλει στοίχημα.', 'Is the current running up or down just now? I have a bet on it.']], ask: [
+      [['Πάνω. Το είδα πριν λίγο.', 'Up. I saw it just now.'], [['Κερδίζω δύο ούζα. Τα μισά δικά σας.', "Then I've won two ouzos. Half of them are yours."]], 1],
+      [['Στέκονται.', 'It is standing still.'], [['Ωχ. Τότε χάσαμε όλοι.', 'Oh dear. Then we have all lost.']], 0]] },
+    { id: 'octopus', say: [['Χταπόδι στα κάρβουνα ή γαύρο τηγανητό; Προσέξτε τι θα πείτε.', 'Grilled octopus or fried anchovies? Careful what you answer.']], ask: [
+      [['Και τα δύο, με ούζο.', 'Both, with ouzo.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
+      [['Προτιμώ το κρέας.', 'I prefer meat.'], [['Στη Χαλκίδα; Μην το ξαναπείτε δυνατά.', "In Chalcis? Don't say that aloud again."]], 0]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +113,12 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], chalcis: [
+    { id: 'oldbridge', when: near(/old bridge/, 260), say: [['Σαράντα μέτρα θάλασσα, και μια ζωή περιμένουμε στην ουρά να τα περάσουμε.', 'Forty metres of sea, and we spend our lives in a queue to cross them.'], ['Κι όταν ανοίγει η γέφυρα, βγαίνουμε όλοι να δούμε τα καράβια. Κάθε φορά.', 'And when the bridge opens we all get out to look at the ships. Every time.']] },
+    { id: 'aristotle', when: near(/old bridge|Town Hall/, 420), say: [['Ο Αριστοτέλης εδώ πέθανε, ξέρετε. Από στενοχώρια για τα νερά, λένε.', 'Aristotle died here, you know. Of grief over the current, they say.'], ['Εγώ τα κοιτάω σαράντα χρόνια και είμαι μια χαρά.', "I've watched it for forty years and I'm perfectly fine."]] },
+    { id: 'redhouse', when: near(/Red House/, 300), say: [['Το Κόκκινο Σπίτι! Όλοι οι Χαλκιδαίοι έχουμε την ίδια φωτογραφία με αυτό πίσω μας.', 'The Red House! Everybody in Chalcis has the same photograph with it behind them.']] },
+    { id: 'karababa', when: near(/Karababa/, 450), say: [['Το κάστρο το έχτισαν για να μην τους παίρνουν την πόλη. Τώρα ανεβαίνουμε για το ηλιοβασίλεμα.', 'They built the castle so that nobody could take the town. Now we go up for the sunset.']] },
+    { id: 'station', when: near(/railway station/, 320), say: [['Ο σταθμός μας είναι στη θάλασσα. Κατεβαίνεις από το τρένο και μυρίζει καλαμάρι.', 'Our station is by the sea. You step off the train and it smells of squid.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +134,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], chalcis: [
+    { id: 't1', say: [['Συγγνώμη, πριν το νερό πήγαινε από την άλλη. Είμαι καλά;', 'Excuse me, the water was going the other way before. Am I all right?']], ask: [
+      [['Μια χαρά. Αλλάζει κάθε έξι ώρες.', 'Perfectly. It turns every six hours.'], [['Και κανείς δεν το σταματάει;', 'And nobody stops it?']], 1],
+      [['Εγώ δεν είδα τίποτα.', "I didn't see anything."], [['Αυτό ακριβώς είπε κι ο ξενοδόχος!', 'That is exactly what the hotel owner said!']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

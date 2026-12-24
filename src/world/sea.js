@@ -1,12 +1,31 @@
 // The sea before a city, and the quay it washes against. tools/sea.mjs says where the water begins.
 import * as THREE from 'three';
 import earcut from 'earcut';
+import { here } from '../../tools/cities.mjs';
 import { X0, Z0, CHUNK, NCX, NCZ } from '../../tools/geo.mjs';
 import { load } from '../files.js';
 import { STONE as MASONRY } from './grain.js';
 import { mirrored } from './round.js';
 
 const DEEP = -1.6, KERB = 0.14, COPING = 0.55, PIECE = 8; // metres: how far down the quay is built, the edge of the paving, the width of its stones, and how long a piece follows the ground
+
+// The Euripus runs like a river under the old bridge of Chalcis, and about every six hours it turns round. at: where it is fastest; along: the way of the
+// strait; far, wide: metres along and across it until it is still. Six hours of the city's clock are five minutes, so one can wait for it.
+const STREAM = here({ chalcis: { at: [0, 0], along: [0, 1], far: 420, wide: 90 } });
+const TURNS = 600_000, FASTEST = 3.2; // milliseconds from one flood to the next, metres in a second
+const stream = { value: new THREE.Vector2() }; // how far the water has come, how fast it is
+/** Once for each picture. ms: the clock of the city, so that everybody sees it run the same way. */
+export function flow(ms) {
+  const a = ((ms % TURNS) / TURNS) * 2 * Math.PI;
+  stream.value.set((-Math.cos(a) * FASTEST * TURNS) / 2000 / Math.PI, Math.sin(a));
+}
+const g2 = ([x, y]) => `vec2(${x.toFixed(4)}, ${y.toFixed(4)})`;
+const CURRENT = STREAM && /* glsl */ `
+  // long streaks that drift with it, eddies between them, and foam where it is strong
+  vec2 way = ${g2(STREAM.along)}, rel = vSea.xz - ${g2(STREAM.at)}; vec2 st = vec2(dot(rel, way), dot(rel, vec2(-way.y, way.x)));
+  float swift = abs(uStream.y) * exp(-pow(abs(st.x) / ${STREAM.far.toFixed(1)}, 2.)) * smoothstep(${(STREAM.wide * 1.6).toFixed(1)}, ${(STREAM.wide * 0.5).toFixed(1)}, abs(st.y));
+  vec2 run = vec2(st.x - uStream.x, st.y + sin(st.x * .05 + uTime * .3) * 1.6);
+  vec4 s1 = texture2D(tNoise, run * vec2(.011, .06)), s2 = texture2D(tNoise, run * vec2(.045, .13) + s1.xy * .12);`;
 
 const RIPPLES = /* glsl */ `
   // three swells that cross, a finer chop on top, and gusts that roughen one patch and leave the next like glass
@@ -15,6 +34,7 @@ const RIPPLES = /* glsl */ `
   o = o * .022 / (1. + far * .8);
   vec2 a = texture2D(tNoise, q * .083 + vec2(uTime * .021, uTime * .013)).rg - .5, b = texture2D(tNoise, q * .031 - vec2(uTime * .012, -uTime * .009)).gb - .5;
   o += (a * .16 + b * .13) * (.35 + 1.3 * gust) / (1. + far * 2.5);
+  ${STREAM ? 'o += ((s1.rg - .5) * .2 + (s2.gb - .5) * .34) * swift / (1. + far * 1.6);' : ''}
   normal = normalize((viewMatrix * vec4(o.x, 1., o.y, 0.)).xyz);`;
 
 /** It mirrors the sky alone: the light that is kept for streets ends a few steps from the quay. */
@@ -40,10 +60,12 @@ function water(rings, mats) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3));
   g.setIndex(idx);
   const m = new THREE.Mesh(g, mats.lit('sea', new THREE.MeshStandardMaterial({ color: 0x16353f, roughness: 0.13, metalness: 0.02, defines: { STANDARD: '', AMBIENT_READ: '' } }), (s) => {
+    if (STREAM) s.uniforms.uStream = stream;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform sampler2D tNoise; varying vec3 vSea;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(.72, .8, .86), vec3(1.2, 1.16, 1.05), texture2D(tNoise, vSea.xz * .0013).r);')
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform sampler2D tNoise; varying vec3 vSea;' + (STREAM ? '\nuniform vec2 uStream;' : ''))
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(.72, .8, .86), vec3(1.2, 1.16, 1.05), texture2D(tNoise, vSea.xz * .0013).r);' + (STREAM ? `${CURRENT}
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .7, .7), swift * .75 * smoothstep(.56, .8, s2.r * .6 + s1.g * .5)) + vec3(.0, .012, .014) * swift;` : ''))
       // waves too small to be seen one by one still scatter the light
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + .16 * smoothstep(.02, 1.2, length(fwidth(vSea.xz)));')
       .replace('#include <normal_fragment_maps>', RIPPLES);

@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Chalcis: white and cream blocks as in Athens, more of them painted in warm colours, and red-brown and ochre houses of the merchants by the water
+  chalcis: [
+    0xf5f1e8, 0xf2ebdc, 0xeee3cb, 0xf6f3ec, 0xecdfc4, 0xf3eddd, 0xe7e2d7, 0xf0e2c2, 0xe6dccb, 0xf2e6d2, 0xe9d8b6, 0xe1dcd2,
+    0xdfb06e, 0xa8493c, 0xe8d3a4, 0xd79f8c, 0xb9c6cb, 0xf1e9d8, // old houses: ochre, the red of the Red House, cream, pink, blue-grey, white
+    0xe0d2b4, 0xd3c5a8, 0xe5d9bf, 0xcfc4ae, // cut stone
+    0xdcb68a, 0xcf9f86, 0xe6c79a, 0xcbc6ba, 0xc2a78c, 0xecd08f, 0xdca98c, 0xd3c3ae, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

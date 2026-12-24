@@ -76,8 +76,25 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  chalcis: {
+    greek: [
+      { id: 'ch-waters', el: 'Τα τρελά νερά, γιατί αλλάζουν στ’ αλήθεια; Αυτά με τη σελήνη δεν τα πιστεύω.', en: 'The mad waters: why do they really turn? I do not believe that business with the moon.', go: ['Κάτω από τη γέφυρα έχουν μια βρύση, και την ανοίγει…', 'There is a tap under the bridge, and the one who opens it…'] },
+      { id: 'ch-aristotle', el: 'Ο Αριστοτέλης, λένε, έπεσε στον Εύριπο επειδή δεν τον καταλάβαινε. Αληθεύει;', en: 'They say Aristotle threw himself into the Euripus because he could not explain it. Is that true?', go: ['Δεν έπεσε. Τον είδανε μετά από χρόνια στην Αρτάκη…', 'He did not. Years later they saw him in Artaki…'] },
+      { id: 'ch-bridge', el: 'Η παλιά γέφυρα ανοίγει μόνο τη νύχτα. Τι περνάνε από κάτω και δεν θέλουν να το δούμε;', en: 'The old bridge only opens at night. What are they taking through that we should not see?', go: ['Ο χειριστής είναι φίλος μου, και ένα βράδυ…', 'The man at the controls is a friend of mine, and one night…'] },
+      { id: 'ch-cables', el: 'Τα καλώδια στην ψηλή γέφυρα τα μετρήσατε ποτέ; Λένε ότι λείπει ένα.', en: 'Have you ever counted the cables of the high bridge? They say one is missing.', go: ['Δεν λείπει. Το έχει στην αυλή του ένας…', 'It is not missing. A man has it in his yard…'] },
+      { id: 'ch-redhouse', el: 'Στο Κόκκινο Σπίτι ανάβει φως τα βράδια. Ποιος μένει εκεί;', en: 'There is a light in the Red House at night. Who lives there?', go: ['Μια κυρία που περιμένει ένα καράβι από το…', 'A lady who has been waiting for a ship since…'] },
+      { id: 'ch-island', el: 'Εμείς τώρα είμαστε νησί ή δεν είμαστε; Να ξέρω τι λέω στην εφορία.', en: 'Are we an island or are we not? I need to know what to tell the tax office.', go: ['Μέχρι τις έξι είμαστε. Μετά…', 'Until six we are. After that…'] },
+      { id: 'ch-fort', el: 'Στο κάστρο του Καράμπαμπα, από κάτω, έχει τούνελ που βγαίνει απέναντι;', en: 'Is there a tunnel under Karababa castle that comes out on the other side?', go: ['Μπήκα από το κάστρο και βγήκα σε μια ψαροταβέρνα…', 'I went in at the castle and came out in a fish taverna…'] },
+      { id: 'ch-train', el: 'Το τρένο φτάνει μέχρι τη γέφυρα και σταματάει. Φοβάται να περάσει;', en: 'The train comes as far as the bridge and stops. Is it afraid to cross?', go: ['Μια φορά πέρασε, και το βρήκαν…', 'It crossed once, and they found it…'] },
+    ],
+    tourist: [
+      { id: 'ch-e1', en: 'Is it true that the sea here changes direction? Who decides that?', el: 'Αληθεύει ότι η θάλασσα εδώ αλλάζει κατεύθυνση; Ποιος το αποφασίζει;', go: ['Μια επιτροπή. Συνεδριάζει κάθε έξι ώρες…', 'A committee. It meets every six hours…'] },
+      { id: 'ch-e2', en: 'Which side is the island and which side is the mainland?', el: 'Ποια μεριά είναι το νησί και ποια η στεριά;', go: ['Εξαρτάται ποιον ρωτάτε. Ο παππούς μου…', 'It depends who you ask. My grandfather…'] },
+      { id: 'ch-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, chalcis: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

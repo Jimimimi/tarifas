@@ -246,7 +246,7 @@ function university(g) {
   box(g, 184, 204, 144, 62, '#f2b008', 13);
   put(g, 'ΤΑΞΙ', 256, 253, 52, '#1b1a17', { font: COND, weight: 800 });
   put(g, 'ΠΑΝΕΠΙΣΤΗΜΙΟ', 256, 440, 72, '#ffffff', { font: COND, weight: 800 });
-  put(g, here({ athens: 'ΤΑΡΙΦΩΝ ΑΘΗΝΩΝ', thessaloniki: 'ΤΑΡΙΦΩΝ ΘΕΣ/ΝΙΚΗΣ' }), 256, 502, 57, '#e7b93c', { font: COND, weight: 800 });
+  put(g, here({ athens: 'ΤΑΡΙΦΩΝ ΑΘΗΝΩΝ', thessaloniki: 'ΤΑΡΙΦΩΝ ΘΕΣ/ΝΙΚΗΣ', chalcis: 'ΤΑΡΙΦΩΝ ΧΑΛΚΙΔΑΣ' }), 256, 502, 57, '#e7b93c', { font: COND, weight: 800 });
   put(g, 'Γεωπολιτική. Σεισμοί. Διαιτησία.', 256, 566, 29, '#ffffff', { weight: 600 });
   put(g, 'Πτυχίο σε δύο κούρσες', 256, 656, 38, '#ffffff');
   put(g, 'Χωρίς πανελλήνιες. Με απόδειξη, αν επιμένετε.', 256, 714, 22, '#e3c9a0', { weight: 500 });

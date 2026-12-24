@@ -12,9 +12,10 @@ import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
 import { mirrored } from './round.js';
+import { Decks } from './decks.js';
 
 /** What towers over the houses is there however far away. */
-const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/ });
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, chalcis: /^(Καράμπαμπα)$/ });
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
@@ -54,6 +55,7 @@ export class City {
     ]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
+    this.decks = CITY.decks ? new Decks(await get('decks.json', 'json'), this.H) : null;
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
     this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares };
     this.workers = [];
@@ -105,8 +107,12 @@ export class City {
     else this.ready.push(m);
   }
 
-  normal(x, z, out) {
-    const e = CELL / 2, H = this.H;
+  /** The height under o, who may be up on a bridge. */
+  stand(o, x = o.x, z = o.z) {
+    return this.decks ? this.decks.height(o.aloft, x, z) : this.H(x, z);
+  }
+  normal(x, z, out, up = false) {
+    const e = CELL / 2, H = up && this.decks ? (x, z) => this.decks.height(true, x, z) : this.H;
     return out.set(H(x - e, z) - H(x + e, z), CELL, H(x, z - e) - H(x, z + e)).normalize();
   }
 

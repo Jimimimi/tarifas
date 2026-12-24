@@ -4,6 +4,7 @@
 import ClipperLib from 'clipper-lib';
 import * as G from './geo.mjs';
 import { TOWN } from './towns.mjs';
+import { overhead } from './decks.mjs';
 
 export const QUAY = 1.3; // metres: how far above the water the land is at least
 const DEEP = -4, NEAR = 45; // the bottom, and how far out from the land its height still counts: the ground is drawn right up to the edge
@@ -30,13 +31,29 @@ export function shore({ els, P, log }) {
   if (!lines.length || !TOWN.sea) return null;
   // one line out of all of them, from one end of the map to the other
   const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05;
-  let coast = lines.splice(lines.findIndex((l) => !lines.some((o) => same(o.at(-1), l[0]))), 1)[0].slice();
-  for (let k; (k = lines.findIndex((l) => same(l[0], coast.at(-1)))) >= 0; ) coast.push(...lines.splice(k, 1)[0].slice(1));
+  const whole = () => {
+    const c = lines.splice(lines.findIndex((l) => !lines.some((o) => same(o.at(-1), l[0]))), 1)[0].slice();
+    for (let k; (k = lines.findIndex((l) => same(l[0], c.at(-1)))) >= 0; ) c.push(...lines.splice(k, 1)[0].slice(1));
+    return c;
+  };
+  let coast = whole();
+  // a strait has two shores: TOWN.strait says for each of them, in the order in which one goes round the water, a place it passes and the way from its end to the next one
+  const steps = [[coast, TOWN.sea]];
+  if (TOWN.strait) {
+    const all = [coast];
+    while (lines.some((l) => !lines.some((o) => same(o.at(-1), l[0])))) all.push(whole());
+    steps.length = 0;
+    for (const { by, then } of TOWN.strait) {
+      const far = (c) => Math.min(...c.map((p) => Math.hypot(p[0] - by[0], p[1] - by[1])));
+      steps.push([all.reduce((a, b) => (far(b) < far(a) ? b : a)), then]);
+    }
+    coast = steps.flatMap(([c]) => c);
+  }
   if (lines.length) log('coast: pieces left over', lines.length);
 
   // most of a city is nowhere near its sea
-  const near = new G.Hash(60), world = turned(toC([...coast, ...TOWN.sea]));
-  for (let k = 1; k < coast.length; k++) { const [a, b] = [coast[k - 1], coast[k]]; near.insert(Math.min(a[0], b[0]) - 40, Math.min(a[1], b[1]) - 40, Math.max(a[0], b[0]) + 40, Math.max(a[1], b[1]) + 40, k); }
+  const near = new G.Hash(60), world = turned(toC(steps.flatMap(([c, then]) => [...c, ...then])));
+  for (const [c] of steps) for (let k = 1; k < c.length; k++) { const [a, b] = [c[k - 1], c[k]]; near.insert(Math.min(a[0], b[0]) - 40, Math.min(a[1], b[1]) - 40, Math.max(a[0], b[0]) + 40, Math.max(a[1], b[1]) + 40, k); }
   const matters = (pts) => pts.some(([x, z]) => near.query(x, z, x, z).size || ClipperLib.Clipper.PointInPolygon({ X: Math.round(x * SC), Y: Math.round(z * SC) }, world));
   const land = [];
   for (const e of els.values()) {
@@ -46,7 +63,7 @@ export function shore({ els, P, log }) {
     if (/^(pier|quay)$/.test(t.man_made)) land.push(...(ring ? [ring] : offset([toC(pts)], 2.2, etOpenRound)));
     else if (/^(breakwater|groyne)$/.test(t.man_made)) land.push(...(ring ? [ring] : offset([toC(pts)], 5, etOpenRound)));
     else if (t.building && ring) land.push(...offset([ring], 1.5, etClosedPolygon));
-    else if (t.highway && !t.tunnel && !(t.layer < 0)) land.push(...(t.area === 'yes' && ring ? [ring] : offset([toC(pts)], /^(footway|path|steps|cycleway)$/.test(t.highway) ? 2 : 6, etOpenRound)));
+    else if (t.highway && !t.tunnel && !(t.layer < 0) && !overhead(t)) land.push(...(t.area === 'yes' && ring ? [ring] : offset([toC(pts)], /^(footway|path|steps|cycleway)$/.test(t.highway) ? 2 : 6, etOpenRound)));
   }
   // slivers between a line and its pier go, and so do puddles
   const all = offset(offset(op('ctDifference', [world], land), -0.8, etClosedPolygon), 0.8, etClosedPolygon);
@@ -81,8 +98,10 @@ export function shore({ els, P, log }) {
       for (let j = G.HNZ - 1; j >= 0; j--) for (let i = G.HNX - 1; i >= 0; i--) look(i, j, 1, 0, S), look(i, j, 0, 1, S), look(i, j, 1, 1, D), look(i, j, -1, 1, D);
       heights.forEach((h, k) => {
         const d = far[k];
-        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
+        const free = TOWN.steep?.(G.X0 + (k % G.HNX) * G.CELL, G.Z0 + Math.floor(k / G.HNX) * G.CELL) || 0; // 1 where hills really stand in the water
+        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06 + free * d));
       });
+      TOWN.shore?.(heights, wet);
     },
   };
 }

@@ -3,6 +3,7 @@
 //   graph.json        drivable road graph with street names
 //   places.json       real street addresses and landmarks passengers can ask for
 //   stops.json        bus stops on streets one can drive along: [edge, side (1 = on the right for who goes along it, -1 = on the left), dm along it, x dm, z dm, has a shelter, name, lines]; * is a trolleybus
+//   decks.json        bridges over water or over other streets, in a city that has some: see decks.mjs
 //   c/<cx>_<cz>.bin   one 250 m chunk: surfaces, kerbs, buildings, trees, cars, signs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,7 @@ import { CITY } from './cities.mjs';
 import { TOWN } from './towns.mjs';
 import { ramparts } from './ramparts.mjs';
 import { shore } from './sea.mjs';
+import { decks, overhead } from './decks.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
 import { busLanes, treeKind, treeOf } from './streets.mjs';
@@ -274,7 +276,7 @@ for (const e of els.values()) {
   const cls = CLASS[t.highway.replace(/_link$/, '')];
   const pts = e.geometry.map(P);
   if (!cls) {
-    if (/^(pedestrian|footway|path|steps|cycleway|track)$/.test(t.highway) && !/^(sidewalk|crossing)$/.test(t.footway || '') && t.tunnel !== 'yes' && t.indoor !== 'yes')
+    if (/^(pedestrian|footway|path|steps|cycleway|track)$/.test(t.highway) && !overhead(t) && !/^(sidewalk|crossing)$/.test(t.footway || '') && t.tunnel !== 'yes' && t.indoor !== 'yes')
       peds.push({ pts, kind: t.highway, area: t.area === 'yes' && pts.length > 3, main: t.highway === 'pedestrian' || /asphalt|concrete|paving|paved/.test(t.surface || '') });
     continue;
   }
@@ -410,7 +412,7 @@ let eHash;
 const hashEdges = () => {
   eHash = new G.Hash(50);
   for (const e of edges)
-    for (let k = 1; k < e.pts.length; k++) {
+    for (let k = 1; !e.deck && k < e.pts.length; k++) {
       const [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k];
       eHash.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), { e, k });
     }
@@ -442,6 +444,7 @@ const graph = (sides) => ({
 });
 let trams = null;
 const nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
+const above = decks({ edges, H, log }); // nothing stands on these: from here on the hash does not know them
 hashEdges(); // some streets are in two now
 const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, nearestEdge, log });
 // the tram: where its tracks fit, and what waits for it
@@ -571,6 +574,7 @@ modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'),
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
 if (quick) process.exit(0);
 if (sea) fs.writeFileSync(path.join(OUT, 'sea.json'), JSON.stringify(sea.rings.map((r) => r.flatMap((p) => p.map((v) => Math.round(v * 10))))));
+if (TOWN.decks) fs.writeFileSync(path.join(OUT, 'decks.json'), JSON.stringify(above));
 if (old.lines.length) fs.writeFileSync(path.join(OUT, 'ramparts.json'), JSON.stringify(old.lines));
 fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P) }));
 
@@ -660,6 +664,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
 };
 const bbOf = (pts) => pts.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
 for (const e of edges) {
+  if (e.deck) continue;
   // Clear distance needed at each end so markings and parking stop before the junction.
   const trim = (n) => {
     if (n.deg < 3) return n.sig ? 6 : 0;
@@ -679,7 +684,7 @@ for (const p of parks) bin(...bbOf(p.ring), 'parks', p);
 for (const p of trees) bin(p[0], p[1], p[0], p[1], 'trees', p);
 for (const f of fences) bin(Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]), 'fences', f);
 for (const p of pois) bin(p.x, p.z, p.x, p.z, 'pois', p);
-for (const p of signposts) bin(p.x, p.z, p.x, p.z, 'signposts', p);
+for (const p of signposts) if (!above.some((d) => d.pts.some((v, k) => k % 3 === 0 && Math.hypot(v / 10 - p.x, d.pts[k + 2] / 10 - p.z) < d.hw + 3))) bin(p.x, p.z, p.x, p.z, 'signposts', p);
 for (const p of zebras) bin(p.x, p.z, p.x, p.z, 'crossings', p);
 gNodes.forEach((n, id) => {
   if (n.deg < 3) return;

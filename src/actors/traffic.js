@@ -176,12 +176,13 @@ export class Traffic extends Flow {
     for (const list of [this.choose(eye), this.others, this.own ? [this.own] : []]) for (const c of list) {
       const full = this.pools[c.kind], cs = Math.cos(c.h), sn = Math.sin(c.h);
       if (!full) continue;
-      this.city.normal(c.x, c.z, _u);
-      let y = this.city.H(c.x, c.z);
+      if (!c.quat) this.city.decks?.follow(c, true);
+      this.city.normal(c.x, c.z, _u, c.aloft);
+      let y = this.city.stand(c);
       _f.set(cs, 0, sn);
       if (c.len > 5) {
         // a long one stands on its axles, and not on the ground under its middle
-        const l = c.len * 0.28, a = this.city.H(c.x + cs * l, c.z + sn * l), b = this.city.H(c.x - cs * l, c.z - sn * l);
+        const l = c.len * 0.28, a = this.city.stand(c, c.x + cs * l, c.z + sn * l), b = this.city.stand(c, c.x - cs * l, c.z - sn * l);
         (_f.y = (a - b) / (2 * l)), (y = (a + b) / 2);
         _r.set(-sn, -(-sn * _u.x + cs * _u.z) / _u.y, cs).normalize();
         _f.normalize();
