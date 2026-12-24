@@ -1,7 +1,7 @@
 .cycle-menu > div { background: #f3ead6; box-shadow: inset 10px 0 0 #b8472f; }
 .cycle-menu h1 { font-size: 66px; color: #b8472f; }
-.cycle-menu button { background: #b8472f; color: #fff; }
-.cycle-menu button:focus-visible, .cycle-menu a:focus-visible { outline-color: #14201c; }
+.cycle-menu .ride { background: #b8472f; color: #fff; }
+.cycle-menu .ride:focus-visible, .cycle-menu a:focus-visible { outline-color: #14201c; }
 .cycle-menu .wheels > span { background: #b8472f; box-shadow: none; }
 #ui.cycling .job { background: #f3ead6; border-left: 6px solid #b8472f; }
 #ui.cycling .stats { display: none; } /* nobody pays for this */

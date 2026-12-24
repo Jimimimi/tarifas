@@ -24,7 +24,7 @@ test('whoever comes to a full city waits, and gets the first licence that comes 
   c.city.join('c'), c.city.join('d'), c.wait(1);
   assert.deepEqual([c.last('c', 'wait'), c.last('d', 'wait')], [{ t: 'wait', place: 1, of: 2 }, { t: 'wait', place: 2, of: 2 }]);
   c.city.leave('a');
-  assert.deepEqual(c.last('c', 'offer'), { t: 'offer', licence: 1, secs: 45, spawn: SPAWNS[0] }); // d wants it too
+  assert.deepEqual(c.last('c', 'offer'), { t: 'offer', licence: 1, secs: 45, spawn: SPAWNS.athens[0] }); // d wants it too
   assert.deepEqual(c.last('d', 'wait'), { t: 'wait', place: 1, of: 1 });
   c.city.take('c');
   assert.equal(c.last('c', 'seat')?.licence, 1);
@@ -144,7 +144,7 @@ test('an offer that nobody has answered yet survives a restart as well', () => {
   c.city.join('a'), c.city.join('b'), c.wait(1);
   const n = open(1, c.t + 2000, false);
   n.city.join('b', c.last('b', 'ticket')!.ticket), n.city.join('a', c.last('a', 'ticket')!.ticket);
-  assert.deepEqual([n.last('a', 'offer'), n.last('b', 'wait')?.place], [{ t: 'offer', licence: 1, secs: 45, spawn: SPAWNS[0] }, 1]);
+  assert.deepEqual([n.last('a', 'offer'), n.last('b', 'wait')?.place], [{ t: 'offer', licence: 1, secs: 45, spawn: SPAWNS.athens[0] }, 1]);
   n.city.take('a');
   assert.equal(n.last('a', 'seat')?.licence, 1);
 });
@@ -372,7 +372,23 @@ test('two who are offered a cab at the same time do not start on top of each oth
 test('a new driver starts near somebody, but not on top of anybody', () => {
   assert.equal(spawn([[80, 45]])[0], 'Ζάππειο'); // Syntagma itself is taken
   assert.equal(spawn([], () => 0.999)[0], 'Μουσείο Ακρόπολης');
-  assert.ok(spawn(SPAWNS.map(([, x, z]) => [x, z])));
+  assert.ok(spawn(SPAWNS.athens.map(([, x, z]) => [x, z])));
+});
+test('two towns: one queue and one set of licences, but nobody sees, hits or starts next to somebody in the other one', () => {
+  const c = open(3);
+  c.drive('a');
+  c.city.at('a', [80, 45, 0, 0, 0, c.t]);
+  c.city.join('b', undefined, false, null, 'thessaloniki');
+  assert.ok(SPAWNS.thessaloniki.some((s) => s[0] === c.last('b', 'offer')?.spawn[0]));
+  c.city.take('b'), c.city.at('b', [82, 45, 0, 0, 0, c.t]);
+  assert.deepEqual([c.city.cabs().map((x) => x[0]), c.city.cabs('thessaloniki').map((x) => x[0])], [[1], [2]]);
+  assert.deepEqual([c.city.wheels().map((w) => w.id), c.city.wheels('thessaloniki').map((w) => w.id)], [['a'], ['b']]);
+  c.city.bump('a', 2, [1, 0], 5);
+  assert.equal(c.last('b', 'bump'), undefined);
+  c.city.join('b', undefined, false, null, 'athens'); // the page was loaded again with the other town in it: the licence stays, the place does not
+  assert.deepEqual([c.last('b', 'back')?.licence, c.last('b', 'back')?.at], [2, null]);
+  c.city.join('d', undefined, false, null, 'atlantis');
+  assert.equal(c.city.people.get('d')?.town, 'athens');
 });
 test('a whole evening: never too many, never two with the same licence, first come first served', () => {
   const c = open(20);
@@ -396,7 +412,7 @@ test('an admin sees who drives and can take a licence away, which goes to the ne
   c.drive('a', 'b');
   c.city.join('d');
   c.wait(60), c.city.alive('b'), c.city.at('b', [812.345, -90.6, 1, 0, 0, c.t]), c.wait(121), c.city.lost('b');
-  assert.deepEqual(c.city.drivers, [{ id: 'a', licence: 1, since, at: null, idle: true, away: false, paid: false, radio: false, quiet: false }, { id: 'b', licence: 2, since, at: [812, -91], idle: false, away: true, paid: false, radio: false, quiet: false }]);
+  assert.deepEqual(c.city.drivers, [{ id: 'a', town: 'athens', licence: 1, since, at: null, idle: true, away: false, paid: false, radio: false, quiet: false }, { id: 'b', town: 'athens', licence: 2, since, at: [812, -91], idle: false, away: true, paid: false, radio: false, quiet: false }]);
   c.city.out('a', 'admin');
   assert.deepEqual([c.last('a', 'out')?.why, c.last('d', 'offer')?.licence, c.city.drivers.length], ['admin', 1, 1]);
   c.city.out('nobody', 'admin'); // gone already

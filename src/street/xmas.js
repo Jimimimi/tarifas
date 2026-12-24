@@ -1,25 +1,41 @@
-// Christmas in the streets, from 24 December to 6 January: the tree of Syntagma, lights across the streets that have
+// Christmas in the streets, from 24 December to 6 January: the tree of the main square, lights across the streets that have
 // them, figures on the lamps of the wide ones, small trees on squares and bulbs on balconies. Everything stands where
 // walls, lamps and trees leave room for it, so everybody sees the same.
 import * as THREE from 'three';
+import { here } from '../../tools/cities.mjs';
+import { CHUNK, X0, Z0 } from '../../tools/geo.mjs';
 import { christmas } from '../game/season.js';
 import { casts } from '../world/rings.js';
 import { LIGHT } from '../level.js';
 import { FIR, ornaments } from './fir.js';
 import { Things } from './kit.js';
 
-const TREE = [46, -6]; // on the axis of the fountain, in the ring of garlands
+const TREE = here({ athens: [46, -6], thessaloniki: [18, -27] }); // on the axis of the fountain, in the ring of garlands; on the axis of Aristotelous
 const LOW = 7.7, FREE = 5.6; // nothing hangs lower than this where trolleys have their wires, at 6.6 m, and elsewhere: buses are 3.3 m
 // [name, x, z, how far around there it is this street, figure, metres from one to the next]
-const STREETS = [
-  ['Σταδίου', -300, -480, 700, 'star', 38], ['Πανεπιστημίου', -230, -560, 800, 'ship', 42], ['Μητροπόλεως', -330, 20, 420, 'bell', 34], ['Βουκουρεστίου', 230, -300, 420, 'star', 30],
-  ['Καραγεώργη Σερβίας', -150, -80, 300, 'flake', 34], ['Σκουφά', 420, -560, 500, 'flake', 34], ['Τσακάλωφ', 560, -430, 400, 'star', 32], ['Πατριάρχου Ιωακείμ', 900, -330, 600, 'bell', 34], ['Κανάρη', 370, -330, 300, 'star', 34], ['Σόλωνος', 300, -560, 400, 'star', 40],
-  ['Ακαδημίας', 0, -650, 900, 'flake', 46], ['Αιόλου', -600, -300, 900, 'star', 30], ['Αθηνάς', -760, -450, 700, 'star', 40], ['Πατησίων', -420, -1700, 2200, 'ship', 60], ['28ης Οκτωβρίου', -420, -1700, 2200, 'ship', 60],
-  ['Φωκίωνος Νέγρη', 98, -2814, 500, 'star', 36], ['Κυψέλης', 250, -2500, 900, 'bell', 50], ['Αγίου Μελετίου', -900, -2500, 1300, 'flake', 60], ['Υμηττού', 1500, 900, 1300, 'star', 50], ['Ευφρονίου', 1500, 0, 700, 'bell', 50], ['Πανόρμου', 2400, -1700, 900, 'star', 50], ['Βεΐκου', -300, 1500, 900, 'bell', 50],
-];
-const ERMOU = [[-84, -20], [-625, -112]]; // for walkers, so it is not among the roads
-const WIDE = { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star' }; // on their lamps
-const SQUARES = [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548]];
+const STREETS = here({
+  athens: [
+    ['Σταδίου', -300, -480, 700, 'star', 38], ['Πανεπιστημίου', -230, -560, 800, 'ship', 42], ['Μητροπόλεως', -330, 20, 420, 'bell', 34], ['Βουκουρεστίου', 230, -300, 420, 'star', 30],
+    ['Καραγεώργη Σερβίας', -150, -80, 300, 'flake', 34], ['Σκουφά', 420, -560, 500, 'flake', 34], ['Τσακάλωφ', 560, -430, 400, 'star', 32], ['Πατριάρχου Ιωακείμ', 900, -330, 600, 'bell', 34], ['Κανάρη', 370, -330, 300, 'star', 34], ['Σόλωνος', 300, -560, 400, 'star', 40],
+    ['Ακαδημίας', 0, -650, 900, 'flake', 46], ['Αιόλου', -600, -300, 900, 'star', 30], ['Αθηνάς', -760, -450, 700, 'star', 40], ['Πατησίων', -420, -1700, 2200, 'ship', 60], ['28ης Οκτωβρίου', -420, -1700, 2200, 'ship', 60],
+    ['Φωκίωνος Νέγρη', 98, -2814, 500, 'star', 36], ['Κυψέλης', 250, -2500, 900, 'bell', 50], ['Αγίου Μελετίου', -900, -2500, 1300, 'flake', 60], ['Υμηττού', 1500, 900, 1300, 'star', 50], ['Ευφρονίου', 1500, 0, 700, 'bell', 50], ['Πανόρμου', 2400, -1700, 900, 'star', 50], ['Βεΐκου', -300, 1500, 900, 'bell', 50],
+  ],
+  thessaloniki: [
+    ['Ιωάννη Τσιμισκή', 360, 95, 1300, 'star', 36], ['Μητροπόλεως', 300, 0, 900, 'bell', 34], ['Αγίας Σοφίας', 420, -350, 900, 'flake', 34], ['Ελευθερίου Βενιζέλου', 60, -400, 700, 'star', 36], ['Εγνατία', 300, -400, 1900, 'ship', 46],
+    ['Προξένου Κορομηλά', 330, 170, 800, 'flake', 34], ['Αγίου Δημητρίου', 300, -850, 1700, 'bell', 50], ['Παύλου Μελά', 700, 400, 400, 'star', 32], ['Αλεξάνδρου Σβώλου', 880, 60, 500, 'flake', 34], ['Αλέξανδρου Σβώλου', 880, 60, 500, 'flake', 34],
+    ['Καρόλου Ντηλ', 340, -120, 400, 'bell', 32], ['Βασιλέως Ηρακλείου', 200, -150, 600, 'star', 32], ['Ερμού', 200, -260, 700, 'flake', 34], ['Μητροπολίτου Ιωσήφ', 480, 80, 400, 'star', 32], ['Εθνικής Αμύνης', 1060, 200, 700, 'ship', 44], ['Βασιλίσσης Όλγας', 1250, 3200, 1900, 'star', 60],
+    ['Γρηγορίου Λαμπράκη', 2250, 740, 1300, 'bell', 60], ['Δελφών', 2000, 2900, 1500, 'flake', 60], ['Μοναστηρίου', -900, -1200, 900, 'star', 60], ['Μάρκου Μπότσαρη', 1500, 2300, 900, 'bell', 50],
+  ],
+});
+const ERMOU = here({ athens: [[-84, -20], [-625, -112]], thessaloniki: [[64, -92], [206, -297]] }); // for walkers, so it is not among the roads; in Thessaloniki Aristotelous above the square
+const WIDE = here({ // on their lamps
+  athens: { 'Βασιλίσσης Αμαλίας': 'star', 'Βασιλίσσης Σοφίας': 'flake', 'Πανεπιστημίου': 'star', 'Σταδίου': 'bell', 'Βασιλέως Γεωργίου Αʹ': 'star', 'Όθωνος': 'star', 'Συγγρού': 'star' },
+  thessaloniki: { 'Νίκης': 'star', 'Ιωάννη Τσιμισκή': 'bell', 'Εγνατία': 'star', 'Μεγάλου Αλεξάνδρου': 'flake', 'Στρατού': 'star', 'Τρίτης Σεπτεμβρίου': 'star' },
+});
+const SQUARES = here({
+  athens: [[568, -335], [-1191, -208], [-795, -139], [720, 1109], [1885, -799], [-338, -466], [-398, -1950], [-136, -2950], [280, -2806], [-610, -984], [-676, -548]],
+  thessaloniki: [[480, -90], [663, 176], [200, -330], [230, -560], [-336, -355], [-41, -914], [806, -1086], [1347, -670], [2448, 3250], [1499, 3731], [838, 250]],
+});
 
 export class Xmas {
   constructor(street) {
@@ -47,10 +63,10 @@ export class Xmas {
   }
   /** Is everything there that is going to be there? */
   built(x, z, r) {
-    for (const u of [-r, r]) for (const v of [-r, r]) if (this.city.chunks.get(Math.floor((x + u + 4500) / 250) + '_' + Math.floor((z + v + 6750) / 250))?.base !== 'on') return false;
+    for (const u of [-r, r]) for (const v of [-r, r]) if (this.city.chunks.get(Math.floor((x + u - X0) / CHUNK) + '_' + Math.floor((z + v - Z0) / CHUNK))?.base !== 'on') return false;
     return true;
   }
-  within(c, x, z) { return c.i === Math.floor((x + 4500) / 250) && c.j === Math.floor((z + 6750) / 250); }
+  within(c, x, z) { return c.i === Math.floor((x - X0) / CHUNK) && c.j === Math.floor((z - Z0) / CHUNK); }
   close(x, z, r) { return Math.hypot(this.car.x - x, this.car.z - z) < r; }
   clear() {
     for (const it of [...this.things.items].slice(1)) this.things.drop(it);

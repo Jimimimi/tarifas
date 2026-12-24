@@ -12,6 +12,13 @@ import { SHELTERS, STEP } from './posters.js';
 import { adverts, hangAdverts } from './ads.js';
 import { roundU, ROUND_GLSL } from './round.js';
 import { grain, grainTexture, BARK, CAST, METAL, PEEL, STONE } from './grain.js';
+import { here } from '../../tools/cities.mjs';
+
+// The square that is paved in marble: Syntagma, Aristotelous. Its middle, half its size, which way the slabs lie, and how far the rings round the fountain go.
+const SQUARE = here({
+  athens: { at: '22., -2.', half: '112., 72.', turn: '.28', rings: '16.' },
+  thessaloniki: { at: '20., -22.', half: '92., 84.', turn: '.607', rings: '-1.' },
+});
 
 /** Uniforms shared by every material; the sky updates them. */
 export const U = {
@@ -218,6 +225,10 @@ export async function makeMaterials(scene, camera, shadowMapSize, calm = false) 
           if (style == 4) return mod(c.x + c.y, 2.) < 1. ? 13 : 0;
           if (style == 3) return ground ? (cell < .4 ? 14 : 12) : 12;
           if (style == 7) return ground ? (abs(c.x - floor(vBal.z * .5)) < .5 ? 9 : 17) : (flag == 1 || cell < .5 ? 16 : 0);
+          if (style == 1 && vKind > 7.5) { // timber houses, TIMBER in blocks.js: plain windows with shutters, and no gables
+            if (ground && flag == 1 && abs(c.x - floor(vBal.z * .5)) < .5) return 11;
+            return flag == 1 || cell < .6 ? 19 : 0;
+          }
           if (style == 1) {
             if (ground && flag == 1) return abs(c.x - floor(vBal.z * .5)) < .5 ? 11 : (cell < .75 ? 10 : 11);
             return flag == 1 || cell < .6 ? (bld < .45 ? 19 : 10) : 0;
@@ -419,8 +430,8 @@ export async function makeMaterials(scene, camera, shadowMapSize, calm = false) 
             }
           #endif
           #ifdef PHOTO
-            // tags, pieces and posters, thickest round Exarchia
-            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(250., -950.)))), inky = 0.;
+            // tags, pieces and posters, thickest round Exarchia, or the university in Thessaloniki
+            float hood = mix(.28, 1., smoothstep(1300., 350., length(vWP.xz - vec2(${here({ athens: '250., -950.', thessaloniki: '950., 0.' })})))), inky = 0.;
             if (vB.y > 0. && vB.y < 1. && vInfo.w > 1. && style != 7 && style != 3 && style != 4 && fPane < .5 && (layer == 14 || layer == 8 || layer == 0 || flag == 0)) {
               vec2 wx = vec2(dot(dpx, T), dpx.y), wy = vec2(dot(dpy, T), dpy.y);
               float wide = clamp((length(vec2(wx.x, wy.x)) + 1e-6) / (length(vec2(dbx.x, dby.x)) + 1e-6), 1.5, 6.);
@@ -739,14 +750,14 @@ export async function makeMaterials(scene, camera, shadowMapSize, calm = false) 
         }
         #endif
         if (vLayer == 8 || vLayer == 2) {
-          // the marble of Syntagma: big pale slabs, darker bands, rings round the fountain
+          // the marble of the main square: big pale slabs, darker bands, and in Syntagma rings round the fountain
           vec2 q = vWP.xz - vec2(8., -7.);
-          float sq = 1. - smoothstep(0., 3., length(max(abs(vWP.xz - vec2(22., -2.)) - vec2(112., 72.), 0.)));
+          float sq = 1. - smoothstep(0., 3., length(max(abs(vWP.xz - vec2(${SQUARE.at})) - vec2(${SQUARE.half}), 0.)));
           if (sq > 0.) {
-            const float A = .28; vec2 e = mat2(cos(A), -sin(A), sin(A), cos(A)) * q; float rad = length(q);
-            vec2 sl = abs(q.x) < 80. && rad < 16. ? vec2(rad, atan(q.y, q.x) * 10.) : e, id = floor(sl / .8), j = abs(fract(sl / .8) - .5);
+            const float A = ${SQUARE.turn}; vec2 e = mat2(cos(A), -sin(A), sin(A), cos(A)) * q; float rad = length(q);
+            vec2 sl = abs(q.x) < 80. && rad < ${SQUARE.rings} ? vec2(rad, atan(q.y, q.x) * 10.) : e, id = floor(sl / .8), j = abs(fract(sl / .8) - .5);
             float joint = smoothstep(.487, .494, max(j.x, j.y)), v2 = h21(id);
-            float band = rad < 16. ? step(fract(rad / 5.3), .16) : max(step(fract(e.x / 7.2), .11), step(fract(e.y / 7.2), .11));
+            float band = rad < ${SQUARE.rings} ? step(fract(rad / 5.3), .16) : max(step(fract(e.x / 7.2), .11), step(fract(e.y / 7.2), .11));
             #ifdef PHOTO
               vec3 mar = mix(vec3(.335, .315, .278), vec3(.445, .425, .385), v2)
             #else
@@ -770,7 +781,7 @@ export async function makeMaterials(scene, camera, shadowMapSize, calm = false) 
             // squares are laid in fields with darker bands between them, a shade apart, so that large ones do not go blank
             float cs = cos(vTurn), sn = sin(vTurn); vec2 q = mat2(cs, -sn, sn, cs) * vWP.xz / 5.6, id = floor(q), e = abs(fract(q) - .5), w = fwidth(q);
             float fade = 1. - smoothstep(.12, .5, max(w.x, w.y)), band = max(smoothstep(.462 - w.x, .462 + w.x, e.x), smoothstep(.462 - w.y, .462 + w.y, e.y));
-            bool square = max(abs(vWP.x - 22.) - 112., abs(vWP.z + 2.) - 72.) < 0.;
+            vec2 sd = abs(vWP.xz - vec2(${SQUARE.at})) - vec2(${SQUARE.half}); bool square = max(sd.x, sd.y) < 0.;
             if (!square) diffuseColor.rgb *= (.74 + .14 * h21(id + 13.) * fade + .05 * (1. - fade)) * mix(1. - .03, 1. - .34 * band, fade);
             diffuseColor.rgb *= .86 + .28 * smoothstep(.3, .7, texture2D(tNoise, vWP.xz * .0061 + .4).g);
           }

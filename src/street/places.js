@@ -1,16 +1,32 @@
-// Everyday Athens: what stands, sits, sleeps and smokes where. Dressed once per chunk, when its details appear,
+// Everyday life: what stands, sits, sleeps and smokes where. Dressed once per chunk, when its details appear,
 // and gone with them. All positions are tested against walls, trees, street furniture and the carriageway.
 import * as THREE from 'three';
+import { CITY, here } from '../../tools/cities.mjs';
+import { CHUNK, X0, Z0 } from '../../tools/geo.mjs';
 import { SHOUTS } from './lines.js';
 
 const C = (h) => new THREE.Color(h);
 const FURS = [0xc98a4e, 0x2b2927, 0x9b958b, 0xefe8da, 0x7b6a58, 0xb9a58a, 0x4a4643].map(C), COATS = [0xc8a26a, 0x8a5f3a, 0xe3d2ae, 0x4b3a2c].map(C);
 const CLOTH = [0xe2d9c4, 0xc9b48c, 0x7d2a26, 0x2f5a46, 0xd8cfbb].map(C), SEATS = [0x8a5a32, 0x2c5e7a, 0xd8d2c4, 0x6b2f2a, 0x44584a].map(C);
 
-const CAFES = [[-27, -1201, 6], [568, -335, 5], [-1191, -208, 5], [-795, -139, 6], [720, 1109, 5], [1885, -799, 5], [-338, -466, 4], [-20, -20, 4], [-398, -1950, 5], [-136, -2950, 5], [-2106, -337, 6], [280, -2806, 4], [-1190, -1151, 4], [-676, -548, 3]];
-const HAWKERS = [[79, 1, 'koulouri'], [-610, -984, 'koulouri'], [-795, -139, 'koulouri'], [1078, -79, 'koulouri'], [-162, -535, 'koulouri'], [-398, -1950, 'koulouri'], [2010, -1298, 'koulouri'], [-61, 40, 'brazier'], [-770, -170, 'brazier'], [-300, -430, 'brazier'], [560, -120, 'brazier'], [-580, -960, 'lottery'], [-330, -490, 'lottery'], [-700, -500, 'lottery'], [30, 60, 'lottery'], [-2090, -330, 'brazier']];
-const FLOCKS = [[8, 26, 34], [-12, 14, 22], [-795, -100, 30], [-620, -700, 34], [-610, -984, 24], [-338, -466, 22], [-27, -1190, 24], [-398, -1950, 26], [-676, -548, 16], [-162, -535, 20], [720, 1109, 18], [-1191, -208, 18]];
-const DOGS = [[30, 22], [-20, -30], [-40, -1190], [-330, -470], [-10, 300], [-780, -110], [-1180, -215]];
+const CAFES = here({
+  athens: [[-27, -1201, 6], [568, -335, 5], [-1191, -208, 5], [-795, -139, 6], [720, 1109, 5], [1885, -799, 5], [-338, -466, 4], [-20, -20, 4], [-398, -1950, 5], [-136, -2950, 5], [-2106, -337, 6], [280, -2806, 4], [-1190, -1151, 4], [-676, -548, 3]],
+  thessaloniki: [[10, -30, 7], [120, -190, 6], [-336, -355, 6], [-300, -400, 5], [663, 176, 6], [200, -330, 5], [480, -90, 4], [1080, -113, 4], [806, -1086, 4], [1347, -670, 4], [2448, 3250, 5], [1499, 3731, 4], [838, 250, 3], [-233, -987, 3]],
+});
+const HAWKERS = here({
+  athens: [[79, 1, 'koulouri'], [-610, -984, 'koulouri'], [-795, -139, 'koulouri'], [1078, -79, 'koulouri'], [-162, -535, 'koulouri'], [-398, -1950, 'koulouri'], [2010, -1298, 'koulouri'], [-61, 40, 'brazier'], [-770, -170, 'brazier'], [-300, -430, 'brazier'], [560, -120, 'brazier'], [-580, -960, 'lottery'], [-330, -490, 'lottery'], [-700, -500, 'lottery'], [30, 60, 'lottery'], [-2090, -330, 'brazier']],
+  thessaloniki: [[60, -20, 'koulouri'], [930, 20, 'koulouri'], [480, -130, 'koulouri'], [-960, -1380, 'koulouri'], [-540, -940, 'koulouri'], [1130, 150, 'koulouri'], [230, -500, 'koulouri'], [600, 560, 'koulouri'], [1674, 640, 'koulouri'], [30, -60, 'brazier'], [470, -60, 'brazier'], [660, 160, 'brazier'], [130, -480, 'lottery'], [-560, -760, 'lottery'], [300, -440, 'lottery'], [2374, 4300, 'lottery']],
+});
+const FLOCKS = here({
+  athens: [[8, 26, 34], [-12, 14, 22], [-795, -100, 30], [-620, -700, 34], [-610, -984, 24], [-338, -466, 22], [-27, -1190, 24], [-398, -1950, 26], [-676, -548, 16], [-162, -535, 20], [720, 1109, 18], [-1191, -208, 18]],
+  thessaloniki: [[0, -15, 34], [30, -50, 24], [480, -90, 26], [230, -560, 24], [919, 0, 18], [1080, -113, 18], [-236, -142, 22], [641, 700, 18], [610, -640, 16], [663, 176, 16], [2448, 3250, 16]],
+});
+const DOGS = here({
+  athens: [[30, 22], [-20, -30], [-40, -1190], [-330, -470], [-10, 300], [-780, -110], [-1180, -215]],
+  thessaloniki: [[20, -10], [470, -100], [650, 190], [1060, -90], [240, -580], [900, 10], [1700, -1250]],
+});
+const MARCH = here({ athens: [-162, -535], thessaloniki: [930, 10] }); // Propylaia, Kamara
+const BOAT = here({ athens: [34, 10], thessaloniki: [-14, -14] }); // the lit ship of December, in Syntagma and on Aristotelous Square
 
 function random(seed) {
   return () => {
@@ -47,7 +63,7 @@ export class Places {
         if (Math.hypot(w[0] + dx * t - x, w[1] + dz * t - z) < wall) return false;
       }
     }
-    return Math.hypot(x - 8, z + 7) > 16.5 + r; // the fountain of Syntagma
+    return CITY.id !== 'athens' || Math.hypot(x - 8, z + 7) > 16.5 + r; // the fountain of Syntagma
   }
   /** Which ground is here: 0 carriageway, 1 pavement, 2 paved square, 3 grass, 6 water, 8 the slabs of everything else. */
   floor(x, z) {
@@ -138,14 +154,14 @@ export class Places {
   }
 
   *dress(c, bag) {
-    const here = (x, z) => Math.floor((x + 4500) / 250) === c.i && Math.floor((z + 6750) / 250) === c.j, r = random(c.i * 977 + c.j * 31), k = this.st.k;
-    for (const [x, z, n] of CAFES) if (here(x, z)) yield* this.cafe(c, bag, x, z, Math.max(2, Math.round(n * k)), r);
+    const within = (x, z) => Math.floor((x - X0) / CHUNK) === c.i && Math.floor((z - Z0) / CHUNK) === c.j, r = random(c.i * 977 + c.j * 31), k = this.st.k;
+    for (const [x, z, n] of CAFES) if (within(x, z)) yield* this.cafe(c, bag, x, z, Math.max(2, Math.round(n * k)), r);
     const taken = [];
-    for (const [x, z, kind] of HAWKERS) if (here(x, z)) yield* this.hawker(c, bag, x, z, kind, taken, r);
-    for (const [x, z, n] of FLOCKS) if (here(x, z)) yield* this.flock(bag, x, z, n * k, r);
-    for (const [x, z] of DOGS) if (here(x, z)) yield* this.dog(bag, x, z, r);
-    if (here(-162, -535)) yield* this.march(c, bag, -162, -535);
-    if (here(8, 14) && this.st.december) yield* this.lights(c, bag);
+    for (const [x, z, kind] of HAWKERS) if (within(x, z)) yield* this.hawker(c, bag, x, z, kind, taken, r);
+    for (const [x, z, n] of FLOCKS) if (within(x, z)) yield* this.flock(bag, x, z, n * k, r);
+    for (const [x, z] of DOGS) if (within(x, z)) yield* this.dog(bag, x, z, r);
+    if (within(...MARCH)) yield* this.march(c, bag, ...MARCH);
+    if (within(...BOAT) && this.st.december) yield* this.lights(c, bag);
     yield* this.sleepers(c, bag, r);
     yield* this.balconies(c, bag, r);
   }
@@ -383,7 +399,7 @@ export class Places {
     }
   }
 
-  // ---------------------------------------------------------------- the march for sleep, gathered at Propylaia
+  // ---------------------------------------------------------------- the march for sleep, gathered where they always do
   *march(c, bag, ax, az) {
     if (this.st.clock.hour < 9.5 || this.st.clock.hour > 21) return;
     let at = null, bs = -1;
@@ -423,12 +439,12 @@ export class Places {
     bag.march = [x, z];
   }
 
-  // ---------------------------------------------------------------- December in Syntagma
+  // ---------------------------------------------------------------- December in the main square
   *lights(c, bag) {
     let at = null, bd = 1e9;
-    for (let x = -30; x < 52; x += 2) {
-      for (let z = -34; z < 46; z += 2) {
-        const d = Math.hypot(x - 34, z - 10);
+    for (let x = BOAT[0] - 64; x < BOAT[0] + 18; x += 2) {
+      for (let z = BOAT[1] - 44; z < BOAT[1] + 36; z += 2) {
+        const d = Math.hypot(x - BOAT[0], z - BOAT[1]);
         if (d < bd && this.clear(x, z, 3.4, 6) && this.paved(x + 2.4, z + 1) && this.paved(x - 2.4, z - 1)) (bd = d), (at = [x, z]);
       }
       yield;
@@ -441,6 +457,7 @@ export class Places {
       this.shone = true;
     }
     // bulbs from lamp to lamp
+    if (CITY.id !== 'athens') return;
     const posts = [[-42, -15], [-26, -15], [-42, 1], [-26, 1], [38, -15], [54, -15], [38, 1], [54, 1], [-30, -46], [-8, -46], [18, -46], [40, -46], [-30, 32], [-8, 32], [18, 32], [40, 32]];
     const pairs = [[0, 1], [2, 3], [0, 2], [1, 3], [4, 5], [6, 7], [4, 6], [5, 7], [8, 9], [9, 10], [10, 11], [12, 13], [13, 14], [14, 15], [3, 12], [7, 15], [4, 11], [1, 8]];
     for (const [a, b] of pairs) {

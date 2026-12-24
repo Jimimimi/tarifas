@@ -1,11 +1,12 @@
-// Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
+// Engine, rain, wipers and horn are synthesised. The radio plays stations live.
 import { file } from '../files.js';
 import { key, levelled } from './cast.js';
 import { Rain } from './rain.js';
+import { here } from '../../tools/cities.mjs';
 const ERT = 'https://radiostreaming.ert.gr/ert-';
 export const STATIONS = [
   { name: 'ΔΕΥΤΕΡΟ', fm: '103.7', url: ERT + 'deftero' },
-  { name: 'ΑΘΗΝΑ 9.84', fm: '98.4', url: 'https://athina984.live24.gr/athina984' },
+  ...here({ athens: [{ name: 'ΑΘΗΝΑ 9.84', fm: '98.4', url: 'https://athina984.live24.gr/athina984' }], thessaloniki: [] }),
   { name: 'SFERA', fm: '102.2', url: 'https://sfera.live24.gr/sfera4132' },
   { name: 'ΡΥΘΜΟΣ', fm: '94.9', url: 'https://stream.radiojar.com/aw1w2xfx1vduv' },
   { name: 'KOSMOS', fm: '93.6', url: ERT + 'kosmos' },

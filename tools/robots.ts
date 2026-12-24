@@ -1,5 +1,5 @@
 // Pretend drivers, so that one person can try a full city: npm run robots -- --n 120 --shift 10
-// They follow the main roads near Syntagma, wait in the queue like anybody, leave after a while and come back. They sign their own cookies, so they
+// CITY=thessaloniki puts them there. They follow the main roads near its middle, wait in the queue like anybody, leave after a while and come back. They sign their own cookies, so they
 // need the SESSION_SECRET of the city they visit: at home it is found by itself.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { PLAYER, seal } from '../lib/guard';
 import type { Cab, ToPlayer } from '../server/city';
 import type { Spawn } from '../server/spawns';
 import { Nav } from '../src/game/nav.js';
+import { CITY } from './cities.mjs';
 
 const { values: o } = parseArgs({ options: {
   n: { type: 'string', default: '20' }, url: { type: 'string', default: 'ws://localhost:5181/city' },
@@ -17,7 +18,7 @@ const { values: o } = parseArgs({ options: {
 } });
 type Edge = { a: number; b: number; len: number; main: number; one: number; speed: number; cls: number; fwd: number[]; bwd: number[] };
 type Leg = { e: Edge; dir: 1 | -1; to: number };
-const map = (f: string) => JSON.parse(readFileSync(new URL(`../public/map/${f}.json`, import.meta.url), 'utf8'));
+const map = (f: string) => JSON.parse(readFileSync(new URL(`../public/${CITY.map}/${f}.json`, import.meta.url), 'utf8'));
 const nav = new Nav().read(map('graph'), map('places')) as unknown as { nodes: { x: number; z: number; out: Leg[] }[]; at(e: Edge, s: number, dir: number): number[]; nearest(x: number, z: number, r: number, ok: (e: Edge) => unknown): { e: Edge; s: number } | null };
 const CENTRE = 1300;
 const seen = { in: 0, bytes: 0, seats: 0, back: 0, out: {} as Record<string, number>, waits: [] as number[], gaps: [] as number[], twice: 0, lost: 0, behind: 0 };
@@ -43,7 +44,7 @@ class Robot {
 
   call() {
     this.ws = new WebSocket(o.url!, { headers: { cookie: `${PLAYER}=${seal(this.id, 'player')}`, origin: o.url!.replace(/^ws/, 'http').replace(/\/city$/, '') } });
-    this.ws.on('open', () => ((this.tries = 0), this.say({ t: 'join', ticket: this.ticket }), (this.asked ||= Date.now())));
+    this.ws.on('open', () => ((this.tries = 0), this.say({ t: 'join', town: CITY.id, ticket: this.ticket }), (this.asked ||= Date.now())));
     this.ws.on('message', (d, binary) => binary || this.hear(String(d))); // the traffic is not for robots
     this.ws.on('error', () => {});
     this.ws.on('close', () => {

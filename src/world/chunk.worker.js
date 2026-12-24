@@ -1,12 +1,15 @@
 // Turns chunk files into GPU-ready geometry off the main thread.
 import earcut from 'earcut';
+import { here } from '../../tools/cities.mjs';
 import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../tools/geo.mjs';
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
 import { kerb, pave } from './kerb.js';
-import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, age, erker, floors, ground, lived } from './blocks.js';
+import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, TIMBER, age, bayFloors, erker, floors, ground, lived } from './blocks.js';
 
+const WOOD = 0x5b3f2b;
+const ORANGES = here({ athens: 0.66, thessaloniki: 0.2 }); // the share of the street trees the map calls mulberries that are bitter oranges here
 const Q = 1 / 50;
 let H, grid, NEW = false;
 let plan = null; // bicycle/plan.js, in the mode that has one
@@ -311,6 +314,10 @@ function wallPlan(b, w, len, up = false) {
       else (b0 = r2 < 0.5 ? 1 : 0), (b1 = n - (r2 < 0.75 ? 1 : 0));
     } else if (r2 < 0.5) (b0 = n > 2 ? 1 : 0), (b1 = Math.min(n, b0 + 2));
   } else if (b.style === 2 && flag === 1 && r < 0.35 && n > 1) b1 = n;
+  else if (b.age === TIMBER) {
+    const out = flag === 1 && erker(b, n);
+    if (out) return { flag, n, b0: 0, b1: 0, door: 0, out };
+  }
   else if (b.style === 1 && flag === 1 && n >= 3 && b.levels > 1) (b0 = n >> 1), (b1 = b0 + 1);
   // the bay with the front door, counted from one
   const door = NEW && b.style === 0 && flag === 1 && b.levels > 1 ? 1 + Math.floor(rnd(b.seed, 52) * n) : 0;
@@ -419,9 +426,9 @@ function buildings(c, ox, oz) {
           wall(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
           if (whole) wall(A, B, w, b.y + b.gf, b.top + b.parapet, 1, b.levels + b.parapet / (b.fh || 3.1));
           else wall(A, B, w, b.y + b.gf, b.eave, 1, b.floors);
-          if (w.out && b.floors > 2) {
+          if (w.out && bayFloors(b) > 0) {
             const [u0, u1] = w.out.map((k) => (k / w.n) * len), nx = dz / len, nz = -dx / len, at = (u, o) => [B[0] - (dx / len) * u + nx * o, B[1] - (dz / len) * u + nz * o];
-            const y0 = b.y + b.gf - 0.05, y1 = b.y + b.gf + (b.floors - 2) * b.fh, n = Math.round(((u1 - u0) / len) * w.n), v = [1, b.floors - 1];
+            const y0 = b.y + b.gf - 0.05, y1 = b.y + b.gf + bayFloors(b) * b.fh, n = Math.round(((u1 - u0) / len) * w.n), v = [1, 1 + bayFloors(b)];
             const P0 = at(u0, 0), P1 = at(u0, REACH), P2 = at(u1, REACH), P3 = at(u1, 0);
             wall(P1, P0, blank, y0, y1, ...v), wall(P2, P1, { flag: 1, n, b0: 0, b1: 0, door: 0 }, y0, y1, ...v), wall(P3, P2, blank, y0, y1, ...v);
           }
@@ -459,7 +466,7 @@ function buildings(c, ox, oz) {
         const dist = Math.abs(ax * nx + az * nz) + 0.3;
         const m = Math.hypot(rise, dist);
         const k = p.length / 3;
-        const o = 0.35 / (dist || 1);
+        const o = (b.age === TIMBER ? 0.8 : 0.35) / (dist || 1); // how far the eaves stand out
         tri(B[0] + bx * o, y - rise * o, B[1] + bz * o, (nx * rise) / m, dist / m, (nz * rise) / m, 0, 0, seed, b.style, 4, 1, zero, 0xffffff);
         tri(A[0] + ax * o, y - rise * o, A[1] + az * o, (nx * rise) / m, dist / m, (nz * rise) / m, l, 0, seed, b.style, 4, 1, zero, 0xffffff);
         tri(cx, y + rise, cz, (nx * rise) / m, dist / m, (nz * rise) / m, l / 2, dist, seed, b.style, 4, 1, zero, 0xffffff);
@@ -511,8 +518,8 @@ function matrix(out, o, x, y, z, heading, s, n) {
 function base(c, i, j) {
   const ox = X0 + i * CHUNK, oz = Z0 + j * CHUNK;
   const T = c.s.trees || NONE;
-  // the map has more mulberries than Athens: in two of three corners of the town they are bitter oranges, which take up less room
-  for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < 0.66) T[k + 2] = 0;
+  // the map has more mulberries than the streets: in many corners of the town they are bitter oranges, which take up less room, in Athens two of three
+  for (let k = 0; k < T.length; k += 4) if (T[k + 2] === 1 && rnd(Math.floor((ox + T[k] * Q) / 70), Math.floor((oz + T[k + 1] * Q) / 70), 9) < ORANGES) T[k + 2] = 0;
   const byKind = [[], [], [], [], [], [], []];
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {
@@ -651,7 +658,8 @@ function facadeProps(P, b, ox, oz) {
           ledge(b.top - 0.25, 0.62, 0.32, wall), ledge(b.top - 0.6, 0.36, 0.35, wall), ledge(b.top + b.parapet - 0.12, 0.12, 0.16, wall);
           ledge(b.y + b.gf - 0.2, 0.3, 0.26, wall);
           if (b.levels > 4) ledge(b.y + b.gf + (b.levels - 2) * b.fh - 0.12, 0.24, 0.2, wall);
-        } else if (b.style === 1) ledge(b.top - 0.1, 0.42, 0.24, 0xf1eadb), ledge(b.top - 0.32, 0.22, 0.22, 0xf1eadb);
+        } else if (b.age === TIMBER) ledge(b.top + b.parapet - 0.34, 0.78, 0.1, WOOD);
+        else if (b.style === 1) ledge(b.top - 0.1, 0.42, 0.24, 0xf1eadb), ledge(b.top - 0.32, 0.22, 0.22, 0xf1eadb);
         else if (b.style === 0 && b.levels > 1) ledge(b.eave + (b.up.length && b.railed ? 0.16 : b.parapet) - 0.1, 0.09, 0.12, 0xe3ddd0);
       }
       // the grand hotels: iron balconies on the first and top floors, white canvas over the windows
@@ -698,8 +706,14 @@ function facadeProps(P, b, ox, oz) {
           }
         }
       // the underside of a bay over the pavement, and its little roof
-      if (w.out && b.floors > 2) {
-        const [u0, u1] = w.out.map((k) => k * bay), y0 = b.y + b.gf - 0.05, y1 = b.y + b.gf + (b.floors - 2) * b.fh;
+      if (w.out && bayFloors(b) > 0) {
+        const [u0, u1] = w.out.map((k) => k * bay), y0 = b.y + b.gf - 0.05, y1 = b.y + b.gf + bayFloors(b) * b.fh;
+        // in a timber house it rests on struts
+        if (b.age === TIMBER) for (let k = 0, m = Math.max(1, Math.round((u1 - u0) / 1.5)); k <= m; k++) {
+          const u = u0 + 0.1 + ((u1 - u0 - 0.2) * k) / m, a = 0.06, foot = y0 - 0.95, s = Math.SQRT1_2;
+          P.quad(at(u - a, 0, foot), at(u + a, 0, foot), at(u + a, REACH - 0.08, y0), at(u - a, REACH - 0.08, y0), [nx * s, -s, nz * s], L.plain, WOOD);
+          for (const [e, n] of [[u + a, R3], [u - a, LL]]) P.quad(at(e, 0, foot), at(e, 0, foot + 0.16), at(e, REACH - 0.08, y0), at(e, REACH - 0.22, y0), n, L.plain, WOOD);
+        }
         P.quad(at(u0, 0, y0), at(u1, 0, y0), at(u1, REACH, y0), at(u0, REACH, y0), DN, L.plain, CONCRETE);
         P.quad(at(u0 - 0.06, REACH + 0.06, y1), at(u1 + 0.06, REACH + 0.06, y1), at(u1 + 0.06, 0, y1), at(u0 - 0.06, 0, y1), UP, L.plain, 0xc9c4b8);
         for (const y of [y0, y1 - 0.12]) for (const [a, c, o0, o1, n] of [[u0 - 0.05, u1 + 0.05, REACH + 0.06, REACH + 0.06, N3], [u1 + 0.05, u1 + 0.05, REACH + 0.06, 0, R3], [u0 - 0.05, u0 - 0.05, 0, REACH + 0.06, LL]]) P.quad(at(a, o0, y), at(c, o1, y), at(c, o1, y + 0.13), at(a, o0, y + 0.13), n, L.plain, pale);
@@ -734,7 +748,7 @@ function facadeProps(P, b, ox, oz) {
         }
     }
   retire(P, b, { kind, pale, awnLayer, awnCol });
-  if (b.style === 1) antefixes(P, b);
+  if (b.style === 1 && b.age !== TIMBER) antefixes(P, b);
   // rooftop: stair house, solar water heaters, aerials
   if (b.style === 0 && b.area > 75 && b.levels > 1) {
     const R = b.up.at(-1) || b.rings[0];
@@ -1286,7 +1300,7 @@ function detail(c, i, j) {
   const F = c.s.fences || NONE;
   for (let k = 0; k < F.length; k += 6) {
     // a gate between two posts: iron bars, shut
-    if (!F[k + 5]) continue;
+    if (F[k + 5] !== 1) continue; // 2 is a quay and 3 an old city wall: those draw themselves
     const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), l = Math.hypot(bx - ax, bz - az), r = [(bx - ax) / l, (bz - az) / l], n = [-r[1], r[0]];
     for (const [x, z] of [[ax, az], [bx, bz]]) P.box([x, H(ox + x, oz + z) + kerb(ox + x, oz + z) - 0.3, z], r, n, 0.3, 0.3, 3.4, L.plain, 0xe6d9c0), P.box([x, H(ox + x, oz + z) + kerb(ox + x, oz + z) + 3.1, z], r, n, 0.38, 0.38, 0.18, L.plain, 0xf2eee4);
     const y = Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + kerb(ox + ax, oz + az) + 0.1;

@@ -5,7 +5,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
-import { MULBERRY, OASA, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
+import { CITY } from './cities.mjs';
+import { LANE, MULBERRY, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
 import { graves } from './cemetery.mjs';
 import { BOARD } from './signs.mjs';
@@ -154,6 +155,7 @@ const segDist = (x, z, a, b) => {
   return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z);
 };
 
+const box = (r) => r.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
 /** Is a point inside a house? */
 function houses(buildings) {
   const bh = new G.Hash(20);
@@ -216,9 +218,10 @@ function build(c) {
   const rel = (v, o) => Math.round((v - o) * Q);
   const q3 = (a) => Math.round(Math.atan2(Math.sin(a), Math.cos(a)) * 1000);
   const square = [[{ X: 0, Y: 0 }, { X: S * SC, Y: 0 }, { X: S * SC, Y: S * SC }, { X: 0, Y: S * SC }]];
-  const rect = c.holes.length ? op(ctDifference, square, c.holes.map((r) => orient(toC(r, ox, oz)))) : square; // the stairs of the metro go down through the ground
+  const wet = c.sea.map((r) => toC(r, ox, oz)); // an island in it runs the other way round
+  const rect = c.holes.length || wet.length ? op(ctDifference, square, wet.concat(c.holes.map((r) => orient(toC(r, ox, oz))))) : square; // the stairs of the metro go down through the ground
 
-  let inB = houses(c.buildings.concat(c.clear)); // nothing is put where the metro's entrances are, as if they were houses too
+  let inB = houses(c.buildings.concat(c.clear, c.sea.map((r) => ({ rings: [r], bb: box(r) })))); // nothing is put where the metro's entrances are, as if they were houses too
   const rh = new G.Hash(20);
   for (const e of c.edges)
     for (let k = 1; k < e.pts.length; k++) {
@@ -437,7 +440,7 @@ function build(c) {
         runLine(e, s * side, from, to, 3, 1.5, 0.22, 1);
         for (let d = from + 14; d < to - 8; d += 95) {
           const [x, z, dx, dz] = along(e.pts, d);
-          for (const [a, b, u, v] of OASA) line(x - dz * s * mid + s * (dx * b - dz * a), z + dx * s * mid + s * (dz * b + dx * a), x - dz * s * mid + s * (dx * v - dz * u), z + dx * s * mid + s * (dz * v + dx * u), 0.13, 1);
+          for (const [a, b, u, v] of LANE) line(x - dz * s * mid + s * (dx * b - dz * a), z + dx * s * mid + s * (dz * b + dx * a), x - dz * s * mid + s * (dx * v - dz * u), z + dx * s * mid + s * (dz * v + dx * u), 0.13, 1);
         }
       }
     }
@@ -782,7 +785,7 @@ function build(c) {
       const [x, z, dx, dz] = along(f.pts, d), r = G.rnd(Math.round(x), Math.round(z), 60), s = r * 40 % 2 < 1 ? 1 : -1, o = pedW[f.kind] + 0.1;
       if (r < 0.22) put(x - dz * s * o, z + dx * s * o, Math.atan2(dz, dx) + (s > 0 ? 0 : Math.PI), 5, 0.8, 1.6);
       else if (r < 0.3) put(x - dz * s * o, z + dx * s * o, Math.atan2(dz, dx), 2, 0.6, 1.6);
-      if (k % 2 === 0 && Math.hypot(x - 8, z + 7) > 75) put(x + dz * s * o, z - dx * s * o, 0, 8, 0.25, 1);
+      if (k % 2 === 0 && !(CITY.id === 'athens' && Math.hypot(x - 8, z + 7) < 75)) put(x + dz * s * o, z - dx * s * o, 0, 8, 0.25, 1);
     }
   }
   sections.stuff = Int16Array.from(stuff);

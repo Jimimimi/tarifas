@@ -7,7 +7,7 @@ import { U } from './materials.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 /** Collects simple solids with a colour each, in a frame turned by `yaw` around (x, z). */
-class Kit {
+export class Kit {
   constructor() { this.parts = []; }
   add(g, colour, m) {
     if (g.index) g = g.toNonIndexed();
@@ -54,7 +54,7 @@ function evzone(k, m) {
   k.tube([0.2, 0.98, 0.2], [-0.05, 1.98, 0.17], 0.018, 0.012, 0x3a2616, m), k.tube([-0.05, 1.98, 0.17], [-0.12, 2.26, 0.16], 0.006, 0.003, 0xb9bdc0, m);
 }
 
-function flagMaterial(mats) {
+export function flagMaterial(mats) {
   const c = document.createElement('canvas');
   c.width = 540, c.height = 360;
   const g = c.getContext('2d');

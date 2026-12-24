@@ -1,12 +1,14 @@
-// Downloads Terrarium elevation tiles (Mapzen / AWS Open Data, keyless) covering Athens.
+// Downloads Terrarium elevation tiles (Mapzen / AWS Open Data, keyless) around a city (tools/cities.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
+import { CITY } from './cities.mjs';
+import * as G from './geo.mjs';
 
-const OUT = path.resolve('data/raw/dem');
+const OUT = path.resolve(CITY.raw, 'dem');
 fs.mkdirSync(OUT, { recursive: true });
 // Fine tiles for the city, coarse ones for the mountains and coast around it.
-await grab(13, { s: 37.9440, w: 23.6810, n: 38.0380, e: 23.7965 });
-await grab(10, { s: 37.70, w: 23.39, n: 38.25, e: 24.08 });
+await grab(13, { s: G.toLat(G.Z0 + G.NCZ * G.CHUNK) - 0.002, w: G.toLon(G.X0) - 0.002, n: G.toLat(G.Z0) + 0.002, e: G.toLon(G.X0 + G.NCX * G.CHUNK) + 0.002 });
+await grab(10, CITY.around);
 
 async function grab(Z, BBOX) {
 const tx = (lon) => Math.floor(((lon + 180) / 360) * 2 ** Z);

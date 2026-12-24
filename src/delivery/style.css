@@ -1,10 +1,10 @@
-.rider-menu { position: absolute; inset: 0; display: flex; align-items: center; padding: 5vh 5vw; overflow-y: auto; color: #14201c; font-family: Commissioner, "Avenir Next", Arial, sans-serif; pointer-events: auto; }
+.rider-menu { --ink: #14201c; --cab: #c6f135; position: absolute; inset: 0; display: flex; align-items: center; padding: 5vh 5vw; overflow-y: auto; color: #14201c; font-family: Commissioner, "Avenir Next", Arial, sans-serif; pointer-events: auto; }
 .rider-menu > div { width: min(430px, 100%); margin: auto 0; padding: 30px 32px 24px; background: #c6f135; }
 .rider-menu h1 { margin: 2px 0 12px; font-size: 76px; line-height: .95; font-weight: 900; letter-spacing: -.04em; }
 .rider-menu p { margin: 0 0 18px; font-size: 17px; line-height: 1.4; font-weight: 500; text-wrap: pretty; }
-.rider-menu button { width: 100%; min-height: 58px; padding: 0 22px; border: 0; background: #14201c; color: #c6f135; font: 900 22px Commissioner, Arial, sans-serif; text-align: left; cursor: pointer; }
-.rider-menu button:disabled { opacity: .75; cursor: default; }
-.rider-menu button:focus-visible, .rider-menu a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.rider-menu .ride { width: 100%; min-height: 58px; padding: 0 22px; border: 0; background: #14201c; color: #c6f135; font: 900 22px Commissioner, Arial, sans-serif; text-align: left; cursor: pointer; }
+.rider-menu .ride:disabled { opacity: .75; cursor: default; }
+.rider-menu .ride:focus-visible, .rider-menu a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .rider-menu .keys-of { display: grid; gap: 7px; margin: 20px 0 14px; font-size: 14px; }
 .rider-menu .keys-of span { display: grid; grid-template-columns: 84px 1fr; align-items: center; }
 .rider-menu kbd { justify-self: start; border-color: #14201c; }
@@ -30,4 +30,4 @@
 .riding .job .note { display: block; }
 .riding .job .note b { display: block; }
 #ui.riding .choices { top: 84px; bottom: auto; } /* under the sign, clear of the phone */
-@media (max-height: 480px) { .rider-menu { padding: 12px 5vw; } .rider-menu > div { padding: 14px 24px; } .rider-menu h1 { font-size: 48px; margin-bottom: 6px; } .rider-menu p { margin-bottom: 8px; font-size: 15px; line-height: 1.3; } .rider-menu .wheels { margin-top: 8px; } .rider-menu button { min-height: 48px; } }
+@media (max-height: 480px) { .rider-menu { padding: 12px 5vw; } .rider-menu > div { padding: 14px 24px; } .rider-menu h1 { font-size: 48px; margin-bottom: 6px; } .rider-menu p { margin-bottom: 8px; font-size: 15px; line-height: 1.3; } .rider-menu .wheels { margin-top: 8px; } .rider-menu .ride { min-height: 48px; } }

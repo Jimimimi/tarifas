@@ -13,3 +13,16 @@ test('going over to the scooter and back keeps the rest of the address', () => {
 });
 test('there is only ever one of them in the address', () => assert.equal(way('bicycle', '?delivery&alone'), '/?bicycle&alone'));
 test('a code or a payment is not handed in twice', () => assert.equal(way('delivery', '?pay=cs_1&code=AB'), '/?delivery'));
+test('the bicycle is in Athens, whatever was chosen for the cab', async () => {
+  const in_ = async (search) => {
+    Object.assign(globalThis, { document: {}, location: { search }, localStorage: { getItem: () => 'thessaloniki' } });
+    try {
+      return (await import('../../tools/cities.mjs?' + search.slice(1))).CITY.id;
+    } finally {
+      for (const k of ['document', 'location', 'localStorage']) delete globalThis[k];
+    }
+  };
+  assert.equal(await in_('?delivery'), 'thessaloniki');
+  assert.equal(await in_('?bicycle'), 'athens');
+  assert.equal(await in_('?bicycle&city=thessaloniki'), 'athens');
+});
