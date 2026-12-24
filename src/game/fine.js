@@ -1,5 +1,5 @@
 // The finer of the two passes: its name, its price, how long it lasts, what comes with it, and the picture on the packet that lies on its dash. All of it stands here and nowhere else.
-// Only lib/ reads this, and the part of the cab that comes with the pass (src/cab/fine.js): a browser without one receives neither the words nor the picture.
+// Only the server and the admin's pages read this, and the part of the cab that comes with the pass (src/cab/fine.js). The menu gets its words from the server: who can neither buy it nor has it receives none.
 export const NAME = 'Ταρίφας Excellence';
 export const CENTS = 550, HOURS = 48;
 export const MORE = 'Καλύτερο και πιο γρήγορο ταξί, χρυσό κομπολόι στον καθρέφτη, και στο ταμπλό ένα πακέτο τσιγάρα που δεν ανοίγει.'; // what the other one does not have
