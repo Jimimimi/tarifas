@@ -117,7 +117,7 @@ export class Shut {
     this.now = ms;
     if (!back && ms < this.next) return;
     const day = dayAt(ms), was = this.on;
-    if (day !== this.day) (this.day = day), (this.today = (this.nav.town === HOME ? plan(day) : []).map((p) => new Closing(this.nav, day, ...p)));
+    if (day !== this.day) (this.day = day), (this.today = (this.nav.town === HOME ? plan(day) : []).map((p) => new Closing(this.nav, day, ...p)).filter((o) => !o.way.some((l) => l.e.calm))); // no need to close what has no cars: see bicycle/plan.js
     this.on = this.today.filter((o) => ms >= o.shut && ms < o.open);
     this.next = Math.min(momentOf(day + 1, 0), ...this.today.flatMap((o) => [o.shut, o.open]).filter((t) => t > ms));
     if (was.length === this.on.length && was.every((o, i) => o === this.on[i])) return;

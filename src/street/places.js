@@ -92,7 +92,7 @@ export class Places {
     return hit && (hit.d < 1 || !this.stage.walls(x, z, (hit.x - x) / hit.d, (hit.z - z) / hit.d, hit.d, () => true)) ? hit : null;
   }
   paved(x, z) { const f = this.floor(x, z); return f === 1 || f === 2 || f === 8; }
-  y(x, z) { return this.city.H(x, z) + 0.14; }
+  y(x, z) { return this.city.walk(x, z); }
 
   /** Best place on a pavement near (ax, az), r wide, `back` metres behind the kerb; faces the street. */
   *kerb(ax, az, R, r, back, taken) {

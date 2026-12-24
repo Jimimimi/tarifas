@@ -33,7 +33,9 @@ export const STORE = 'tarifas-where'; // the browser keeps the last choice under
 /** Which one: in a page by its address or what was chosen last, in a worker by its name, in a tool by CITY=... */
 function chosen() {
   if (typeof document !== 'undefined') {
-    const asked = new URLSearchParams(location.search).get('city');
+    const address = new URLSearchParams(location.search);
+    if (address.has('bicycle')) return HOME; // the centre without cars is one of Athens only. What was chosen for the cab stays as it is
+    const asked = address.get('city');
     try {
       return asked || localStorage.getItem(STORE);
     } catch {

@@ -493,7 +493,7 @@ export class View {
       this.cabinSun.shadow.autoUpdate = false;
       this.cabinSun.shadow.needsUpdate = first || turn % 3 === 2;
     }
-    const mirror = this.cabin?.visible && turn % 3 === 0, side = this.round && (first || turn === 2 || turn === 4);
+    const mirror = this.cabin?.visible && !this.blind && turn % 3 === 0, side = this.round && (first || turn === 2 || turn === 4);
     if (mirror || side) {
       // other eyes than the driver's: no new shadows, and nothing to look up in the last picture
       const auto = r.shadowMap.autoUpdate, keep = U.prevColor.value, reach = U.reach.value;

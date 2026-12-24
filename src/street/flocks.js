@@ -46,7 +46,7 @@ export class Pigeons {
     scene.add(this.mesh);
     this.flocks = new Set();
   }
-  y(b) { return this.city.H(b.x, b.z) + 0.14; }
+  y(b) { return this.city.walk(b.x, b.z); }
 
   /** homes: places [x, z, r] on open paving that the flock moves between. */
   add(homes, n, o) {
@@ -134,7 +134,7 @@ export class Pigeons {
     const a = g.away + t * 3.6;
     b.x = g.x + (g.ex - g.x) * e + Math.cos(a) * g.r * arc;
     b.z = g.z + (g.ez - g.z) * e + Math.sin(a) * g.r * arc;
-    b.y = g.y + (this.city.H(g.ex, g.ez) + 0.14 - g.y) * e + g.up * Math.sin(Math.PI * Math.pow(t, 0.62));
+    b.y = g.y + (this.city.walk(g.ex, g.ez) - g.y) * e + g.up * Math.sin(Math.PI * Math.pow(t, 0.62));
     const vx = b.x - px, vz = b.z - pz, v = Math.hypot(vx, vz);
     if (v > 1e-4) b.h += wrap(Math.atan2(vz, vx) - b.h) * Math.min(1, dt * 9);
     b.lift = Math.max(-0.4, Math.min(0.7, Math.atan2(b.y - py, v + 1e-3))) * 0.6;

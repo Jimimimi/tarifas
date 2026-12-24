@@ -5,20 +5,22 @@ import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../to
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
+import { kerb, pave } from './kerb.js';
 import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, TIMBER, age, bayFloors, erker, floors, ground, lived } from './blocks.js';
 
 const WOOD = 0x5b3f2b;
 const ORANGES = here({ athens: 0.66, thessaloniki: 0.2 }); // the share of the street trees the map calls mulberries that are bitter oranges here
-const KERB = 0.14;
 const Q = 1 / 50;
 let H, grid, NEW = false;
+let plan = null; // bicycle/plan.js, in the mode that has one
 const files = new Map();
 
-async function load(i, j) {
+async function load(i, j, more) {
   const k = i + '_' + j;
   if (files.has(k)) return files.get(k);
   const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
   c.at = [i, j];
+  if (plan) plan.clear(c, X0 + i * CHUNK, Z0 + j * CHUNK, more), (c.ways = more?.ways);
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -73,6 +75,16 @@ function turns(P, I) {
   });
 }
 
+/** Which way the nearest street runs, as a turn of 0..90 degrees like those above. ways: x0, z0, x1, z1 of every bit of street around. */
+function along(ways, x, z) {
+  let best = 1e9, a = 0;
+  for (let k = 0; k < (ways?.length || 0); k += 4) {
+    const dx = ways[k + 2] - ways[k], dz = ways[k + 3] - ways[k + 1], t = Math.min(1, Math.max(0, ((x - ways[k]) * dx + (z - ways[k + 1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(ways[k] + dx * t - x, ways[k + 1] + dz * t - z);
+    if (d < best) (best = d), (a = Math.atan2(dz, dx));
+  }
+  return Math.round((((a / (Math.PI / 2)) % 1) + 1) % 1 * 255);
+}
+
 function surfaces(c, ox, oz) {
   let nv = 0, ni = 0;
   for (const l of LAYERS) if (c.s[l + 'P']) (nv += c.s[l + 'P'].length / 2), (ni += c.s[l + 'I'].length);
@@ -80,33 +92,33 @@ function surfaces(c, ox, oz) {
   const nk = K.length / 4, per = NEW ? 2 : 1;
   nv += nk * 4 * per;
   ni += nk * 6 * per;
-  const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni);
+  const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), lay = new Uint8Array(nv), turn = new Uint8Array(nv), idx = new Uint32Array(ni), calm = plan && new Float32Array(nv);
   let v = 0, q = 0;
   LAYERS.forEach((l, li) => {
     const P = c.s[l + 'P'], I = c.s[l + 'I'];
     if (!P) return;
-    const lift = li === 0 ? 0 : li === 6 ? -0.1 : KERB;
-    const base = v;
+        const base = v;
     if (NEW && (li === 1 || li === 2 || li === 8)) turn.set(turns(P, I), v);
     for (let k = 0; k < P.length; k += 2, v++) {
       const x = P[k] * Q, z = P[k + 1] * Q;
       pos[v * 3] = x;
-      pos[v * 3 + 1] = H(ox + x, oz + z) + lift;
+      pos[v * 3 + 1] = H(ox + x, oz + z) + (li === 0 ? 0 : li === 6 ? -0.1 : kerb(ox + x, oz + z));
       pos[v * 3 + 2] = z;
       const n = groundNormal(ox + x, oz + z);
       nrm[v * 4] = n[0] * 127;
       nrm[v * 4 + 1] = n[1] * 127;
       nrm[v * 4 + 2] = n[2] * 127;
       lay[v] = li;
+      if (calm && li === 0) (calm[v] = plan.depth(ox + x, oz + z)), (turn[v] = along(c.ways, ox + x, oz + z));
     }
     for (let k = 0; k < I.length; k++) idx[q++] = I[k] + base;
   });
   for (let k = 0; k < K.length; k += 4) {
     const ax = K[k] * Q, az = K[k + 1] * Q, bx = K[k + 2] * Q, bz = K[k + 3] * Q;
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
-    const ya = H(ox + ax, oz + az), yb = H(ox + bx, oz + bz);
+    const ya = H(ox + ax, oz + az), yb = H(ox + bx, oz + bz), ka = kerb(ox + ax, oz + az), kb = kerb(ox + bx, oz + bz);
     const base = v;
-    for (const [x, y, z] of [[ax, ya - 0.05, az], [bx, yb - 0.05, bz], [bx, yb + KERB, bz], [ax, ya + KERB, az]]) {
+    for (const [x, y, z] of [[ax, ya - 0.05, az], [bx, yb - 0.05, bz], [bx, yb + kb, bz], [ax, ya + ka, az]]) {
       pos[v * 3] = x;
       pos[v * 3 + 1] = y;
       pos[v * 3 + 2] = z;
@@ -124,9 +136,9 @@ function surfaces(c, ox, oz) {
     // the kerbstone has a top as well, a hand wide, let into the paving
     const ux = (dz / l) * 0.17, uz = (-dx / l) * 0.17, a = Math.round((((Math.atan2(dz, dx) / (Math.PI / 2)) % 1) + 1) % 1 * 255);
     const top = v;
-    for (const [x, y, z] of [[ax, ya, az], [bx, yb, bz], [bx + ux, yb, bz + uz], [ax + ux, ya, az + uz]]) {
+    for (const [x, y, z] of [[ax, ya + ka, az], [bx, yb + kb, bz], [bx + ux, yb + kb, bz + uz], [ax + ux, ya + ka, az + uz]]) {
       pos[v * 3] = x;
-      pos[v * 3 + 1] = y + KERB + 0.006;
+      pos[v * 3 + 1] = y + 0.006;
       pos[v * 3 + 2] = z;
       nrm[v * 4 + 1] = 127;
       turn[v] = a;
@@ -135,7 +147,7 @@ function surfaces(c, ox, oz) {
     idx.set([top, top + 1, top + 2, top, top + 2, top + 3], q);
     q += 6;
   }
-  return { pos, nrm, lay, turn, idx };
+  return { pos, nrm, lay, turn, idx, calm };
 }
 
 function markings(c, ox, oz) {
@@ -204,7 +216,7 @@ function layout(b, ox, oz) {
     lo = Math.min(lo, h);
     sum += h;
   }
-  b.y = sum / b.rings[0].length + KERB; // street level of the ground floor
+  b.y = sum / b.rings[0].length + kerb(ox + b.rings[0][0][0], oz + b.rings[0][0][1]); // street level of the ground floor
   b.y0 = lo - 0.4;
   b.gf = b.levels > 1 ? ground(b.style) : b.height;
   b.fh = b.levels > 1 ? (b.height - b.gf) / (b.levels - 1) : 0;
@@ -476,7 +488,7 @@ function buildings(c, ox, oz) {
 function fences(c, ox, oz, tri, idx, p, col) {
   const F = c.s.fences || NONE, none = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   for (let k = 0; k < F.length; k += 6) {
-    const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), h = F[k + 4] / 10, l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, ya = H(ox + ax, oz + az) + KERB, yb = H(ox + bx, oz + bz) + KERB;
+    const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), h = F[k + 4] / 10, l = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / l, dz = (bz - az) / l, ya = H(ox + ax, oz + az) + kerb(ox + ax, oz + az), yb = H(ox + bx, oz + bz) + kerb(ox + bx, oz + bz);
     col.push(ox + ax, oz + az, ox + bx, oz + bz, Math.max(ya, yb) + h);
     if (F[k + 5]) continue;
     /** A strip along the wall between two edges, each so far out to the side (o) and up (y). */
@@ -512,7 +524,7 @@ function base(c, i, j) {
   const solid = [];
   for (let k = 0; k < T.length; k += 4) {
     const x = T[k] * Q, z = T[k + 1] * Q;
-    byKind[T[k + 2]].push([x, H(ox + x, oz + z) + KERB - 0.05, z, T[k + 3] / 100, k]);
+    byKind[T[k + 2]].push([x, H(ox + x, oz + z) + kerb(ox + x, oz + z) - 0.05, z, T[k + 3] / 100, k]);
     if (T[k + 2] < 6) solid.push(ox + x, oz + z, 0.22); // a bush gives way
   }
   const trees = byKind.map((list) => {
@@ -524,7 +536,7 @@ function base(c, i, j) {
   for (let k = 0; k < B.length; k += 4) sorts[Math.floor(B[k + 3] / 1000)].push(k);
   const tombs = sorts.map((list) => {
     const m = new Float32Array(list.length * 16);
-    list.forEach((k, n) => { const x = B[k] * Q, z = B[k + 1] * Q; matrix(m, n * 16, x, H(ox + x, oz + z) + KERB, z, B[k + 2] / 1000, (B[k + 3] % 1000) / 100); });
+    list.forEach((k, n) => { const x = B[k] * Q, z = B[k + 1] * Q; matrix(m, n * 16, x, H(ox + x, oz + z) + kerb(ox + x, oz + z), z, B[k + 2] / 1000, (B[k + 3] % 1000) / 100); });
     return m;
   });
   return { surf: surfaces(c, ox, oz), tombs, marks: markings(c, ox, oz), bld: buildings(c, ox, oz), trees, solid: Float32Array.from(solid), rast: NEW ? raster(c, ox, oz) : null };
@@ -727,7 +739,7 @@ function facadeProps(P, b, ox, oz) {
         for (let k = 0; k < w.n; k++) {
           const q = rnd(b.seed + k * 5, i, 70);
           if (q > 0.24) continue;
-          if (NEW && k + 1 !== w.door && q < 0.13) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + KERB; }, q / 0.13);
+          if (NEW && k + 1 !== w.door && q < 0.13) cafe(P, at, [rx, rz], [nx, nz], (k + 0.5) * bay, (u, o) => { const g = at(u, o, 0); return H(ox + g[0], oz + g[2]) + kerb(ox + g[0], oz + g[2]); }, q / 0.13);
           const col = AWN[Math.floor(q * 4.1 * AWN.length) % AWN.length];
           const u0 = k * bay + 0.05, u1 = (k + 1) * bay - 0.05, yt = b.y + 3.05, out = 1.35, drop = 0.6;
           const s = Math.hypot(out, drop);
@@ -892,7 +904,7 @@ function fronts(c, ox, oz) {
     const at = (u, o) => [B[0] + r[0] * u + n[0] * o, B[1] + r[1] * u + n[1] * o], [x, z] = at((u0 + u1) / 2, 0);
     // boards hang from the floor above, under its balconies; on a steep street some would be in people's faces
     const y = b.levels < 2 ? b.y + Math.min(3.14, b.height - 0.85) : b.style === 7 ? b.y + b.gf - 0.95 : b.y + 3.14;
-    const low = y - Math.max(...[u0, u1].map((u) => { const [x, z] = at(u, 0.5); return H(ox + x, oz + z) + KERB; }));
+    const low = y - Math.max(...[u0, u1].map((u) => { const [x, z] = at(u, 0.5); return H(ox + x, oz + z) + kerb(ox + x, oz + z); }));
     for (let k = from; k < to; k++) W.by[k] = true;
     if (low < 2.25 || low > 5.5) return;
     out.push({ W, u0, u1, at, x, z, y, r, n, h: b.style === 1 || b.style === 7 ? 0.5 : 0.62 + 0.18 * rnd(b.seed, W.i, 500 + from), ...more });
@@ -954,7 +966,7 @@ function signsMesh(c, ox, oz, P, shops) {
     flat(j, x + r[1] * gap, y, z - r[0] * gap, [-r[0], -r[1]], hw, hh, lit, pts);
   };
   for (const [x, z, a1, n1, e1, a2, n2, e2] of c.signs) {
-    const px = x * Q, pz = z * Q, y = H(ox + px, oz + pz) + KERB;
+    const px = x * Q, pz = z * Q, y = H(ox + px, oz + pz) + kerb(ox + px, oz + pz);
     P.box([px, y, pz], [1, 0], [0, 1], 0.035, 0.035, 3.0, L.plain, 0x8b8f92);
     [[a1, n1, e1, 2.62], [a2, n2, e2, 2.2]].forEach(([a, name, en, h]) => {
       const j = want('s' + name, 256, RH, (g) => {
@@ -1010,7 +1022,7 @@ function signsMesh(c, ox, oz, P, shops) {
   // traffic signs: on thin posts by the kerb, facing whoever comes along
   const back = () => want('back', 8, 8, (g) => ((g.fillStyle = '#8d9193'), g.fillRect(0, 0, 8, 8)));
   for (const [sx, sz, a, on] of c.traffic || []) {
-    const x = sx * Q, z = sz * Q, u = Math.cos(a / 1000), v = Math.sin(a / 1000), r = [-v, u], f = [-u, -v], y = H(ox + x, oz + z) + KERB, away = [v, -u];
+    const x = sx * Q, z = sz * Q, u = Math.cos(a / 1000), v = Math.sin(a / 1000), r = [-v, u], f = [-u, -v], y = H(ox + x, oz + z) + kerb(ox + x, oz + z), away = [v, -u];
     const plate = (j, h, hw, hh, pts, lit) => flat(j, x + f[0] * 0.045, h, z + f[1] * 0.045, r, hw, hh, lit, pts), rear = (h, hw, hh, pts) => flat(back(), x + f[0] * 0.038, h, z + f[1] * 0.038, away, hw, hh, 0, pts);
     if (on[0][0] === 10) {
       const lines = on[0][1], h = 0.2 + 0.62 * lines.length, hw = 1.1, rows = lines.length * 80 + 10;
@@ -1083,7 +1095,7 @@ function periptero(P, x, y, z, a, wide, pick) {
 /** Things at eye level along a house front: pipes, cables, meters, doorsteps, pots, a cafe under its awning. */
 function doorway(P, b, w, i, len, at, axes, ox, oz) {
   const { rx, rz, nx, nz, N3 } = axes, R = [rx, rz], F = [nx, nz], bay = len / w.n, r = (k) => rnd(b.seed, i, 100 + k);
-  const ground = (u, o) => { const q = at(u, o, 0); return H(ox + q[0], oz + q[2]) + KERB; };
+  const ground = (u, o) => { const q = at(u, o, 0); return H(ox + q[0], oz + q[2]) + kerb(ox + q[0], oz + q[2]); };
   const box = (u, o, y, hu, ho, h, col, layer = L.plain, front, fc) => P.box(at(u, o, y), R, F, hu, ho, h, layer, col, front, fc);
   const top = b.y + b.gf;
   if (b.style === 0 || b.style === 2 || b.style === 5) {
@@ -1180,21 +1192,21 @@ function streetLitter(c, ox, oz, P, cars, shops) {
     for (let i = 0; i < ring.length; i++) {
       const A = ring[i], B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
       if (!A[2] || len < 1.7) continue;
-      strip(B[0], B[1], A[0], A[1], (B[1] - A[1]) / len, -(B[0] - A[0]) / len, 0.5 + 0.35 * rnd(b.seed, i, 8), KERB + 0.012, 4, 7, 3, rnd(b.seed, i, 9) * 3);
+      strip(B[0], B[1], A[0], A[1], (B[1] - A[1]) / len, -(B[0] - A[0]) / len, 0.5 + 0.35 * rnd(b.seed, i, 8), kerb(ox + A[0], oz + A[1]) + 0.012, 4, 7, 3, rnd(b.seed, i, 9) * 3);
     }
   }
   for (const s of shops) {
     if (s.let) continue;
     const r = s.dice(41) * (s.name === undefined ? 1.6 : 1), [px, pz] = s.at((s.u0 + s.u1) / 2, 0.55);
-    if (r < 0.5) patch(px, pz, r * 30, 0.42, 0.42, KERB + 0.016, 5, 6);
-    else if (r < 0.75) patch(px, pz, r * 30, 0.4, 0.4, KERB + 0.014, 6, 6);
+    if (r < 0.5) patch(px, pz, r * 30, 0.42, 0.42, kerb(ox + px, oz + pz) + 0.016, 5, 6);
+    else if (r < 0.75) patch(px, pz, r * 30, 0.4, 0.4, kerb(ox + px, oz + pz) + 0.014, 6, 6);
   }
   for (let k = 0; k < cars.length; k += 3) if (rnd(k, cars[k], 3) < 0.6) patch(cars[k] + Math.cos(cars[k + 2]) * 1.3, cars[k + 1] + Math.sin(cars[k + 2]) * 1.3, k, 0.45, 0.4, 0.017, k % 2, 6);
   // under the trees: leaves on the pavement and against the kerb, and the oranges nobody picks
   for (let k = 0; k < T.length; k += 4) {
     if (T[k + 2] > 1 && T[k + 2] !== 5) continue;
     const x = T[k] * Q, z = T[k + 1] * Q, r = rnd(T[k], T[k + 1], 6);
-    patch(x, z, r * 6.28, 0.6, 0.6, KERB + 0.014, 2 + (k / 4) % 3, 6);
+    patch(x, z, r * 6.28, 0.6, 0.6, kerb(ox + x, oz + z) + 0.014, 2 + (k / 4) % 3, 6);
     let best = 2.4, e = null;
     for (let q = 0; q < K.length; q += 4) {
       const ax = K[q] * Q, az = K[q + 1] * Q, dx = K[q + 2] * Q - ax, dz = K[q + 3] * Q - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(ax + dx * t - x, az + dz * t - z);
@@ -1284,19 +1296,19 @@ function detail(c, i, j) {
     facadeProps(P, b, ox, oz);
   }
   const shops = fronts(c, ox, oz);
-  for (const [x, z, ang, wide] of c.kiosks) periptero(P, x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
+  for (const [x, z, ang, wide] of c.kiosks) periptero(P, x * Q, H(ox + x * Q, oz + z * Q) + kerb(ox + x * Q, oz + z * Q), z * Q, ang / 1000, wide / 100, rnd(x, z, 7));
   const F = c.s.fences || NONE;
   for (let k = 0; k < F.length; k += 6) {
     // a gate between two posts: iron bars, shut
     if (F[k + 5] !== 1) continue; // 2 is a quay and 3 an old city wall: those draw themselves
     const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), l = Math.hypot(bx - ax, bz - az), r = [(bx - ax) / l, (bz - az) / l], n = [-r[1], r[0]];
-    for (const [x, z] of [[ax, az], [bx, bz]]) P.box([x, H(ox + x, oz + z) + KERB - 0.3, z], r, n, 0.3, 0.3, 3.4, L.plain, 0xe6d9c0), P.box([x, H(ox + x, oz + z) + KERB + 3.1, z], r, n, 0.38, 0.38, 0.18, L.plain, 0xf2eee4);
-    const y = Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + KERB + 0.1;
+    for (const [x, z] of [[ax, az], [bx, bz]]) P.box([x, H(ox + x, oz + z) + kerb(ox + x, oz + z) - 0.3, z], r, n, 0.3, 0.3, 3.4, L.plain, 0xe6d9c0), P.box([x, H(ox + x, oz + z) + kerb(ox + x, oz + z) + 3.1, z], r, n, 0.38, 0.38, 0.18, L.plain, 0xf2eee4);
+    const y = Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + kerb(ox + ax, oz + az) + 0.1;
     P.quad([ax, y, az], [bx, y, bz], [bx, y + 2.3, bz], [ax, y + 2.3, az], [n[0], 0, n[1]], L.bars, 0x24282a, l / 1.6, 1);
   }
   const S0 = c.s.stuff || NONE, scoot = [];
   for (let k = 0; k < S0.length; k += 4) {
-    const x = S0[k] * Q, z = S0[k + 1] * Q, a = S0[k + 2] / 1000, type = S0[k + 3], y = H(ox + x, oz + z) + KERB;
+    const x = S0[k] * Q, z = S0[k + 1] * Q, a = S0[k + 2] / 1000, type = S0[k + 3], y = H(ox + x, oz + z) + kerb(ox + x, oz + z);
     if (type === 0) scoot.push([x, y, z, a, k]);
     else furniture(P, type, x, y, z, a, rnd(S0[k], S0[k + 1], 3), ox, oz);
   }
@@ -1308,14 +1320,14 @@ function detail(c, i, j) {
   for (const k of c.kiosks) spots.push(ox + k[0] * Q, oz + k[1] * Q, 2.1);
   // light spilling from kiosks and lit shops, and (stops.js) bus shelters: x, y, z, reach, colour
   const glows = [];
-  for (const [x, z] of c.kiosks) glows.push(x * Q, H(ox + x * Q, oz + z * Q) + KERB, z * Q, 3.2, 3.4, 3.2, 2.7);
-  for (let k = 0; k < S0.length; k += 4) if (S0[k + 3] === 8) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + KERB, S0[k + 1] * Q, 3.7, 4.6, 3.4, 2.1);
-  const stops = busStops(P, L, c.halts, (x, z) => H(ox + x, oz + z) + KERB, ox, oz, spots, glows);
+  for (const [x, z] of c.kiosks) glows.push(x * Q, H(ox + x * Q, oz + z * Q) + kerb(ox + x * Q, oz + z * Q), z * Q, 3.2, 3.4, 3.2, 2.7);
+  for (let k = 0; k < S0.length; k += 4) if (S0[k + 3] === 8) glows.push(S0[k] * Q, H(ox + S0[k] * Q, oz + S0[k + 1] * Q) + kerb(ox + S0[k] * Q, oz + S0[k + 1] * Q), S0[k + 1] * Q, 3.7, 4.6, 3.4, 2.1);
+  const stops = busStops(P, L, c.halts, (x, z) => H(ox + x, oz + z) + kerb(ox + x, oz + z), ox, oz, spots, glows);
   for (const s of shops) {
     const t = s.lit ? s.dice(31) : 1;
     if (t > (s.name === undefined ? 0.5 : 0.9)) continue;
     const [px, pz] = s.at((s.u0 + s.u1) / 2, 1.4);
-    glows.push(px, H(ox + px, oz + pz) + KERB, pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
+    glows.push(px, H(ox + px, oz + pz) + kerb(ox + px, oz + pz), pz, Math.min(3.4, 1.8 + (s.u1 - s.u0) / 5), ...(t < 0.3 ? [2.1, 1.55, 0.95] : [1.5, 1.7, 1.8]));
   }
   const WR = c.s.wires || NONE, wires = new Float32Array(WR.length);
   for (let k = 0; k < WR.length; k += 3) {
@@ -1347,19 +1359,19 @@ function detail(c, i, j) {
   const lamps = new Float32Array(posts.length * 16), brackets = new Float32Array(arms.length * 16);
   posts.forEach((k, n) => {
     const x = A[k] * Q, z = A[k + 1] * Q;
-    matrix(lamps, n * 16, x, H(ox + x, oz + z) + KERB, z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1);
+    matrix(lamps, n * 16, x, H(ox + x, oz + z) + kerb(ox + x, oz + z), z, A[k + 2] / 1000, A[k + 3] ? 1.25 : 1);
   });
   // lamps on the walls of narrow streets
   arms.forEach((k, n) => {
     const x = A[k] * Q, z = A[k + 1] * Q, a = A[k + 2] / 1000, px = x + Math.cos(a) * 1.75, pz = z + Math.sin(a) * 1.75;
-    matrix(brackets, n * 16, x, H(ox + x, oz + z) + KERB, z, a, 1);
+    matrix(brackets, n * 16, x, H(ox + x, oz + z) + kerb(ox + x, oz + z), z, a, 1);
     glows.push(px, H(ox + px, oz + pz), pz, 6.2, 6.6, 3.3, 1.15);
   });
   const G = c.s.signals || NONE;
   const signals = [];
   for (let k = 0; k < G.length; k += 5) {
     const x = G[k] * Q, z = G[k + 1] * Q;
-    signals.push([x, H(ox + x, oz + z) + KERB, z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
+    signals.push([x, H(ox + x, oz + z) + kerb(ox + x, oz + z), z, G[k + 2] / 1000, G[k + 3], G[k + 4] & 3, G[k + 4] & 4, (G[k + 4] >> 3) / 4]); // see tools/chunk-worker.mjs
   }
   const litter = NEW ? streetLitter(c, ox, oz, P, solid.map((v, k) => v - (k % 3 === 0 ? ox : k % 3 === 1 ? oz : 0)), shops) : null;
   return {
@@ -1385,11 +1397,12 @@ export async function work(data, post) {
     H = makeHeight(grid);
     NEW = data.look;
     SQUARES = data.squares || 1;
+    if (data.calm) (plan = await import('../bicycle/plan.js')), pave(plan.level);
     return post({ up: true });
   }
   const { i, j, type } = data;
   try {
-    const c = await load(i, j);
+    const c = await load(i, j, data.more);
     const r = type === 'base' ? base(c, i, j) : detail(c, i, j);
     c.list = null;
     post({ i, j, type, r }, transfers(r));

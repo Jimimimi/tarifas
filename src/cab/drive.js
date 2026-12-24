@@ -1,5 +1,6 @@
 // Arcade-real driving: a bicycle model with grip limits, plus body movement and collisions.
 import * as THREE from 'three';
+import { kerb } from '../world/kerb.js';
 
 const G = 9.81;
 const WHEELBASE = 2.7;
@@ -207,7 +208,7 @@ export class Car {
   settle(dt) {
     const c = Math.cos(this.h), s = Math.sin(this.h), H = this.city.H;
     const off = this.nav ? this.nav.offRoad(this.x, this.z) : 0;
-    const lift = off ? 0.14 : 0;
+    const lift = off ? kerb(this.x, this.z) : 0;
     if (Math.abs(lift - this.lift) > 0.1 && Math.abs(this.v) > 1.5) {
       this.lean.vy += (lift > this.lift ? 0.7 : -0.5) * Math.min(1.4, Math.abs(this.v) * 0.12);
       this.lean.vp += (Math.random() - 0.5) * 0.5;
