@@ -935,6 +935,10 @@ export class Cabin {
     t.needsUpdate = true;
   }
 
+  /** Where an elbow rests: s is -1 for the left one. */
+  elbow(s) {
+    return V(-0.06, 0.78, DZ + s * 0.265);
+  }
   /** Sleeves leave the wrist in line with the hand, then curve back to the elbow. */
   poseArms(from = 0, to = 2) {
     const a = V(), dir = V(), c = V(), T = V(), X = V(), Z = V(), q = new THREE.Quaternion();
@@ -943,7 +947,7 @@ export class Cabin {
       const { s, p, n } = m.userData, P = m.geometry.attributes.position, N = m.geometry.attributes.normal, w = this.hands[k].userData.wrist;
       w.getWorldPosition(a);
       dir.set(s * FOREARM.x, FOREARM.y, FOREARM.z).applyQuaternion(w.getWorldQuaternion(q));
-      const e = V(-0.06, 0.78, DZ + s * 0.265), L = e.distanceTo(a), b = a.clone().addScaledVector(dir, L * 0.42);
+      const e = this.elbow(s), L = e.distanceTo(a), b = a.clone().addScaledVector(dir, L * 0.42);
       for (let i = 0; i < P.count; i++) {
         const t = -p[i * 3 + 1], u = 1 - t;
         c.set(0, 0, 0).addScaledVector(a, u * u).addScaledVector(b, 2 * u * t).addScaledVector(e, t * t);

@@ -1,0 +1,20 @@
+.rider-menu { position: absolute; inset: 0; display: flex; align-items: center; padding: 5vh 5vw; overflow-y: auto; color: #14201c; font-family: Commissioner, "Avenir Next", Arial, sans-serif; pointer-events: auto; }
+.rider-menu > div { width: min(430px, 100%); margin: auto 0; padding: 30px 32px 24px; background: #c6f135; }
+.rider-menu small { font-size: 15px; font-weight: 700; }
+.rider-menu h1 { margin: 2px 0 12px; font-size: 76px; line-height: .95; font-weight: 900; letter-spacing: -.04em; }
+.rider-menu p { margin: 0 0 18px; font-size: 17px; line-height: 1.4; font-weight: 500; text-wrap: pretty; }
+.rider-menu button { width: 100%; min-height: 58px; padding: 0 22px; border: 0; background: #14201c; color: #c6f135; font: 900 22px Commissioner, Arial, sans-serif; text-align: left; cursor: pointer; }
+.rider-menu button:disabled { opacity: .75; cursor: default; }
+.rider-menu button:focus-visible, .rider-menu a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.rider-menu .keys-of { display: grid; gap: 7px; margin: 20px 0 14px; font-size: 14px; }
+.rider-menu .keys-of span { display: grid; grid-template-columns: 84px 1fr; align-items: center; }
+.rider-menu kbd { justify-self: start; border-color: #14201c; }
+.rider-menu a { color: inherit; font-weight: 700; }
+.riding .flag i { background: #c6f135; color: #14201c; }
+.riding .flag i::after { border-top-color: #c6f135; }
+.riding .job { background: #c6f135; color: #14201c; rotate: none; }
+.riding .job .note i { display: block; margin-top: 3px; font: 500 14px/1.35 var(--text); }
+.riding .prompt { background: #14201c; outline-color: #c6f135; }
+.riding .keys, .riding .allkeys { display: none !important; }
+.riding .job .note { display: block; }
+.riding .job .note b { display: block; }
