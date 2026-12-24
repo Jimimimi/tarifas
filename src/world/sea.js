@@ -11,7 +11,7 @@ const DEEP = -1.6, KERB = 0.14, COPING = 0.55, PIECE = 8; // metres: how far dow
 
 // The Euripus runs like a river under the old bridge of Chalcis, and about every six hours it turns round. at: where it is fastest; along: the way of the
 // strait; far, wide: metres along and across it until it is still. Six hours of the city's clock are five minutes, so one can wait for it.
-const STREAM = here({ chalcis: { at: [0, 0], along: [0, 1], far: 420, wide: 90 } });
+const STREAM = here({ chalcis: { at: [-276, 80], along: [-0.381, 0.924], far: 330, wide: 90 } });
 const TURNS = 600_000, FASTEST = 3.2; // milliseconds from one flood to the next, metres in a second
 const stream = { value: new THREE.Vector2() }; // how far the water has come, how fast it is
 /** Once for each picture. ms: the clock of the city, so that everybody sees it run the same way. */
@@ -25,7 +25,7 @@ const CURRENT = STREAM && /* glsl */ `
   vec2 way = ${g2(STREAM.along)}, rel = vSea.xz - ${g2(STREAM.at)}; vec2 st = vec2(dot(rel, way), dot(rel, vec2(-way.y, way.x)));
   float swift = abs(uStream.y) * exp(-pow(abs(st.x) / ${STREAM.far.toFixed(1)}, 2.)) * smoothstep(${(STREAM.wide * 1.6).toFixed(1)}, ${(STREAM.wide * 0.5).toFixed(1)}, abs(st.y));
   vec2 run = vec2(st.x - uStream.x, st.y + sin(st.x * .05 + uTime * .3) * 1.6);
-  vec4 s1 = texture2D(tNoise, run * vec2(.011, .06)), s2 = texture2D(tNoise, run * vec2(.045, .13) + s1.xy * .12);`;
+  vec4 s1 = texture2D(tNoise, run * vec2(.011, .06)), s2 = texture2D(tNoise, run * vec2(.07, .24) + s1.xy * .16);`;
 
 const RIPPLES = /* glsl */ `
   // three swells that cross, a finer chop on top, and gusts that roughen one patch and leave the next like glass
@@ -65,7 +65,7 @@ function water(rings, mats) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uTime; uniform sampler2D tNoise; varying vec3 vSea;' + (STREAM ? '\nuniform vec2 uStream;' : ''))
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(.72, .8, .86), vec3(1.2, 1.16, 1.05), texture2D(tNoise, vSea.xz * .0013).r);' + (STREAM ? `${CURRENT}
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .7, .7), swift * .75 * smoothstep(.56, .8, s2.r * .6 + s1.g * .5)) + vec3(.0, .012, .014) * swift;` : ''))
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .7, .7), swift * .45 * smoothstep(.65, .92, s2.r * .7 + s1.g * .42)) + vec3(.0, .012, .014) * swift;` : ''))
       // waves too small to be seen one by one still scatter the light
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness + .16 * smoothstep(.02, 1.2, length(fwidth(vSea.xz)));')
       .replace('#include <normal_fragment_maps>', RIPPLES);

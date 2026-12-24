@@ -119,7 +119,7 @@ function oldBridge(S, M, B, glows, r, d, city) {
 // Boeotia to Euboea, in metres: four spans of 35.875, then 90 + 215 + 90 on cables, then four of 39
 const BEFORE = 4 * 35.875, SIDE = 90, MAIN = 215, AFTER = 4 * 39, TOTAL = BEFORE + 2 * SIDE + MAIN + AFTER;
 const HIGH = 45; // the pylons above the deck
-function highBridge(S, M, B, glows, r, d, city) {
+function highBridge(S, M, B, glows, r, d, city, nav) {
   road(S, r, { ...d, slab: 0.55, col: PALE });
   const W = d.hw + d.walk, east = r.at(r.L).x > r.at(0).x, k = r.L / TOTAL, along = (s) => (east ? s : TOTAL - s) * k, low = (p) => Math.min(city.H(p.x, p.z), 1) - 5;
   for (const s of [-1, 1]) r.bar(S, oblong(s * W - 0.12, s * W + 0.12, -0.45, 0.42), PALE);
@@ -131,8 +131,11 @@ function highBridge(S, M, B, glows, r, d, city) {
     for (const v of [-W * 0.5, W * 0.5]) r.bar(S, oblong(v - 0.75, v + 0.75, -2.1, -0.4), CONCRETE, a, b);
   }
   const piers = [0, 1, 2, 3, 4].flatMap((i) => [i * 35.875, BEFORE + 2 * SIDE + MAIN + i * 39]).map(along);
-  for (const s of piers) {
-    if (!free(s)) continue;
+  // none of them in a street that passes underneath: it moves along the bridge until it is out of the way
+  const blocked = (s) => [-1, -0.5, 0, 0.5, 1].some((v) => { const p = r.at(s, v * W * 0.6), n = nav.nearest(p.x, p.z, 14, (e) => !e.deck); return n && n.d < n.e.hw + 1.4; });
+  for (const s0 of piers) {
+    const s = [0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10, 12, -12, 14, -14].map((o) => s0 + o).find((o) => o > 0 && o < r.L && !blocked(o));
+    if (s === undefined || !free(s)) continue;
     const p = r.at(s), y = low(p), m = r.frame(s, 0, y), top = p.y - 2.1 - y;
     S.box(1.5, top, W * 1.15, 0, 0, 0, CONCRETE, m), S.box(1.9, 1.1, W * 1.5, 0, top - 1.1, 0, CONCRETE, m);
     stop(city, m, 1.5, W * 1.15, p.y - 3);
@@ -154,16 +157,16 @@ function highBridge(S, M, B, glows, r, d, city) {
       const at = s0 + dir * ((len - 2.5) * i) / n;
       for (const v of [-1, 1]) {
         const a = r.at(along(at), v * (W + 0.1), 0.1), b = r.at(s, v * leg, HIGH - 13 + (i / n) * 11.5);
-        M.tube([a.x, a.y, a.z], [b.x, b.y, b.z], 0.075, 0.075, STAY, undefined, 5);
+        M.tube([a.x, a.y, a.z], [b.x, b.y, b.z], 0.11, 0.11, STAY, undefined, 5);
       }
     }
   }
   for (let s = 14, q = 1; s < r.L - 10; s += 32, q = -q) lamp(M, B, glows, r, s, q * (W - 0.2), 8);
 }
 
-export function dressChalcis(scene, city, mats) {
+export function dressChalcis(scene, city, mats, nav) {
   const S = new Kit(), M = new Kit(), B = new Kit(), glows = [];
-  for (const d of city.decks.list) (d.id === 'high' ? highBridge : oldBridge)(S, M, B, glows, new Run(d.pts), d, city);
+  for (const d of city.decks.list) (d.id === 'high' ? highBridge : oldBridge)(S, M, B, glows, new Run(d.pts), d, city, nav);
   const bulbs = new THREE.MeshBasicMaterial();
   const stone = mats.lit('dressing', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), null, { relief: [MASONRY, 2.4, 0.06, 0.2] });
   const metal = mats.lit('iron', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2, side: THREE.DoubleSide }));

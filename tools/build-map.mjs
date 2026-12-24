@@ -49,6 +49,7 @@ if (TOWN.extra) {
   }
   for (const e of elements) if (!els.has(e.type[0] + e.id)) els.set(e.type[0] + e.id, e);
 }
+TOWN.amend?.(els);
 log(`${CITY.id}: ${tiles.length} tiles, ${els.size} elements`);
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
 

@@ -49,7 +49,7 @@ export function shore({ els, P, log }) {
     }
     coast = steps.flatMap(([c]) => c);
   }
-  if (lines.length) log('coast: pieces left over', lines.length);
+  if (lines.length && !TOWN.strait) log('coast: pieces left over', lines.length);
 
   // most of a city is nowhere near its sea
   const near = new G.Hash(60), world = turned(toC(steps.flatMap(([c, then]) => [...c, ...then])));
@@ -65,6 +65,7 @@ export function shore({ els, P, log }) {
     else if (t.building && ring) land.push(...offset([ring], 1.5, etClosedPolygon));
     else if (t.highway && !t.tunnel && !(t.layer < 0) && !overhead(t)) land.push(...(t.area === 'yes' && ring ? [ring] : offset([toC(pts)], /^(footway|path|steps|cycleway)$/.test(t.highway) ? 2 : 6, etOpenRound)));
   }
+  if (TOWN.strait) for (const l of lines) if (l.length > 3 && same(l[0], l.at(-1))) land.push(turned(toC(l.slice(0, -1)))); // islands
   // slivers between a line and its pier go, and so do puddles
   const all = offset(offset(op('ctDifference', [world], land), -0.8, etClosedPolygon), 0.8, etClosedPolygon);
   const water = ClipperLib.Clipper.CleanPolygons(all, 12).filter((r) => r.length > 2 && Math.abs(ClipperLib.Clipper.Area(r)) > 500 * SC * SC), rings = water.map((r) => r.map((p) => [p.X / SC, p.Y / SC]));

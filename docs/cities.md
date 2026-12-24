@@ -35,6 +35,10 @@ The map is part of the project: the site cannot be built without it. The first d
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
 
+## Where OpenStreetMap has few houses
+
+It knows some 2,000 in Chalcis. The rest are Microsoft's outlines from aerial pictures, out of Overture Maps (ODbL): `tools/overture.py` fetches them into `data/<city>/houses.ndjson`, `CITY=<city> node tools/houses.mjs` leaves out what OpenStreetMap already has and what would stand in a street, and the map takes them like any other house. Say whose they are in the city's entry (`also`): the game shows it next to OpenStreetMap.
+
 ## Water on two sides, and bridges
 
 Chalcis lies on both sides of a strait, and needed two things that the others did not:

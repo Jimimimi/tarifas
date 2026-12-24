@@ -1,7 +1,6 @@
 // Bridges that one drives over with something else underneath: water, or other streets. Everywhere else the game knows one height for every place.
 //   decks.json   [{ id, hw: half the carriageway, walk: the footway beside it, pts: [x, y, z, ...] in dm along the middle, edges: streets of the graph }]
 // They are not part of the ground: no chunk has them, src/world/decks.js knows how high they are, and the city that has one builds it.
-import * as G from './geo.mjs';
 import { TOWN } from './towns.mjs';
 
 const STEP = 5; // metres from one point of a deck to the next
@@ -10,13 +9,11 @@ const LAND = 5; // and how far it goes on over firm ground, so that whoever driv
 /** For `sea.mjs`: a bridge that is not land. */
 export const overhead = (t) => !!TOWN.decks && !!t.highway && !!t.bridge && t.bridge !== 'no';
 
-const near = (p, at) => Math.hypot(p[0] - G.toX(at[1]), p[1] - G.toZ(at[0]));
-
 /** Takes the bridges of TOWN.decks out of the streets that lie on the ground. Marks their edges (deck), returns what decks.json says. */
 export function decks({ edges, H, log }) {
   const out = [];
-  for (const { id, at, r, rise, hw, walk } of TOWN.decks || []) {
-    const mine = new Set(edges.filter((e) => overhead(e.tags) && e.cls < 6 && near(e.pts[e.pts.length >> 1], at) < r));
+  for (const { id, name, rise, hw, walk } of TOWN.decks || []) {
+    const mine = new Set(edges.filter((e) => overhead(e.tags) && e.cls < 6 && name.test(e.tags.name || '')));
     // one line out of its pieces
     const all = [...mine], line = [], first = all.find((e) => !all.some((o) => o !== e && (o.b === e.a || (!e.one && o.a === e.a)))) || all[0];
     if (!first) { log('deck', id, 'is not on the map'); continue; }
