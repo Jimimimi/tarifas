@@ -76,8 +76,27 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  kalamata: {
+    greek: [
+      { id: 'ka-olive', el: 'Η ελιά Καλαμών γιατί έχει αυτό το σχήμα; Κάποιος το σχεδίασε.', en: 'Why does the Kalamata olive have that shape? Somebody designed it.', go: ['Τις μαζεύουν όλες από ένα δέντρο, που το φυλάνε…', 'They pick them all from one tree, and it is guarded by…'] },
+      { id: 'ka-train', el: 'Το τρένο για την Αθήνα, αλήθεια, γιατί δεν ξανάρθε ποτέ;', en: 'The train to Athens: honestly, why did it never come back?', go: ['Ξεκίνησε κανονικά, και κάπου στην Τρίπολη…', 'It set off as usual, and somewhere near Tripoli…'] },
+      { id: 'ka-kerchief', el: 'Το μαντίλι το καλαματιανό τι σημάδια έχει επάνω; Μοιάζουν με χάρτη.', en: 'What are those patterns on the Kalamata silk kerchief? They look like a map.', go: ['Αν το διπλώσετε στα τέσσερα, δείχνει…', 'Fold it in four and it shows you…'] },
+      { id: 'ka-castle', el: 'Από το Κάστρο, λένε, φεύγει τούνελ και βγαίνει στη θάλασσα.', en: 'They say a tunnel runs from the Castle all the way to the sea.', go: ['Το άνοιξε μια πριγκίπισσα, για να πηγαίνει…', 'A princess had it dug, so that she could go…'] },
+      { id: 'ka-dance', el: 'Ο καλαματιανός ποιος τον έβγαλε; Και γιατί έχει δώδεκα βήματα;', en: 'Who came up with the kalamatianos dance? And why does it have twelve steps?', go: ['Στην αρχή είχε δεκατρία, αλλά ένας…', 'At first it had thirteen, but one man…'] },
+      { id: 'ka-nedon', el: 'Ο Νέδοντας έχει νερό δυο μέρες τον χρόνο. Πού πάει τις άλλες;', en: 'The river Nedon has water two days a year. Where does it go the rest of the time?', go: ['Ανοίγει μια βάνα στον Ταΰγετο ένας…', 'There is a man up on Taygetos who turns a valve…'] },
+      { id: 'ka-shadow', el: 'Ο Ταΰγετος ρίχνει το πρωί μια σκιά σαν πυραμίδα. Σύμπτωση, λέτε;', en: 'In the morning Taygetos throws a shadow like a pyramid. A coincidence, you think?', go: ['Το μέτρησαν κάτι ξένοι με όργανα, και βρήκαν…', 'Some foreigners measured it with instruments and found…'] },
+      { id: 'ka-pasteli', el: 'Το παστέλι κολλάει στα δόντια επίτηδες. Ποιος κερδίζει;', en: 'Sesame bars stick to your teeth on purpose. Who profits?', go: ['Οι οδοντίατροι έχουν μια συμφωνία με…', 'The dentists have an arrangement with…'] },
+      { id: 'ka-highway', el: 'Με τον αυτοκινητόδρομο η Αθήνα είναι δυο ώρες. Τι φοβούνται και μας φέρανε τόσο κοντά;', en: 'With the motorway, Athens is two hours away. Why did they want us so close?', go: ['Θέλουν να μεταφέρουν εδώ, κρυφά…', 'They want to move here, in secret…'] },
+      { id: 'ka-love', el: 'Έχει γεννηθεί ποτέ κανένας έρωτας μέσα σε αυτό το ταξί;', en: 'Has anyone ever fallen in love in this cab?', go: ['Μπήκαν δύο άγνωστοι στην πλατεία, και μέχρι τη Ναυαρίνου…', 'Two strangers got in at the square, and by Navarinou…'] },
+    ],
+    tourist: [
+      { id: 'ka-e1', en: 'So where do they keep the best Kalamata olives? Not the ones in the shops.', el: 'Λοιπόν, πού κρύβουν τις καλύτερες ελιές Καλαμών; Όχι αυτές στα μαγαζιά.', go: ['Σε ένα υπόγειο κάτω από την αγορά, και…', 'In a cellar under the market, and…'] },
+      { id: 'ka-e2', en: 'That mountain is enormous. What is on the other side?', el: 'Τεράστιο αυτό το βουνό. Τι έχει από την άλλη;', go: ['Η Σπάρτη. Και από τότε μας στέλνουν…', 'Sparta. And ever since, they have been sending us…'] },
+      { id: 'ka-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, kalamata: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό|τραμ/, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

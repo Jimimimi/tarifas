@@ -52,6 +52,14 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], kalamata: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, το τρένο έφτανε μέχρι το λιμάνι.', 'In my day, my child, the train ran all the way to the port.'], ['Κατεβαίναμε με την τσάντα της θάλασσας, και σφύριζε να μη μας χάσει.', 'We got off with our beach bags, and it whistled so as not to lose us.']] },
+    { id: 'relaxed', say: [['Μη βιάζεστε. Όλη η πόλη μια ευθεία είναι, από το Κάστρο ως τη θάλασσα.', "Don't rush. The whole town is one straight line, from the Castle to the sea."]], ask: [
+      [['Ευθεία, αλλά με μονόδρομους.', 'Straight, yes, but one way.'], [['Γι’ αυτό παίρνουμε ταξί.', "That's why we take cabs."]], 1],
+      [['Εγώ από Αθήνα είμαι.', "I'm from Athens."], [['Δεν πειράζει. Τον Αύγουστο κι οι μισοί εδώ από κει είναι.', "Never mind. In August, so is half the town."]], 1]] },
+    { id: 'olives', say: [['Στο χωριό έχουμε διακόσιες ρίζες ελιές. Ξέρετε τι σημαίνει αυτό;', 'We have two hundred olive trees in the village. Do you know what that means?']], ask: [
+      [['Καλό λάδι!', 'Good oil!'], [['Και κακή μέση.', 'And a bad back.']], 1],
+      [['Κι εγώ λάδι παίρνω από το σούπερ μάρκετ.', 'I buy my oil at the supermarket.'], [['Μη το ξαναπείτε αυτό εδώ. Θα σας φέρω εγώ έναν τενεκέ.', "Don't say that again around here. I'll bring you a can myself."]], 0]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +113,16 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], kalamata: [
+    { id: 'castle', when: near(/Castle/, 380), say: [['Στο Κάστρο γίνονται παραστάσεις το καλοκαίρι. Κάτω από τα πεύκα, με τα τζιτζίκια.', 'They put on shows up at the Castle in summer. Under the pines, with the cicadas.'], ['Τα τζιτζίκια δεν βγάζουν εισιτήριο.', "The cicadas don't buy tickets."]] },
+    { id: 'ypapanti', old: true, when: near(/Ypapanti/, 320), say: [['Στις δύο Φεβρουαρίου, στη γιορτή της Υπαπαντής, δεν πέφτει καρφίτσα εδώ.', "On the second of February, the feast of Ypapanti, you couldn't drop a pin here."], ['Ούτε ταξί περνάει. Μόνο με τα πόδια και με υπομονή.', 'Not even a cab gets through. Only on foot, and with patience.']] },
+    { id: 'apostles', when: near(/Agioi Apostoloi/, 260), say: [['Το βλέπετε το εκκλησάκι; Εδώ ξεκίνησε η Επανάσταση, στις είκοσι τρεις Μαρτίου.', 'See that little church? The Revolution started here, on the twenty-third of March.'], ['Οι άλλοι γιορτάζουν στις είκοσι πέντε. Εμείς είμαστε πάντα δυο μέρες μπροστά.', "Everybody else celebrates on the twenty-fifth. We're always two days ahead."]] },
+    { id: 'square', when: near(/central square/, 300), say: [['Στην πλατεία, αν κάτσετε μία ώρα, θα περάσουν όλοι όσοι ξέρετε.', "Sit in the square for an hour and everybody you know will walk past."], ['Αν κάτσετε δύο, θα ξέρετε και τους υπόλοιπους.', "Sit for two and you'll know the rest as well."]] },
+    { id: 'trains', when: near(/Railway Park/, 380), say: [['Στο πάρκο με τα τρένα έμαθα ποδήλατο. Ανάμεσα στις ατμομηχανές.', 'I learned to ride a bike in the park with the trains. Between the steam engines.'], ['Είναι τα μόνα τρένα της πόλης που δεν έχουν καθυστέρηση.', 'They are the only trains in town that never run late.']] },
+    { id: 'navarinou', when: near(/Navarinou|the beach/, 420), say: [['Δουλειά ως τις τρεις, και στις τρεις και τέταρτο στη θάλασσα. Έτσι ζούμε εδώ.', "Work until three, and by a quarter past we're in the sea. That's how we live here."]], ask: [
+      [['Εγώ δουλεύω ως το βράδυ.', 'I work until night.'], [['Εντάξει, αλλά μπροστά στο κύμα οδηγείτε. Κάτι είναι κι αυτό.', "All right, but you're driving right by the waves. That's something."]], 1],
+      [['Έχω το μαγιό στο πορτμπαγκάζ.', 'My swimsuit is in the boot.'], [['Σωστός επαγγελματίας.', 'A true professional.']], 1]] },
+    { id: 'quake', old: true, when: near(/old town|Agioi Apostoloi|Ypapanti/, 500), say: [['Το ογδόντα έξι, με τον σεισμό, μείναμε μήνες σε σκηνή.', 'In eighty-six, after the earthquake, we lived in a tent for months.'], ['Την ξαναφτιάξαμε την πόλη. Και πιο όμορφη, αν με ρωτάτε.', 'We built the town again. And prettier, if you ask me.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +138,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], kalamata: [
+    { id: 't1', say: [['Συγγνώμη, πού είναι οι ελιές; Στην Καλαμάτα ήρθαμε για τις ελιές.', 'Excuse me, where are the olives? We came to Kalamata for the olives.']], ask: [
+      [['Σε κάθε λόφο που βλέπετε.', 'On every hill you can see.'], [['Και τρώγονται κατευθείαν από το δέντρο;', 'And can you eat them straight from the tree?']], 1],
+      [['Τις έχουν στείλει όλες στα σούπερ μάρκετ σας.', 'They sent them all to your supermarkets.'], [['Χαχα! Τότε κάπου τις έχουμε προσπεράσει.', 'Haha! Then we must have flown right over them.']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

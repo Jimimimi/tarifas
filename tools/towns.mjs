@@ -143,4 +143,81 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+const PARALIO = [[-900, 1250], [900, 1330], [2500, 1640], [2500, 2100], [-900, 1700]]; // the harbour quarter and the streets behind the beach
+// Below the castle: lanes, small squares and what the earthquake of 1986 left of the old houses, from Agioi Apostoloi to Ypapanti and the market
+const BELOW = [[60, -500], [290, -480], [630, -545], [670, -800], [640, -1010], [330, -1040], [120, -800]];
+const ROCK = [[486, -775], [540, -795], [575, -835], [600, -870], [560, -895], [520, -880], [490, -845], [468, -800]]; // what the castle stands on
+// both sides of Aristomenous and the square: banks, hotels and town houses of 1880 to 1930 between the blocks of flats
+const AVENUE = [[-60, 300], [-60, -500], [260, -500], [160, 300]];
+
+const kalamata = {
+  sea: [[6000, 9500], [-5200, 9500]], // the gulf: the coast runs from west to east
+  beach: true, // of pebbles and sand, without a quay
+  outline: [[-1700, -1000], [-900, -1100], [-100, -1450], [900, -1450], [1500, -1100], [2100, -500], [2500, 100], [3200, 1000], [3450, 1500], [3450, 2150], [2500, 2100], [1500, 1750], [700, 1700], [700, 2150], [-900, 1900], [-1100, 1500], [-1700, 1300]],
+  // Few of its houses are in OpenStreetMap: tools/houses.mjs takes the rest from Microsoft's outlines
+  houses: {
+    shift: [1.5, 0],
+    none: [[[-150, 640], [-20, 640], [-10, 1130], [-150, 1130]], [[1080, 1130], [1300, 1130], [1300, 1350], [1080, 1350]], [[36, -299], [77, -296], [74, -277], [36, -277]]], // the locomotives of the Railway Park, the stands of the stadium, the plot of the Rex
+    rows: (x, z) => (x > -350 && x < 700 && z > -1050 && z < 700) || (x > -450 && x < 1500 && z > 1050), // where houses stand wall to wall
+  },
+  ground(heights) {
+    // the rock of the castle is steep on every side: smoothing takes eight of its metres away
+    mould(heights, (x, z, h) => {
+      const out = G.pointInRing(x, z, ROCK) ? 0 : Math.min(...ROCK.map((a, i) => { const b = ROCK[(i + 1) % ROCK.length], u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / (u * u + v * v))); return Math.hypot(a[0] + u * t - x, a[1] + v * t - z); }));
+      if (out < 32) return h + 8 * (1 - out / 32) ** 1.5;
+    });
+  },
+  /** The chance of a tree every seven metres in the yards: none on the squares, more the further out. src/world/materials.js draws the earth under them. */
+  gardens(x, z) {
+    const d = Math.hypot(x - 150, z);
+    return G.KALAMATA_PAVED.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 25) ? 0 : d < 500 ? 0.04 : d < 1100 ? 0.05 : 0.07;
+  },
+  roofs: 0.6,
+  peaks: { Square: [22.1109, 37.0383], Castle: [22.1169, 37.0459], Station: [22.1092, 37.0377], Navarinou: [22.1200, 37.0250] },
+  woods: [[[478, -782], [508, -782], [545, -800], [575, -833], [600, -870], [622, -915], [606, -922], [562, -902], [528, -884], [508, -872], [490, -850], [476, -822], [466, -795]]], // pines on the rock of the castle
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, BELOW),
+  low: () => false,
+  grand: (x, z) => G.pointInRing(x, z, AVENUE),
+  rich: /Εθνική Τράπεζα|Τράπεζα της Ελλάδος|Ξενοδοχείο Ρεξ|Grand Hotel/,
+  // rebuilt after the earthquake, and never high: five or six floors round the square and along the shore, three or four between them, gardens and two floors outside
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, BELOW)) return [1.9 + 0.7 * n + (r - 0.5) * 1.2, 3];
+    const centre = Math.max(0, 1 - Math.hypot(x - 60, (z + 60) * 0.6) / 750), shore = G.pointInRing(x, z, PARALIO) ? 1.5 : 0;
+    const out = Math.max(0, Math.min(1, (Math.abs(x - 250) - 900) / 900)); // the outskirts on both sides
+    return [2.6 + Math.max(2.5 * centre, shore) + 1.2 * n - 1.3 * out + (r - 0.5) * 1.9, 7];
+  },
+  famous: [
+    ['Κάστρο Καλαμάτας', '', 'στο Κάστρο', 'the Castle', [37.0459, 22.1169], [37.0449, 22.1171]],
+    ['Ιερός Καθεδρικός Ναός Υπαπαντής του Χριστού', '', 'στην Υπαπαντή', 'Ypapanti Cathedral'],
+    ['Πλατεία Αγίων Αποστόλων', '', 'στους Αγίους Αποστόλους', 'Agioi Apostoloi, in the old town'],
+    ['Πλατεία Βασιλέως Γεωργίου', '', 'στην κεντρική πλατεία', 'the central square'],
+    ['Αρχαιολογικό μουσείο Μεσσηνίας', 'museum', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum'],
+    ['Στρατιωτικό Μουσείο Καλαμάτας', 'museum', 'στο Στρατιωτικό Μουσείο', 'the Military Museum'],
+    ['Κεντρική Λαϊκή Αγορά Καλαμάτας', '', 'στην Κεντρική Αγορά', 'the Central Market'],
+    ['ΚΤΕΛ - Σταθμός Υπεραστικών Λεωφορείων Νομού Μεσσηνίας', '', 'στα ΚΤΕΛ', 'the KTEL bus station'],
+    ['Πνευματικό Κέντρο Καλαμάτας', '', 'στο Πνευματικό Κέντρο', 'the Cultural Centre'],
+    ['Παλιό Δημαρχείο', '', 'στο παλιό Δημαρχείο', 'the old Town Hall'],
+    ['Δημαρχείο Καλαμάτας', '', 'στο Δημαρχείο', 'the new City Hall'],
+    ['Διεθνές Κέντρο Χορού', '', 'στο Μέγαρο Χορού', 'the Dance Megaron'],
+    ['Δικαστικό Μέγαρο', '', 'στα δικαστήρια', 'the law courts'],
+    ['Νομαρχία', '', 'στη Νομαρχία', 'the Prefecture'],
+    ['Σιδηροδρομικό Πάρκο Καλαμάτας', '', 'στο Πάρκο του ΟΣΕ', 'the Railway Park'],
+    ['Λιμάνι Καλαμάτας', '', 'στο λιμάνι', 'the port'],
+    ['Μαρίνα Καλαμάτας', '', 'στη μαρίνα', 'the marina', [37.0247, 22.1062]],
+    ['Ναυαρίνου', '', 'στη Ναυαρίνου, στην παραλία', 'Navarinou, on the beach', [37.0247, 22.1210]],
+    ['Ιερός Ναός Αναστάσεως', '', 'στην Ανάσταση, στην παραλία', 'Anastasi church, by the beach'],
+    ['Hotel Flisvos', '', 'στη Ναυαρίνου, στον Φλοίσβο', 'Navarinou, by the Flisvos', [37.0249, 22.1245]],
+    ['Δημοτικό Στάδιο Καλαμάτας', 'stadium', 'στο Δημοτικό Στάδιο', 'the Municipal Stadium'],
+    ['Γήπεδο Μεσσηνιακού', 'stadium', 'στο γήπεδο του Μεσσηνιακού', 'the ground of Messiniakos'],
+    ['Κοιμητήριο Καλαμάτας', '', 'στο Κοιμητήριο', 'the cemetery'],
+    ['Παλιό Εργοστάσιο Καρέλια', '', 'στο παλιό εργοστάσιο του Καρέλια', 'the old Karelia factory'],
+    ['Πλατεία Τάσου Μηνή', '', 'στην πλατεία Τάσου Μηνή', 'Tasou Mini Square'],
+    ['Αγία Τριάδα', '', 'στην Αγία Τριάδα', 'Agia Triada', [37.0418, 22.0964]],
+    ['Ιερός Ναός Αναλήψεως του Κυρίου', '', 'στην Ανάληψη', 'Analipsi church'],
+    ['Γιαννιτσάνικα', '', 'στα Γιαννιτσάνικα', 'Giannitsanika'],
+    ['Ανατολικός Συνοικισμός', '', 'στον Ανατολικό Συνοικισμό', 'Anatolikos Synoikismos'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, kalamata });

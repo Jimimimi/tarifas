@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Kalamata: white and cream blocks built after 1986, and town houses of ochre, rose, sky blue and brick red with white trimmings
+  kalamata: [
+    0xf5f2ea, 0xf1ebdc, 0xeee4cc, 0xf6f3ec, 0xefe6d0, 0xf3efe6, 0xe9e3d6, 0xf0e2c0, 0xe8e2d4, 0xf4ead2, 0xebdcbc, 0xe6e2d8,
+    0xe6bf72, 0xd59a80, 0xebd18f, 0xdcaea2, 0xb3c6d2, 0xf3ece0, // old houses: ochre, brick rose, yellow, pink, light blue, white
+    0xe0d2b4, 0xd5c6a4, 0xe5d9c0, 0xcfc3aa, // the stone of the older ones
+    0xe2c294, 0xd8a98c, 0xecce8e, 0xc8cfd0, 0xd9c7ae, 0xe9c79a, 0xdcb49c, 0xd2cab8, // the more colourful of the blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);
@@ -124,3 +131,5 @@ export const tintIndex = (seed, style) =>
 // People on the pavement: sampled every STRIDE metres along a street, at these distances from the kerb.
 export const STRIDE = 2;
 export const STEPS = [0.45, 0.7, 1, 1.4, 1.9, 2.5, 3.2];
+/** Squares, quays and the avenue of Kalamata, which are paved all over: x, z, metres. Elsewhere there is earth between the houses. */
+export const KALAMATA_PAVED = [[0, 0, 190], [40, -230, 110], [30, -420, 80], [445, -665, 75], [200, -570, 85], [-130, 55, 70], [395, -905, 95], [320, -980, 80], [-20, 1390, 130], [200, 1420, 90], [-370, 1360, 60], [1279, 1510, 50]];

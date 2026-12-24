@@ -537,6 +537,8 @@ for (const e of els.values()) {
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
 }
+for (const ring of sea?.beaches || []) parks.push({ ring, kind: 5 }); // drawn like rock, which src/world/materials.js makes sand of
+for (const ring of TOWN.woods || []) parks.push({ ring, kind: 2 });
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';
@@ -570,7 +572,7 @@ if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(building
 modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'), log });
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
 if (quick) process.exit(0);
-if (sea) fs.writeFileSync(path.join(OUT, 'sea.json'), JSON.stringify(sea.rings.map((r) => r.flatMap((p) => p.map((v) => Math.round(v * 10))))));
+if (sea) fs.writeFileSync(path.join(OUT, 'sea.json'), JSON.stringify(sea.file()));
 if (old.lines.length) fs.writeFileSync(path.join(OUT, 'ramparts.json'), JSON.stringify(old.lines));
 fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P) }));
 

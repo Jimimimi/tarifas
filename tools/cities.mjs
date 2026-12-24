@@ -24,6 +24,18 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  kalamata: {
+    id: 'kalamata', el: 'Καλαμάτα', in: 'στην Καλαμάτα', the: 'η Καλαμάτα', of: 'της Καλαμάτας', real: 'στην αληθινή Καλαμάτα', en: 'Kalamata',
+    lat: 37.0383, lon: 22.1109, // Vasileos Georgiou, the long square in the middle of Aristomenous
+    x0: -1750, z0: -1500, ncx: 21, ncz: 15, // from the Nedon in the west to the hotels at the end of the beach
+    map: 'map-kalamata', raw: 'data/kalamata',
+    relation: 2171629, box: { s: 37.0171, w: 22.0901, n: 37.0527, e: 22.1514 }, // the municipality reaches into Taygetos: TOWN.outline draws the town alone
+    around: { s: 36.80, w: 21.85, n: 37.30, e: 22.45 }, peak: 2600,
+    start: [11, 149, /Αριστομένους/],
+    picture: { x: -1850, z: -1950, size: 5450 },
+    lights: 30000,
+    houses: '<a href="https://overturemaps.org" target="_blank" rel="noopener">Microsoft, Overture Maps</a>', // whose outlines of houses fill in for OpenStreetMap: named beside it
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

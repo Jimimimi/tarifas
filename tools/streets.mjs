@@ -9,10 +9,14 @@ export const ORANGE = 0, MULBERRY = 1, PINE = 2, CYPRESS = 3, PALM = 4, PLANE = 
 const TALL = here({
   athens: /^(Αθηνάς|Σταδίου|Πανεπιστημίου|Ακαδημίας|Πατησίων|Βασιλίσσης (Σοφίας|Αμαλίας|Όλγας)|Βασιλέως Κωνσταντίνου|Αλεξάνδρας)$/,
   thessaloniki: /^(Τσιμισκή|Ιωάννη Τσιμισκή|Αγγελάκη|Εθνικής Αμύνης|Βασιλίσσης Όλγας|Βασιλέως Γεωργίου|Αγίου Δημητρίου|Στρατού|Γ' Σεπτεμβρίου|Παύλου Μελά|Κωνσταντίνου Καραμανλή)$/,
+  kalamata: /^(Αριστομένους|Αρτέμιδος|Φαρών|Ψαρών)$/,
 });
+
+const PALMS = here({ athens: null, thessaloniki: null, kalamata: /^(Ναυαρίνου|Κρήτης)$/ }); // along the sea
 
 /** One street has one kind of tree: tall ones on the avenues, bitter oranges in the small streets. */
 export function treeOf(name, cls, i) {
+  if (PALMS?.test(name)) return PALM;
   if (TALL.test(name)) return PLANE;
   const r = G.rnd(name ? [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 32749, 7) : i, 17);
   if (cls <= 2) return r < 0.7 ? PLANE : MULBERRY;
@@ -42,4 +46,4 @@ export function busLanes(t) {
 // ΟΑΣΑ, painted in the lane, or ΟΑΣΘ: strokes in a box one wide and one high.
 const O = [[0, 0, 0, 1], [0, 1, 1, 1], [1, 1, 1, 0], [1, 0, 0, 0]], A = [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.22, 0.36, 0.78, 0.36]], S = [[1, 1, 0, 1], [0, 1, 0.55, 0.5], [0.55, 0.5, 0, 0], [0, 0, 1, 0]], TH = [...O, [0.25, 0.5, 0.75, 0.5]];
 /** Its strokes in metres, across the lane (from the middle) and along it, to be read by who drives over them. */
-export const LANE = [O, A, S, here({ athens: A, thessaloniki: TH })].flatMap((letter, k) => letter.map(([a, b, c, d]) => [(k - 1.5) * 0.66 + (a - 0.5) * 0.46, b * 2.4, (k - 1.5) * 0.66 + (c - 0.5) * 0.46, d * 2.4]));
+export const LANE = [O, A, S, here({ athens: A, thessaloniki: TH, kalamata: A })].flatMap((letter, k) => letter.map(([a, b, c, d]) => [(k - 1.5) * 0.66 + (a - 0.5) * 0.46, b * 2.4, (k - 1.5) * 0.66 + (c - 0.5) * 0.46, d * 2.4]));
