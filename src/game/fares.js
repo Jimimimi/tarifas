@@ -478,8 +478,12 @@ export class Fares {
         R.hits++;
         this.cut(...pick(OUCH), true);
       }
-    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0) {
-      if (d > 260) this.startTalk(), R.chats++;
+    // the driver has nothing to say: first the passenger brings something up, after that it is only small talk
+    if (R.chats < SMALL.length && this.hush < -1.5 && !this.asking && !this.queue.length && !this.talk.on && (R.chat -= dt) < 0 && !this.turning) {
+      if (d > 260) {
+        if (R.chats || !this.talk.bring(R)) this.startTalk();
+        R.chats++;
+      }
       R.chat = (SMALL[R.chats] || 0) + Math.random() * 15;
     }
     if ((R.guide -= dt) < 0) {
