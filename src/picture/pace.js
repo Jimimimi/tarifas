@@ -1,0 +1,162 @@
+// How finely the picture is drawn, and how often: as well as this machine can while it still runs smoothly. All it knows is the time from
+// one picture to the next. That never says how much faster things could go, so the way up is by trying.
+
+/** How often the screen takes a picture, in ms: where most of the times between two lie, or lower down if enough of them lie there too.
+    One that comes early because the last was late does not count. */
+export function rhythm(gaps) {
+  let g = [...gaps].sort((a, b) => a - b), beat = 0;
+  const few = g.length * 0.12;
+  do {
+    // where they lie closest together, and then the middle of all that is near
+    let most = -1;
+    for (let i = 0, j = 0; j < g.length; j++) {
+      while (g[j] - g[i] > 2) i++;
+      if (j - i > most) (most = j - i), (beat = (g[i] + g[j]) / 2);
+    }
+    for (let k = 0; k < 3; k++) {
+      const near = g.filter((x) => x > beat * 0.75 && x < beat * 1.25);
+      beat = near.reduce((a, b) => a + b, 0) / near.length;
+    }
+    g = g.filter((x) => x < beat * 0.7);
+  } while (g.length > few);
+  return beat;
+}
+
+/** On a screen that takes 120 a second or more: every how many of them make an even 60 or so. 1 where nothing does. */
+export function even(beat) {
+  const n = Math.round(16.7 / beat);
+  return n > 1 && n * beat < 18.5 ? n : 1;
+}
+
+export class Pace {
+  /** q: the level, see level.js. scale: how fine to begin with; 1 is what the level says. on: rescale() after the scale has changed,
+      keep(scale) for the next visit, lower() when this level is too much for the machine. */
+  constructor(q, scale, on) {
+    Object.assign(this, { q, scale, on });
+    this.most = 1; // how far up the scale may go: as many pixels as the screen has
+    this.every = 1; // 2: every second picture that the screen could show
+    // ms between two that the screen could show: taken for 60 a second at least, until it is clear that this one shows fewer, as some do to save power
+    Object.assign(this, { screen: 16.7, slowest: 16.7, gaps: [], seen: 0, drawn: 0 });
+    Object.assign(this, { times: [], span: 0 }); // pictures since the last judgement
+    Object.assign(this, { rest: 6, good: 0, bad: 0, hard: 0 }); // judgements to sit out, and good and bad ones in a row
+    // good ones before the next step up, how large it is, where the last one came from, what share of the pictures was late there, and where the way down began
+    Object.assign(this, { wait: 6, step: 1.16, tried: 0, before: 0, from: null });
+    Object.assign(this, { calm: 3, trial: 0, miss: 0 }); // the same for every picture the screen could show, instead of every second
+  }
+
+  /** How far up it may go now: the window has another size. */
+  upTo(most) {
+    this.most = Math.max(1, most);
+    this.scale = Math.min(this.scale, this.most);
+  }
+  /** For each picture that the screen could show: is this one drawn? */
+  due(now) {
+    const gap = now - this.seen;
+    this.seen = now;
+    if (gap > 0 && gap < 1000 && this.gaps.push(gap) > 500) this.gaps.shift();
+    if (this.every > 1 && now - this.drawn < (this.every - 0.5) * this.screen) return false;
+    this.drawn = now;
+    return true;
+  }
+
+  /** ms: since the last picture was drawn. Judged every 0.7 s by all but the slowest tenth, so that a hitch costs nothing. */
+  adapt(ms) {
+    if (ms > 1000) return this.forget();
+    this.times.push(ms);
+    if ((this.span += ms) < 700) return;
+    const t = this.times.sort((a, b) => a - b), n = Math.ceil(t.length * 0.9), mean = t.slice(0, n).reduce((a, b) => a + b, 0) / n;
+    this.times = [];
+    this.span = 0;
+    if (this.gaps.length > 40) {
+      const beat = rhythm(this.gaps);
+      if (this.every > 1 && beat > this.screen * 1.4) this.every = 1; // another screen, or it misses every second one by itself
+      if (beat < 17.5) this.slowest = 16.7;
+      this.screen = Math.min(beat, this.slowest);
+    }
+    if (this.rest-- > 0) return;
+    // twenty seconds more of this than of anything better: next time with less in it
+    this.hard = Math.max(0, this.hard + (mean > (this.q.slow ? 50 : 40) ? 1 : -1));
+    if (this.hard === 30) this.on.lower();
+    const late = t.filter((x) => x > this.screen * this.every * 1.4).length / t.length;
+    if (this.turns(late)) return;
+    // finer than the level asks for only while hardly any picture comes late, and no step up may make more of them late than before
+    if (mean > this.goal(this.scale) || late > (this.scale > 1 ? 0.07 : this.tried ? this.before + 0.07 : 1)) this.coarser(mean);
+    else this.finer(mean, late);
+  }
+  /** Nothing was drawn for a while, or nobody looked. */
+  forget() {
+    this.times.length = this.gaps.length = this.span = 0;
+  }
+
+  /** Whether there is a choice between all that a fast screen takes and every second one: only where time is worth pixels. */
+  get choice() {
+    return this.q.sharp && even(this.screen) > 1 && (this.every > 1 || this.scale !== 1 || this.most > 1);
+  }
+  /** A fast screen gets every picture it takes, if the machine can. If not, every second one looks smoother than now one and now the other,
+      and leaves more time for each. True: enough for this time. */
+  turns(late) {
+    if (this.every > 1 || !this.choice) return false;
+    const calm = () => {
+      Object.assign(this, { every: even(this.screen), calm: Math.min(640, this.calm * 2), trial: 0, miss: 0, good: 0, bad: 0, tried: 0 });
+      return true;
+    };
+    if (late < 0.15) {
+      this.miss = 0;
+      return this.trial > 0 && this.trial-- > 0;
+    }
+    if (this.trial) return calm();
+    if (this.scale > 1) return false; // that comes first
+    return ++this.miss < 3 || calm();
+  }
+
+  /** Milliseconds a picture may take. Down to four fifths nobody misses the pixels, so there the aim is 70 pictures a second, or all that
+      the screen can show; below that, 54. */
+  goal(scale) {
+    const beat = this.screen * this.every * 1.12;
+    return this.q.slow || (this.choice ? beat : Math.max(beat, scale > 0.8 ? 14.5 : 18.6));
+  }
+  rescale(scale) {
+    Object.assign(this, { scale, good: 0, bad: 0, rest: 1 });
+    this.on.rescale();
+  }
+  coarser(mean) {
+    this.good = 0;
+    if (++this.bad < 2) return;
+    const back = this.tried || (this.scale > 1 && Math.max(1, this.scale / 1.16));
+    if (back) {
+      // the last step up was too much, or the streets have become fuller since
+      this.wait = Math.min(back < 1 ? 160 : 640, this.wait * 2);
+      this.step = 1.08;
+      this.tried = 0;
+      return this.rescale(back);
+    }
+    if (!this.from) this.from = { scale: this.scale, mean };
+    else if (this.scale < this.from.scale * 0.85 && mean > this.from.mean * 0.95) {
+      // it is not the picture that holds things up
+      this.rescale(this.from.scale);
+      this.from = null;
+      this.rest = 90;
+      this.slowest = 40;
+      return;
+    }
+    const least = this.scale > 0.8 ? 0.8 : this.q.least || 0.67, step = Math.min(0.95, Math.max(0.8, Math.sqrt(this.goal(this.scale) / mean)));
+    const next = Math.max(least, this.scale * step);
+    if (next < this.scale - 0.01) this.rescale(next);
+  }
+  finer(mean, late) {
+    this.bad = 0;
+    if (++this.good === 6) {
+      this.tried = 0;
+      this.from = null;
+      this.on.keep(this.scale); // the next visit starts from here
+    }
+    if (this.every > 1 && this.scale >= 1 && this.good >= this.calm) return (this.every = 1), (this.trial = 2);
+    const was = this.scale, sharp = this.q.sharp;
+    let up = was * (sharp ? this.step : 1.08);
+    for (const to of [1, this.most]) if (was < to && up > to * (sharp ? 0.96 : 1)) up = to;
+    if (was >= this.most || this.good < this.wait || mean > this.goal(up) * 0.93 || (up > 1 && late > 0.05)) return;
+    this.rescale(up);
+    this.tried = was;
+    this.before = late;
+  }
+}

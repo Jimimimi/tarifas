@@ -254,6 +254,12 @@ export class Cabin {
     this.dial = canvas(1536, 640);
     this.dialMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.55, map: this.dial.t, emissive: 0xffffff, emissiveMap: this.dial.t, emissiveIntensity: 0.6 });
     add(new THREE.PlaneGeometry(0.336, 0.14), this.dialMat, 0, 0, 0, cl).castShadow = false;
+    // The small screen between the dials is a picture of its own. Its clock moves on every second, and the dials are 5 MB to send to the graphics card.
+    this.info = canvas(172, 268);
+    this.infoMat = this.dialMat.clone();
+    this.infoMat.map = this.infoMat.emissiveMap = this.info.t;
+    this.infoMat.alphaTest = 0.5; // round corners
+    add(new THREE.PlaneGeometry((172 / 1536) * 0.336, (268 / 640) * 0.14), this.infoMat, 0, (-10 / 640) * 0.14, 0.0004, cl).castShadow = false;
     const needleMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xd22a10, roughness: 0.4, emissive: 0xff3a12, emissiveIntensity: 0.5 });
     this.needleMat = needleMat;
     this.needles = [-0.0875, 0.0875].map((x) => {
@@ -857,7 +863,8 @@ export class Cabin {
     const a0 = Math.PI * 0.75, span = Math.PI * 1.5;
     this.needles[0].rotation.z = -(a0 + span * Math.min(rpm / 7, 1));
     this.needles[1].rotation.z = -(a0 + span * Math.min(speed / 200, 1));
-    const key = flags.gear + flags.clock + flags.lights + flags.brake;
+    if (flags.gear + flags.clock !== this.infoKey) (this.infoKey = flags.gear + flags.clock), this.drawInfo(flags);
+    const key = '' + flags.lights + flags.brake;
     if (key === this.dialKey) return;
     this.dialKey = key;
     const { g, t } = this.dial, W = 1536, H = 640, px = W / 0.336;
@@ -900,19 +907,6 @@ export class Cabin {
     };
     face(W / 2 - 0.0875 * px, 7, 1, 0.25, 'στροφές x1000', 6);
     face(W / 2 + 0.0875 * px, 200, 20, 10, 'χλμ/ώ');
-    // small screen between the dials
-    g.fillStyle = '#0b1116';
-    g.beginPath();
-    g.roundRect(W / 2 - 86, 196, 172, 268, 12);
-    g.fill();
-    g.fillStyle = '#e9f1f5';
-    g.font = '600 88px "Helvetica Neue", Arial';
-    g.fillText(flags.gear, W / 2, 268);
-    g.font = '500 44px "Helvetica Neue", Arial';
-    g.fillText(flags.clock, W / 2, 360);
-    g.fillStyle = '#87939a';
-    g.font = '500 26px "Helvetica Neue", Arial';
-    g.fillText('21,5 °C', W / 2, 424);
     if (flags.lights) {
       g.fillStyle = '#36d67c';
       g.strokeStyle = '#36d67c';
@@ -932,6 +926,26 @@ export class Cabin {
       g.fillText('P', W / 2 + 43, 132);
     }
     void fuel;
+    t.needsUpdate = true;
+  }
+
+  drawInfo({ gear, clock }) {
+    const { g, t } = this.info;
+    g.clearRect(0, 0, 172, 268);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#0b1116';
+    g.beginPath();
+    g.roundRect(0, 0, 172, 268, 12);
+    g.fill();
+    g.fillStyle = '#e9f1f5';
+    g.font = '600 88px "Helvetica Neue", Arial';
+    g.fillText(gear, 86, 72);
+    g.font = '500 44px "Helvetica Neue", Arial';
+    g.fillText(clock, 86, 164);
+    g.fillStyle = '#87939a';
+    g.font = '500 26px "Helvetica Neue", Arial';
+    g.fillText('21,5 °C', 86, 228);
     t.needsUpdate = true;
   }
 
@@ -1013,7 +1027,7 @@ export class Cabin {
     // how bright the top of the dashboard is, for its image in the glass
     this.glass.dashLit.value.copy(this.hemi.color).multiplyScalar(2.2 * this.hemi.intensity).add(T.c.copy(this.sun.color).multiplyScalar(this.sun.intensity * Math.max(0, dir.y))).multiplyScalar(0.03 / Math.PI);
     const n = U.night.value;
-    this.dialMat.emissiveIntensity = 0.55 - 0.1 * n;
+    this.dialMat.emissiveIntensity = this.infoMat.emissiveIntensity = 0.55 - 0.1 * n;
     this.needleMat.emissiveIntensity = 0.45 + 0.5 * n;
     this.stackMat.emissiveIntensity = 0.03 + 0.4 * n;
     this.dashGlow.intensity = 0.05 * n;

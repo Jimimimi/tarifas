@@ -29,6 +29,7 @@ export const U = {
   clip: { value: new THREE.Vector2(0.35, 40000) },
   reach: { value: 0 }, // 1 while the last picture can tell where small things stand in the sun
   fine: { value: new THREE.Vector2(1, 0) }, // see finer()
+  eyes: { value: null }, // how far the driver's eyes are open: see EYES in picture/quad.js
   turn: { value: 0 }, // grain that changes with every picture, where pictures are put together; 0 elsewhere
 };
 

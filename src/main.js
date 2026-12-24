@@ -389,9 +389,11 @@ function watch(ms) {
 }
 
 function frame(now) {
+  if (!view.due(now)) return;
   const dt = Math.min((now - then) / 1000, 0.06);
   if (!wasReady) watch(now - then);
   stats.ms += (now - then - stats.ms) * 0.05;
+  stats.scale = view.scale;
   if (wasReady) view.adapt(now - then);
   then = now;
   tick(dt, now);
@@ -494,6 +496,7 @@ function tick(dt, now) {
   if (!warm || (door.open && wasReady)) return; // nobody sees it
   renderer.info.reset();
   view.render(dt, mirror);
+  if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
 renderer.setAnimationLoop(frame);
 
