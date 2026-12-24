@@ -30,3 +30,4 @@
 .riding .job .note { display: block; }
 .riding .job .note b { display: block; }
 #ui.riding .choices { top: 84px; bottom: auto; } /* under the sign, clear of the phone */
+@media (max-height: 480px) { .rider-menu { padding: 12px 5vw; } .rider-menu > div { padding: 14px 24px; } .rider-menu h1 { font-size: 48px; margin-bottom: 6px; } .rider-menu p { margin-bottom: 8px; font-size: 15px; line-height: 1.3; } .rider-menu .wheels { margin-top: 8px; } .rider-menu button { min-height: 48px; } }

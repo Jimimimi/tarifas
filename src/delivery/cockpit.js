@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Cabin } from '../cab/cabin.js';
 import { curve, oval, panel, puff, rbox, sweep, tube, V } from '../cab/kit.js';
+import { SCOOTER } from './look.js';
 import { INK, LIME } from './phone.js';
 
 export const EYE = V(-0.16, 1.52, 0), REAR = V(-1.1, 1.35, 0);
@@ -41,7 +42,7 @@ export class Cockpit extends Cabin {
       parent.add(g);
       return g;
     };
-    const paint = new THREE.MeshPhysicalMaterial({ color: 0x173b45, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 }), lime = new THREE.MeshStandardMaterial({ color: LIME, roughness: 0.6 });
+    const paint = new THREE.MeshPhysicalMaterial({ color: SCOOTER.paint, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 }), lime = new THREE.MeshStandardMaterial({ color: LIME, roughness: 0.6 });
 
     // ---- what turns with the front wheel
     const fork = new THREE.Group(), bars = (this.bars = new THREE.Group());
