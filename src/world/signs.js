@@ -4,11 +4,12 @@
 const fract = (x) => x - Math.floor(x);
 
 /** What the wall shader draws in bay k of a ground floor on the street: the same sums as pickLayer in materials.js.
-    w shop window, t timber front, b big panes, s shutter, d door, nothing for a flat. */
+    w shop window, t timber front, b big panes, s shutter, d door, g garage of a house without shops, nothing for a flat. */
 export function bayOf(b, w, k, photo) {
   const seed = b.seed & 255, cell = ((k * 29 + seed * 17 + ((k * seed + 0.5) % 13) * 7) % 100) / 100, h = ((seed * 37 + 0.5) % 100) / 100, bld = photo && b.style === 0 && w.door ? Math.min(h, 0.7) : h;
   if (b.levels < 2 || (b.style !== 0 && b.style !== 2 && b.style !== 5)) return '';
   if (b.style === 0 && (photo ? k + 1 === w.door : k === Math.floor(h * w.n))) return 'd';
+  if (b.home) return cell > 0.88 ? 'g' : '';
   if (b.style) return bld < 0.5 || cell < 0.4 ? 'b' : 'w';
   if (bld >= 0.76) return '';
   return cell < 0.34 ? 'w' : cell < 0.54 ? 't' : cell < 0.88 ? 's' : 'b';
