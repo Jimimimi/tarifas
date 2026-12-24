@@ -1,6 +1,7 @@
 // The entrances of the metro: stairs that really go down through the pavement, parapets, moving stairs, lifts, and the signs with
 // the M. tools/rail.mjs found the places; the holes in the ground were cut when the map was made (tools/chunk-worker.mjs).
 import * as THREE from 'three';
+import { kerb } from './kerb.js';
 import { Build, buildMaterial, Frame, GRANITE, IRON, MARBLE, PIT, PLAIN, SHEET, STEEL, STONE, TILES, TREADS, Works } from './build.js';
 import { CLOSE, MIDDLE } from './rings.js';
 import { load } from '../files.js';
@@ -12,14 +13,32 @@ import { Trains } from './trains.js';
 import { outline } from '../../tools/rail.mjs';
 import { here } from '../../tools/cities.mjs';
 
-const KERB = 0.14, WALL = 0.3, RISE = 0.16, RUN = 0.31, DEPTH = 4.4; // of the passage under the street
+const WALL = 0.3, RISE = 0.16, RUN = 0.31, DEPTH = 4.4; // of the passage under the street
 const WHITE = 0xeceae3, SAND = 0xd9c9a6, GREY = 0x9a9a98, CHROME = 0xb4b7b8, GREEN = 0x16352a, TILE = 0x7fb8a2, BLACK = 0x101113, CONCRETE = 0xa9a69e;
-const LINE = here({ athens: { 1: '#00843d', 2: '#d5281b', 3: '#1f4fa3' }, thessaloniki: { 1: '#d5281b', 2: '#1f6fd0' } });
+const LINE = here({ athens: { 1: '#00843d', 2: '#d5281b', 3: '#1f4fa3' }, thessaloniki: { 1: '#d5281b', 2: '#1f6fd0' }, patras: {}, heraklion: {}, larissa: {}, volos: {}, ioannina: {}, chalcis: {}, serres: {}, trikala: {}, alexandroupoli: {}, xanthi: {}, kalamata: {}, katerini: {}, agrinio: {}, rhodes: {}, chania: {}, kavala: {}, komotini: {}, lamia: {} });
 // Line 2 got marble; the stations that came later have glass and steel.
 // Those of Thessaloniki are all of glass and steel.
 const GLASS = new Set(here({
   athens: ['Κεραμεικός', 'Ελαιώνας', 'Περιστέρι', 'Ανθούπολη', 'Άγιος Αντώνιος', 'Αμπελόκηποι', 'Πανόρμου'],
   thessaloniki: ['Σιδηρ. Σταθμός', 'Δημοκρατίας', 'Βενιζέλου', 'Αγίας Σοφίας', 'Σιντριβάνι', 'Πανεπιστήμιο', 'Παπάφη', 'Ευκλείδης', 'Φλέμινγκ', 'Ανάληψη', '25ης Μαρτίου', 'Βούλγαρη', 'Νέα Ελβετία', 'Καλαμαριά'],
+  patras: [], // there is none
+  heraklion: [], // there is no metro
+  larissa: [],
+  volos: [], // it has no metro
+  ioannina: [], // no metro, and no railway
+  chalcis: [],
+  serres: [], // no metro
+  trikala: [],
+  alexandroupoli: [], // it has none
+  xanthi: [],
+  kalamata: [], // there is none
+  katerini: [],
+  agrinio: [],
+  rhodes: [],
+  chania: [], // no railway has ever come to Crete to stay
+  kavala: [],
+  komotini: [],
+  lamia: [], // no metro here
 })), STARS = new Set(['Πανεπιστήμιο']);
 
 /** One picture with everything there is to read. Cells: [x, y, w, h] in it, of 1024 by 1024. */
@@ -103,7 +122,7 @@ function totem(B, cell, F, g, name) {
 
 /** Stairs into the ground. e: [x, z, a, inner width, length]; H: the height of the street; look: 'marble', 'stars', 'glass' or 'iron'. */
 function stairs(B, G, cell, F, [, , , w, l], H, look, name) {
-  const g = (u, v) => H(...F.world(u, v)) + KERB, h = w / 2, iron = look === 'iron', lining = iron ? TILES : MARBLE, wall = iron ? TILE : WHITE;
+  const g = (u, v) => H(...F.world(u, v)) + kerb(...F.world(u, v)), h = w / 2, iron = look === 'iron', lining = iron ? TILES : MARBLE, wall = iron ? TILE : WHITE;
   const y0 = Math.min(g(0, -h), g(0, h)), flat = l > 8.4 ? 1.3 : 0, rest = Math.round((l * 0.42) / RUN) * RUN; // a landing halfway down long stairs
   /** How deep the stairs are at u. */
   const down = (u) => Math.min(DEPTH, (Math.max(0, flat && u > rest ? Math.max(rest, u - flat) : u) / RUN) * RISE), end = l + 3.2;
@@ -251,7 +270,7 @@ function stairs(B, G, cell, F, [, , , w, l], H, look, name) {
 
 /** A glass lift, its door towards u. */
 function lift(B, G, cell, F, H) {
-  const g = Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([u, v]) => H(...F.world(u, v)))) + KERB, R = 0.98, T = 2.55;
+  const g = Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([u, v]) => H(...F.world(u, v)))) + kerb(...F.world(0, 0)), R = 0.98, T = 2.55;
   B.box(F, -R - 0.08, R + 0.08, -R - 0.08, R + 0.08, g - 0.6, g + 0.1, 0xb9b6ae, GRANITE);
   for (const u of [-R, R]) for (const v of [-R, R]) B.box(F, u - 0.05, u + 0.05, v - 0.05, v + 0.05, g + 0.1, g + T, CHROME, STEEL);
   for (const y of [1.3, T - 0.1]) for (const s of [-1, 1]) B.box(F, -R, R, s * R - 0.03, s * R + 0.03, g + y, g + y + 0.07, CHROME, STEEL), (s < 0 || y > 2) && B.box(F, s * R - 0.03, s * R + 0.03, -R, R, g + y, g + y + 0.07, CHROME, STEEL);
@@ -283,7 +302,7 @@ export async function addMetro(scene, city, mats, nav) {
     for (const e of s.lifts) block(frame(e), -1.05, 1.05, -1.05, 1.05);
     for (const e of s.signs) block(frame(e), -0.1, 0.1, -0.75, 0.75);
     const make = (draw, r, rings) => works.add(s.x, s.z, draw, r, rings, [...s.ents, ...s.lifts, ...s.signs]);
-    make((B) => { for (const e of s.signs) { const F = frame(e); totem(B, S.cell, F, Math.max(H(...F.world(0, -0.7)), H(...F.world(0, 0.7))) + KERB, s.name); } }, reach.signs, CLOSE);
+    make((B) => { for (const e of s.signs) { const F = frame(e); totem(B, S.cell, F, Math.max(H(...F.world(0, -0.7)), H(...F.world(0, 0.7))) + kerb(...F.world(0, 0)), s.name); } }, reach.signs, CLOSE);
     if (s.ents.length || s.lifts.length) make((B, G) => {
       for (const e of s.ents) stairs(B, G, S.cell, frame(e), e, H, look, s.name);
       for (const e of s.lifts) lift(B, G, S.cell, frame(e), H);

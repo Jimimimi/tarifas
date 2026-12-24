@@ -6,7 +6,7 @@ import { here } from '../../tools/cities.mjs';
 import { roundU, ROUND_GLSL } from '../world/round.js';
 
 export function paintMaterial(view, camera) {
-  const m = new THREE.MeshPhysicalMaterial({ color: here({ athens: 0xeaa800, thessaloniki: 0x16294f }), roughness: 0.42, specularIntensity: 0.6, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
+  const m = new THREE.MeshPhysicalMaterial({ color: here({ athens: 0xeaa800, thessaloniki: 0x16294f, patras: 0x3a0b17, heraklion: 0x6b7177, larissa: 0x8b9094, volos: 0x9ea3a7, ioannina: 0x1c4a35, chalcis: 0x5e1523, serres: 0xeaa800, trikala: 0x84898d, alexandroupoli: 0xeaa800, xanthi: 0x1c4a34, kalamata: 0x5b5d2e, katerini: 0xeaa800, agrinio: 0x9ea3a7, rhodes: 0x16294f, chania: 0x1c4a94, kavala: 0xd9601c, komotini: 0xf0f0ea, lamia: 0xa3161a }), roughness: 0.42, specularIntensity: 0.6, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
   m.userData.car = { value: new THREE.Matrix4() }; // car space to world
   m.onBeforeCompile = (s) => {
     const round = !!view.round;

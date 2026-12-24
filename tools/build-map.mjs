@@ -3,22 +3,27 @@
 //   graph.json        drivable road graph with street names
 //   places.json       real street addresses and landmarks passengers can ask for
 //   stops.json        bus stops on streets one can drive along: [edge, side (1 = on the right for who goes along it, -1 = on the left), dm along it, x dm, z dm, has a shelter, name, lines]; * is a trolleybus
+//   decks.json        bridges over water or over other streets, in a city that has some: see decks.mjs
 //   c/<cx>_<cz>.bin   one 250 m chunk: surfaces, kerbs, buildings, trees, cars, signs
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
+import ClipperLib from 'clipper-lib';
 import pngjs from 'pngjs';
 import * as G from './geo.mjs';
 import { CITY } from './cities.mjs';
 import { TOWN } from './towns.mjs';
 import { ramparts } from './ramparts.mjs';
 import { shore } from './sea.mjs';
+import { decks, overhead } from './decks.mjs';
+import { river } from './river.mjs';
 import { landmarks as modelled, MODELLED } from './landmarks.mjs';
 import { famous as recognisable } from './famous.mjs';
-import { busLanes, treeKind, treeOf } from './streets.mjs';
+import { PLANE, busLanes, treeKind, treeOf } from './streets.mjs';
 import { lights } from './lights.mjs';
 import { churches } from './churches.mjs';
+import { country, FIELD, MEADOW } from './country.mjs';
 import { signs } from './signs.mjs';
 import { COURT, walls } from './cemetery.mjs';
 import { covered, finish as metro, GONE, open as cuttings, railway, stations, unnamed } from './rail.mjs';
@@ -47,8 +52,14 @@ if (TOWN.extra) {
   }
   for (const e of elements) if (!els.has(e.type[0] + e.id)) els.set(e.type[0] + e.id, e);
 }
+if (TOWN.drop) for (const [k, e] of els) if (TOWN.drop(e)) els.delete(k);
+if (TOWN.mend) for (const e of els.values()) Object.assign(e.tags ?? {}, TOWN.mend(e)); // slips in the map data
+TOWN.amend?.(els);
+for (const [k, [tags, ring]] of (TOWN.areas || []).entries()) els.set(`w${-1 - k}`, { type: 'way', id: -1 - k, tags, geometry: [...ring, ring[0]].map(([x, z]) => ({ lat: G.toLat(z), lon: G.toLon(x) })) });
 log(`${CITY.id}: ${tiles.length} tiles, ${els.size} elements`);
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
+// a city may leave out the country around it: whatever lies wholly outside this ring
+if (TOWN.keep) for (const [id, e] of els) if (!(e.type === 'node' ? [e] : e.geometry || (e.members || []).flatMap((m) => m.geometry || [])).some((p) => p && G.pointInRing(...P(p), TOWN.keep))) els.delete(id);
 
 // Joins way fragments into closed rings.
 function stitch(parts) {
@@ -76,9 +87,33 @@ function stitch(parts) {
   return rings;
 }
 const boundaryRel = JSON.parse(fs.readFileSync(path.join(RAW, 'boundary.json'), 'utf8')).elements[0];
-const boundary = stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
+// a municipality can be many times the town it is named after, mostly fields and villages: then tools/towns.mjs says where the town ends
+const boundary = TOWN.limits || TOWN.edge || stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
   .sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)))[0];
-log('municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
+// A town that is drawn only as far as its own edge: whole chunks up to there, and beyond them the houses as they look from afar, without streets.
+const part = new Set();
+if (TOWN.edge)
+  for (let i = 0; i < G.NCX; i++) for (let j = 0; j < G.NCZ; j++) {
+    const x = G.X0 + i * G.CHUNK, z = G.Z0 + j * G.CHUNK;
+    if ([0.1, 0.5, 0.9].some((u) => [0.1, 0.5, 0.9].some((v) => G.pointInRing(x + u * G.CHUNK, z + v * G.CHUNK, boundary)))) part.add(i + '_' + j);
+  }
+const drawn = (x, z) => !TOWN.edge || part.has(Math.floor((x - G.X0) / G.CHUNK) + '_' + Math.floor((z - G.Z0) / G.CHUNK));
+if (TOWN.edge)
+  for (const [key, e] of [...els]) {
+    if (e.type !== 'way' || !e.tags?.highway || !e.geometry) continue;
+    const on = e.geometry.map((p) => drawn(...P(p)));
+    if (on.every(Boolean)) continue;
+    els.delete(key);
+    // what is left of it, in one piece or several
+    for (let a = 0, n = 0; a < on.length; a++) {
+      if (!on[a]) continue;
+      let b = a;
+      while (on[b + 1]) b++;
+      if (b > a) els.set(`${key}/${n}`, { ...e, id: e.id + n++ / 16, nodes: e.nodes?.slice(a, b + 1), geometry: e.geometry.slice(a, b + 1) });
+      a = b;
+    }
+  }
+log(TOWN.limits || TOWN.edge ? 'town area km2' : 'municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
 
 // ---------------------------------------------------------------- terrain
 const Z = 13;
@@ -101,10 +136,10 @@ function demAt(lon, lat) {
   const i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j;
   return (get(i, j) * (1 - u) + get(i + 1, j) * u) * (1 - v) + (get(i, j + 1) * (1 - u) + get(i + 1, j + 1) * u) * v;
 }
-const N = G.HNX * G.HNZ;
+const N = G.HNX * G.HNZ, LEVEL = TOWN.level || 0; // metres above the sea that count as nothing: the water of a city lies at 0, also that of a river, or of a lake up in the mountains
 const raw = new Float32Array(N);
 for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL));
+  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL)) - LEVEL;
 function blur(src, sigma) {
   const r = Math.ceil(sigma * 3);
   const k = [];
@@ -128,7 +163,7 @@ function blur(src, sigma) {
 }
 // The source is a surface model, so rooftops make flat districts lumpy. Smooth hard
 // where the land is flat and lightly on real hills (Lycabettus, Acropolis).
-const sea = shore({ els, P, log }), smooth = sea ? sea.blur(blur) : blur;
+const sea = shore({ els, P, stitch, log }), smooth = sea ? sea.blur(blur) : blur;
 if (TOWN.roofs) {
   // and blocks of seven floors lift a whole district. What stands there goes off again, in the share that the data has of it
   const built = new Float32Array(N);
@@ -175,7 +210,7 @@ function cleanRing(r) {
 const buildings = [], kiosks = [];
 for (const e of els.values()) {
   const t = e.tags || {};
-  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building) || GONE.has(e.type[0] + e.id)) continue;
+  if (!t.building || e.type === 'node' || NO_WALLS.has(t.building) || GONE.has(e.type[0] + e.id) || TOWN.gone?.has(e.type[0] + e.id)) continue;
   if (TOWN.skip?.test(t.name || '') && !t.shop && t.tourism !== 'hotel') continue; // custom models
   let rings;
   if (e.type === 'way') {
@@ -219,15 +254,18 @@ for (const e of els.values()) {
   else if (/^(industrial|warehouse|garage|garages|hangar|shed|service|train_station)$/.test(b)) style = 3;
   else if (/^(office|commercial|hotel|retail)$/.test(b) || t.tourism === 'hotel' || t.office) style = 2;
   else if (/^(school|university|hospital|public|civic|government|museum|college)$/.test(b) || t.tourism === 'museum') style = 5;
-  const old = TOWN.old(cx, cz) || t.historic || (G.noise(cx, cz, 260, 5) > 0.62 && r1 < 0.35) || r1 < 0.045;
+  const old = TOWN.old(cx, cz) || t.historic || (!TOWN.rebuilt?.(cx, cz) && G.noise(cx, cz, 260, 5) > 0.62 && r1 < 0.35) || r1 < 0.045;
   if (style === 0 && old && area < 420) style = 1;
   // stone-fronted hotels, banks and offices of the old centre
   if (TOWN.rich.test(t.name || '') && area > 150) style = 7;
   else if ((style === 0 || style === 2) && area > 260 && TOWN.grand(cx, cz) && r1 > 0.8) style = 7;
+  const alike = style !== 4 && TOWN.alike?.(cx, cz); // where every house is an old one, however large
+  if (alike) style = 1;
+  if ((style === 0 || style === 2) && TOWN.quaint?.(cx, cz)) style = 1; // hotels and big houses too
   let levels = parseFloat(t['building:levels']);
   let height = parseFloat(t.height);
   if (!(levels > 0 && levels < 40)) {
-    if (style === 1) levels = 2 + (r2 > 0.72 ? 1 : 0) - (area < 60 ? 1 : 0);
+    if (style === 1) levels = TOWN.storeys?.(cx, cz, area, r2) || 2 + (r2 > 0.72 ? 1 : 0) - (area < 60 ? 1 : 0);
     else if (style === 3) levels = area > 300 ? 2 : 1;
     else if (style === 4) levels = area > 260 ? 3 : 2;
     else if (style === 5) levels = 3 + (r2 > 0.6 ? 1 : 0);
@@ -243,6 +281,7 @@ for (const e of els.values()) {
   }
   levels = Math.max(1, Math.round(levels));
   if (TOWN.low(cx, cz)) (levels = 1), (height = NaN);
+  if (alike && levels > 3) (levels = 3), (height = NaN);
   if (!(height > 2 && height < 130)) height = levels * 3.1 + (levels > 1 || style !== 0 ? 1.0 : 0.3);
   buildings.push({ id: e.type[0] + e.id, rings, cx, cz, area, seed, style, levels, height, name: t.name || '' });
 }
@@ -271,10 +310,11 @@ const nodeUse = new Map();
 for (const e of els.values()) {
   const t = e.tags || {};
   if (e.type !== 'way' || !t.highway || !e.geometry || !e.nodes) continue;
+  if (TOWN.walkers?.test(t.name || '') && CLASS[t.highway]?.[0] > 3) t.highway = 'pedestrian';
   const cls = CLASS[t.highway.replace(/_link$/, '')];
   const pts = e.geometry.map(P);
   if (!cls) {
-    if (/^(pedestrian|footway|path|steps|cycleway|track)$/.test(t.highway) && !/^(sidewalk|crossing)$/.test(t.footway || '') && t.tunnel !== 'yes' && t.indoor !== 'yes')
+    if (/^(pedestrian|footway|path|steps|cycleway|track)$/.test(t.highway) && !overhead(t) && !/^(sidewalk|crossing)$/.test(t.footway || '') && t.tunnel !== 'yes' && t.indoor !== 'yes')
       peds.push({ pts, kind: t.highway, area: t.area === 'yes' && pts.length > 3, main: t.highway === 'pedestrian' || /asphalt|concrete|paving|paved/.test(t.surface || '') });
     continue;
   }
@@ -410,7 +450,7 @@ let eHash;
 const hashEdges = () => {
   eHash = new G.Hash(50);
   for (const e of edges)
-    for (let k = 1; k < e.pts.length; k++) {
+    for (let k = 1; !e.deck && k < e.pts.length; k++) {
       const [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k];
       eHash.insert(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), { e, k });
     }
@@ -442,6 +482,7 @@ const graph = (sides) => ({
 });
 let trams = null;
 const nav = lights({ els, nodes: gNodes, edges, P, nearestEdge, graph, log });
+const above = decks({ edges, H, log }); // nothing stands on these: from here on the hash does not know them
 hashEdges(); // some streets are in two now
 const { want: signposts, zebras } = signs({ els, nodes: gNodes, edges, P, nearestEdge, log });
 // the tram: where its tracks fit, and what waits for it
@@ -473,6 +514,41 @@ for (const el of els.values()) {
   if (!n) continue;
   seenAddr.add(key);
   addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(p[0] * 10), Math.round(p[1] * 10)]);
+}
+// Where nobody has mapped the numbers of a street, its houses are counted: odd ones on the left, even ones on the right, from the end nearest the middle of the town.
+if (TOWN.count) {
+  const mapped = new Set(addresses.map((a) => a[0])), rows = new Map();
+  for (const b of buildings) {
+    if (b.style === 3 || b.area < 40 || !inTown(b.cx, b.cz)) continue;
+    const n = nearestEdge(b.cx, b.cz, 30, (e) => e.main && e.cls < 6 && e.name && !mapped.has(e.name) && !TOWN.count.test(names[e.name][0]));
+    if (n) (rows.get(n.e.name) || rows.set(n.e.name, []).get(n.e.name)).push({ b, n });
+  }
+  for (const [si, row] of rows) {
+    const far = (r) => Math.hypot(r.n.x, r.n.z), from = row.reduce((a, r) => (far(r) < far(a) ? r : a)), to = row.reduce((a, r) => { const d = (q) => Math.hypot(q.n.x - from.n.x, q.n.z - from.n.z); return d(r) > d(a) ? r : a; });
+    const u = [to.n.x - from.n.x, to.n.z - from.n.z], next = [1, 2];
+    for (const { b, n } of row.sort((p, q) => (p.n.x - q.n.x) * u[0] + (p.n.z - q.n.z) * u[1])) {
+      const right = (b.cx - n.x) * -u[1] + (b.cz - n.z) * u[0] > 0 ? 1 : 0;
+      addresses.push([si, String(next[right]), Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(b.cx * 10), Math.round(b.cz * 10)]);
+      next[right] += 2;
+    }
+  }
+  log('addresses counted in', rows.size, 'streets without mapped numbers');
+}
+// Where hardly any house has its number in the data, they are counted out: from the end of the street that is nearer to the middle, odd on the left and even on the right.
+if (TOWN.counted) {
+  const rows = new Map();
+  for (const b of buildings) {
+    if (b.area < 60 || ![0, 1, 2].includes(b.style) || !inTown(b.cx, b.cz)) continue;
+    const n = nearestEdge(b.cx, b.cz, 32, (e) => e.main && e.cls < 6 && e.name);
+    if (n) rows.get(n.e.name)?.push({ b, n }) ?? rows.set(n.e.name, [{ b, n }]);
+  }
+  for (const [si, row] of rows) {
+    const from = row.reduce((a, r) => (Math.hypot(r.n.x, r.n.z) < Math.hypot(a.n.x, a.n.z) ? r : a)).n, last = [-1, 0];
+    for (const { b, n } of row.sort((p, q) => Math.hypot(p.n.x - from.x, p.n.z - from.z) - Math.hypot(q.n.x - from.x, q.n.z - from.z))) {
+      const right = (n.x - from.x) * (b.cz - n.z) - (n.z - from.z) * (b.cx - n.x) > 0 ? 1 : 0, num = String((last[right] += 2));
+      if (!seenAddr.has(si + '|' + num)) seenAddr.add(si + '|' + num), addresses.push([si, num, Math.round(n.x * 10), Math.round(n.z * 10), n.e.i, Math.round(b.cx * 10), Math.round(b.cz * 10)]);
+    }
+  }
 }
 const landmarks = [];
 const seenName = new Set();
@@ -530,13 +606,46 @@ for (const e of els.values()) {
   if (/^(park|garden|playground)$/.test(t.leisure) || /^(grass|village_green|recreation_ground|cemetery|meadow)$/.test(t.landuse)) kind = 1;
   if (/^(wood|scrub)$/.test(t.natural) || t.landuse === 'forest') kind = 2;
   if (/^(pitch)$/.test(t.leisure)) kind = 3;
-  if (t.natural === 'water') kind = 4;
-  if (t.natural === 'bare_rock') kind = 5;
+  if (t.natural === 'water' && !(t.name && (t.name === TOWN.water || t.name === TOWN.lake))) kind = 4; // those two are drawn as a sea is
+  if (t.natural === 'bare_rock' || (TOWN.sand && /^(beach|sand)$/.test(t.natural))) kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
+  if (TOWN.farms && t.landuse === 'farmland') kind = FIELD;
   if (!kind || t.building) continue;
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
-  for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
+  if (TOWN.paved?.test(t.name || '')) for (const r of rings) peds.push({ pts: r, kind: 'pedestrian', area: true, main: true }); // called a lawn or a park on the map, and paved
+  else for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind, few: e.id >= 9e12 }); // few trees on the land that tools/houses/volos.mjs found empty
 }
+// open ground that the map leaves blank
+for (const [ring, kind] of TOWN.green || []) parks.push({ ring, kind });
+// Outside the middle of a small town what nobody has built on is not paved: meadows and yards, in patches with round corners. MEADOW has grass, and only a tree here and there.
+if (TOWN.meadows) {
+  const D = 20, built = new G.Hash(40), strips = [], SC = 100, add = (x0, x1, z) => strips.push([[x0, z], [x1, z], [x1, z + D], [x0, z + D]].map(([x, y]) => ({ X: x * SC, Y: y * SC })));
+  for (const b of buildings) built.insert(...b.bb, b);
+  for (let z = G.Z0; z < G.Z0 + G.NCZ * G.CHUNK; z += D)
+    for (let x = G.X0, from = null; x <= G.X0 + G.NCX * G.CHUNK; x += D) {
+      const c = [x + D / 2, z + D / 2], free = drawn(...c) && TOWN.meadows(...c) && !sea?.at(...c) && !built.query(x - 5, z - 5, x + D + 5, z + D + 5).size;
+      if (free) from ??= x;
+      else if (from !== null) add(from, x, z), (from = null);
+    }
+  const { JoinType, EndType, PolyFillType, ClipType, PolyType } = ClipperLib, c = new ClipperLib.Clipper(), whole = new ClipperLib.Paths();
+  c.AddPaths(strips, PolyType.ptSubject, true), c.Execute(ClipType.ctUnion, whole, PolyFillType.pftNonZero, PolyFillType.pftNonZero);
+  const round = (paths, d) => { const o = new ClipperLib.ClipperOffset(2, 60), out = new ClipperLib.Paths(); o.AddPaths(paths, JoinType.jtRound, EndType.etClosedPolygon), o.Execute(out, d * SC); return out; };
+  // as squares of a chunk, so that a hole in one of them is cut open at the edge of its square
+  const soft = round(round(whole, -8), 8);
+  for (const k of part) {
+    const [i, j] = k.split('_').map(Number), x = G.X0 + i * G.CHUNK, z = G.Z0 + j * G.CHUNK;
+    const cut = (paths, x0, z0, q) => { const c = new ClipperLib.Clipper(), out = new ClipperLib.Paths(); c.AddPaths(paths, PolyType.ptSubject, true), c.AddPath([[x0, z0], [x0 + q, z0], [x0 + q, z0 + q], [x0, z0 + q]].map(([a, b]) => ({ X: a * SC, Y: b * SC })), PolyType.ptClip, true), c.Execute(ClipType.ctIntersection, out, PolyFillType.pftNonZero, PolyFillType.pftNonZero); return out; };
+    const here = cut(soft, x, z, G.CHUNK), q = G.CHUNK / 5;
+    for (let u = 0; u < 5; u++) for (let v = 0; v < 5; v++) {
+      for (const r of cut(here, x + u * q, z + v * q, q)) if (ClipperLib.Clipper.Area(r) > 30 * SC * SC) parks.push({ ring: r.map((p) => [p.X / SC, p.Y / SC]), kind: MEADOW });
+    }
+  }
+}
+// where the open ground of a town is grass: what of it is paved all the same
+const paved = TOWN.pavement && [...TOWN.pavement, ...[...els.values()].filter((e) => e.type === 'way' && e.geometry?.length > 3 && (e.tags?.amenity === 'parking' || e.tags?.place === 'square' || e.tags?.aeroway === 'apron')).map((e) => e.geometry.map(P))];
+if (TOWN.country) parks.push(...country(buildings));
+for (const ring of sea?.beaches || []) parks.push({ ring, kind: 5 }); // drawn like rock, which src/world/materials.js makes sand of
+for (const ring of TOWN.woods || []) parks.push({ ring, kind: 2 });
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';
@@ -544,9 +653,12 @@ for (const b of buildings) if (b.style === 0 && atRest(b.cx, b.cz)) (b.style = 1
 if (CITY.id === 'athens') peds.push({ pts: COURT, kind: 'pedestrian', area: true, main: true });
 const fences = walls({ parks, peds, edges, inside: insideBuilding, low: [...els.values()].filter((e) => e.type === 'way' && e.tags?.barrier === 'wall' && e.geometry).map((e) => e.geometry.map(P)), log });
 const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log });
-fences.push(...old.fences, ...(sea?.quay || []));
+const stream = river(TOWN.river, { els, P, edges, peds, inside: insideBuilding, buildings, H, log });
+fences.push(...old.fences, ...(sea?.quay || []), ...(stream?.fences || []));
 const trees = [];
-for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), TOWN.tree?.(...P(e), G.rnd(Number(e.id % 32749), 9)) ?? treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+for (const [x, z] of [...(stream?.trees || []), ...(TOWN.planes || [])]) if (!trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 6)) trees.push([x, z, PLANE]);
+trees.push(...(TOWN.trees || []));
 
 // Business signs, placed on the nearest wall.
 const pois = [];
@@ -570,7 +682,9 @@ if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(building
 modelled(els, buildings, { stitch, P, H, file: path.join(OUT, 'landmarks.json'), log });
 recognisable(buildings, { H, file: path.join(OUT, 'landmarks.json'), log });
 if (quick) process.exit(0);
-if (sea) fs.writeFileSync(path.join(OUT, 'sea.json'), JSON.stringify(sea.rings.map((r) => r.flatMap((p) => p.map((v) => Math.round(v * 10))))));
+if (sea) fs.writeFileSync(path.join(OUT, 'sea.json'), JSON.stringify(sea.file()));
+if (TOWN.decks) fs.writeFileSync(path.join(OUT, 'decks.json'), JSON.stringify(above));
+if (stream) fs.writeFileSync(path.join(OUT, 'river.json'), JSON.stringify(stream.file));
 if (old.lines.length) fs.writeFileSync(path.join(OUT, 'ramparts.json'), JSON.stringify(old.lines));
 fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, landmarks, famous, churches: churches(els, P) }));
 
@@ -612,12 +726,13 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
 // Land cover on the terrain grid, for ground seen from far away.
 {
   const cover = new Uint8Array(N);
-  for (const p of parks) {
+  if (paved) for (let j = 0; j < G.HNZ; j++) for (let i = 0; i < G.HNX; i++) { const x = G.X0 + i * G.CELL, z = G.Z0 + j * G.CELL; if (![...bHash.query(x - 9, z - 9, x + 9, z + 9)].length && !paved.some((p) => G.pointInRing(x, z, p))) cover[j * G.HNX + i] = 1; }
+  for (const p of TOWN.country ? [...parks].sort((a, b) => (b.kind === FIELD) - (a.kind === FIELD)) : parks) { // fields that country.mjs found lie under everything else
     const xs = p.ring.map((q) => q[0]), zs = p.ring.map((q) => q[1]);
     const i0 = Math.max(0, Math.ceil((Math.min(...xs) - G.X0) / G.CELL)), i1 = Math.min(G.HNX - 1, Math.floor((Math.max(...xs) - G.X0) / G.CELL));
     const j0 = Math.max(0, Math.ceil((Math.min(...zs) - G.Z0) / G.CELL)), j1 = Math.min(G.HNZ - 1, Math.floor((Math.max(...zs) - G.Z0) / G.CELL));
     for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind;
+      for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind === MEADOW || (p.kind === FIELD && TOWN.country) ? 1 : p.kind;
   }
   sea?.wet.forEach((w, k) => w && (cover[k] = 7));
   fs.writeFileSync(path.join(OUT, 'cover.bin'), cover);
@@ -629,20 +744,23 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
     const m = f.match(/^10_(\d+)_(\d+)\.png$/);
     if (m) z10.set(m[1] + '_' + m[2], pngjs.PNG.sync.read(fs.readFileSync(path.join(RAW, 'dem', f))));
   }
-  const n = 121, step = 500, half = ((n - 1) / 2) * step;
-  const far = new Int16Array(n * n);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const lon = G.toLon(i * step - half), lat = G.toLat(j * step - half);
-      const k = 256 * 1024, r = (lat * Math.PI) / 180;
-      const px = Math.floor(((lon + 180) / 360) * k), py = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k);
-      const t = z10.get((px >> 8) + '_' + (py >> 8));
-      if (!t) continue;
-      const o = ((py & 255) * 256 + (px & 255)) * 4;
-      const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
-      far[j * n + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h)); // anything higher is a data void
-    }
-  fs.writeFileSync(path.join(OUT, 'backdrop.bin'), Buffer.from(far.buffer));
+  const grid = (x0, z0, step, nx, nz) => {
+    const far = new Int16Array(nx * nz);
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const lon = G.toLon(x0 + i * step), lat = G.toLat(z0 + j * step);
+        const k = 256 * 1024, r = (lat * Math.PI) / 180;
+        const px = Math.floor(((lon + 180) / 360) * k), py = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k);
+        const t = z10.get((px >> 8) + '_' + (py >> 8));
+        if (!t) continue;
+        const o = ((py & 255) * 256 + (px & 255)) * 4;
+        const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
+        far[j * nx + i] = h > CITY.peak ? 0 : TOWN.lake ? (sea?.at(x0 + i * step, z0 + j * step) ? 0 : Math.max(1, Math.round(h - LEVEL))) : Math.max(-5, Math.round(h - LEVEL)); // anything higher is a data void; up in the mountains only the lake is water
+      }
+    return Buffer.from(far.buffer);
+  };
+  fs.writeFileSync(path.join(OUT, 'backdrop.bin'), grid(-30000, -30000, 500, 121, 121));
+  if (CITY.range) fs.writeFileSync(path.join(OUT, 'range.bin'), grid(CITY.range.x, CITY.range.z, CITY.range.step, CITY.range.nx, CITY.range.nz));
 }
 
 // ---------------------------------------------------------------- chunks (parallel)
@@ -660,6 +778,7 @@ const bin = (x0, z0, x1, z1, field, v) => {
 };
 const bbOf = (pts) => pts.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
 for (const e of edges) {
+  if (e.deck) continue;
   // Clear distance needed at each end so markings and parking stop before the junction.
   const trim = (n) => {
     if (n.deg < 3) return n.sig ? 6 : 0;
@@ -679,7 +798,7 @@ for (const p of parks) bin(...bbOf(p.ring), 'parks', p);
 for (const p of trees) bin(p[0], p[1], p[0], p[1], 'trees', p);
 for (const f of fences) bin(Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]), 'fences', f);
 for (const p of pois) bin(p.x, p.z, p.x, p.z, 'pois', p);
-for (const p of signposts) bin(p.x, p.z, p.x, p.z, 'signposts', p);
+for (const p of signposts) if (!above.some((d) => d.pts.some((v, k) => k % 3 === 0 && Math.hypot(v / 10 - p.x, d.pts[k + 2] / 10 - p.z) < d.hw + 3))) bin(p.x, p.z, p.x, p.z, 'signposts', p);
 for (const p of zebras) bin(p.x, p.z, p.x, p.z, 'crossings', p);
 gNodes.forEach((n, id) => {
   if (n.deg < 3) return;
@@ -711,6 +830,7 @@ const byLight = new Map();
 nav.stops.forEach((s) => byLight.has(s.cl) ? byLight.get(s.cl).push(s) : byLight.set(s.cl, [s]));
 const placed = [], tracks = (trams?.strips || []).map((ring) => ({ rings: [ring], bb: bbOf(ring) })); // no post may stand on the tracks of the tram
 for (const t of tracks) bin(...t.bb, 'clear', t);
+for (const ring of TOWN.open || []) bin(...bbOf(ring), 'clear', { rings: [ring], bb: bbOf(ring) });
 await share([...byLight.values()], (list) => {
   const stops = list.map((s) => {
     const e = edges[s.e.i], pts = s.way.flatMap(([q, d], k) => (d > 0 ? edges[q.i].pts : edges[q.i].pts.slice().reverse()).slice(k ? 1 : 0)), n = nav.nodes[s.node];
@@ -768,7 +888,12 @@ if (sea) for (const c of bins.values()) {
   const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK;
   c.sea = sea.part(x - M, z - M, x + G.CHUNK + M, z + G.CHUNK + M).map((r) => r.map((p) => [p.X / 100, p.Y / 100]));
 }
-const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
+if (stream) for (const c of bins.values()) {
+  const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK;
+  c.sea.push(...stream.part(x - M, z - M, x + G.CHUNK + M, z + G.CHUNK + M));
+}
+if (paved) for (const c of bins.values()) { const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK; c.paved = paved.filter((r) => { const b = bbOf(r); return b[0] < x + G.CHUNK && b[2] > x && b[1] < z + G.CHUNK && b[3] > z; }); }
+const jobs = [...bins.values()].filter((c) => (c.edges.length || c.buildings.length) && (!TOWN.edge || part.has(c.i + '_' + c.j)));
 const total = jobs.length;
 const index = [];
 const stats = {}, paths = edges.map(() => null);

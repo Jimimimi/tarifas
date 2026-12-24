@@ -40,7 +40,7 @@ function wrongKey({ error, why }) {
 }
 
 document.documentElement.style.setProperty('--town', `url(/icons/${CITY.id}.svg)`); // for .town in style.css
-const LOADS = (was) => (was ? 'Φορτώνει' : `Φορτώνει ${CITY.the}`); // next to the button for a new game there is less room
+const LOADS = (was) => (was ? 'Φορτώνει' : `${/^(τα|οι) /.test(CITY.the) ? 'Φορτώνουν' : 'Φορτώνει'} ${CITY.the}`); // next to the button for a new game there is less room
 
 export class Hud {
   constructor(root) {
@@ -56,7 +56,7 @@ export class Hud {
     this.hp = el('div', 'allkeys', keyList());
     this.kb.firstChild.onclick = () => (this.kb.firstChild.blur(), this.help());
     this.hp.onclick = () => this.help(false);
-    this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>');
+    this.credit = el('div', 'credit', 'Χάρτης © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>' + (CITY.credit ? ', <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps, Microsoft</a>' : ''));
     this.jb = el('div', 'job'); // the passenger's note: where to, and the button for the lost
     this.ar = el('div', 'arrow', '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5 93 51H67V95H33V51H7Z"/></svg>');
     this.note = el('button', 'note');
@@ -667,6 +667,13 @@ export class PaperMap {
     g.lineWidth = 1.5;
     g.stroke();
     g.setLineDash([]);
+    if (this.nav.calm) {
+      // the car-free centre, see bicycle/plan.js
+      g.beginPath();
+      this.nav.calm.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+      g.fillStyle = '#dfe8c4';
+      g.fill();
+    }
     g.lineJoin = g.lineCap = 'round';
     const max = k > 0.55 ? 6 : k > 0.17 ? 5 : 4;
     const seen = (e) => e.pts.some(([a, b]) => X(a) > -80 && X(a) < W + 80 && Z(b) > -80 && Z(b) < H + 80);
@@ -678,7 +685,7 @@ export class PaperMap {
         g.beginPath();
         e.pts.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
         g.lineWidth = width(e) + (pass ? 0 : 1.6);
-        g.strokeStyle = pass ? ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
+        g.strokeStyle = pass ? (e.calm && [, '#e9dcc0', '#c4553a', '#5b6b78'][e.calm]) || ['#e2934a', '#eeb055', '#f5d27a', '#fffbe9', '#cfc4a8', '#d8cfb8', '#ddd5c0'][e.cls] : '#a58e63';
         g.stroke();
       }
     // closed streets, as they are on a real one: red and white, with the reason
@@ -734,6 +741,13 @@ export class PaperMap {
       g.restore();
     }
     for (const { mid, title } of this.nav.shut.on) this.label(g, title, X(mid.x), Z(mid.z) - 24, '#b3261e');
+    if (this.way) {
+      g.beginPath();
+      this.way.forEach(([a, b], i) => (i ? g.lineTo(X(a), Z(b)) : g.moveTo(X(a), Z(b))));
+      g.strokeStyle = '#1d3fae';
+      g.lineWidth = 4;
+      g.stroke();
+    }
     if (this.mark) {
       // the passenger circles the place in pen
       const a = X(this.mark.x), b = Z(this.mark.z);
@@ -791,7 +805,7 @@ export class PaperMap {
     g.fillStyle = 'rgba(61,52,35,.7)';
     g.textAlign = 'left';
     g.font = '500 12px "Avenir Next", "Helvetica Neue", Arial, sans-serif';
-    g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors`, 16, H - 16);
+    g.fillText(`Σύρετε για να μετακινηθείτε, ${document.body.classList.contains('touch') ? 'δύο δάχτυλα' : 'ροδέλα'} για μεγέθυνση. Ο βορράς είναι πάνω. © OpenStreetMap contributors${CITY.credit ? ', Overture Maps, Microsoft' : ''}`, 16, H - 16);
     // the map stays as it is until it is moved; the cabs on top of it do not
     const { paper } = (this.paper ??= document.createElement('canvas'), this);
     paper.width = this.c.width;

@@ -11,10 +11,20 @@ import { NEW } from '../look.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
+import { finer } from './olympus.js';
 import { mirrored } from './round.js';
+import { kerb } from './kerb.js';
+import { Decks } from './decks.js';
 
 /** What towers over the houses is there however far away. */
-const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/ });
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, patras: /^(Γέφυρα Ρίου - Αντιρρίου|Άγιος Ανδρέας)$/, heraklion: /^(Άγιος Μηνάς|Παγκρήτιο Στάδιο)$/, larissa: /^(Άγιος Αχίλλιος|AEL FC Arena)$/, volos: /^(Πανθεσσαλικό Στάδιο|Άγιος Νικόλαος)$/, ioannina: /^(Τζαμί Ασλάν Πασά|Φετιχιέ Τζαμί)$/, chalcis: /^Καράμπαμπα/, serres: /^(Πύργος του Ορέστη|Παμμέγιστοι Ταξιάρχες)$/, trikala: /^(Ρολόι|Κουρσούμ Τζαμί)$/, alexandroupoli: /^(Φάρος|Άγιος Νικόλαος)$/, xanthi: /^Μονή (Αρχαγγελιωτίσσης|Ταξιαρχών)$/, kalamata: /^(Υπαπαντή|Ευαγγελίστρια)$/, katerini: /^Θεία Ανάληψη$/, agrinio: /^(Άγιος Χριστόφορος|Άγιος Δημήτριος)$/, rhodes: /^(Παλάτι του Μεγάλου Μαγίστρου|Φρούριο Αγίου Νικολάου|Ευαγγελισμός)$/, chania: /^Φάρος$/, kavala: /^(Καμάρες Καβάλας|Φρούριο Καβάλας)$/, komotini: /^(Ρολόι|Γενί Τζαμί|Εσκί Τζαμί|Το Σπαθί)$/, lamia: /^(Στρατώνες|Πύλη του Κάστρου)$/ });
+// the ground far away where nothing is mapped, then plain, foothills, mountains and the highest of them: dry in Attica, green on Pelion, meadows and grey limestone
+// in Epirus, olives in Messinia up to the rocks of Taygetos
+const [LAND, ...FAR] = here({
+  volos: [0x8d8678, 0x8c8a68, 0x66704a, 0x57653f, 0x57653f],
+  ioannina: [0x7b8056, 0x77804f, 0x5f6a44, 0x6a6f55, 0x807d72],
+  kalamata: [0x6f6d4c, 0x5f653d, 0x4d5936, 0x6a675a, 0x6a675a],
+}) ?? [0x8d8678, 0x9a9384, 0x7d7b5c, 0x77705f, 0x77705f];
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
@@ -54,8 +64,9 @@ export class City {
     ]);
     this.grid = Float32Array.from(new Int16Array(hb), (h) => h / 10);
     this.H = makeHeight(this.grid);
+    this.decks = CITY.decks ? new Decks(await get('decks.json', 'json'), this.H) : null;
     this.exists = new Set(index.map(([i, j]) => i + '_' + j));
-    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares };
+    this.first = { type: 'init', height: hb, look: NEW, squares: this.q.squares, calm: !!this.extra };
     this.workers = [];
     for (let k = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 4)); k--; ) this.hire();
     this.addTerrain(new Uint8Array(cover));
@@ -105,8 +116,16 @@ export class City {
     else this.ready.push(m);
   }
 
-  normal(x, z, out) {
-    const e = CELL / 2, H = this.H;
+  /** The height of the pavement there. */
+  walk(x, z) {
+    return this.H(x, z) + kerb(x, z);
+  }
+  /** The height under o, who may be up on a bridge. */
+  stand(o, x = o.x, z = o.z) {
+    return this.decks ? this.decks.height(o.aloft, x, z) : this.H(x, z);
+  }
+  normal(x, z, out, up = false) {
+    const e = CELL / 2, H = up && this.decks ? (x, z) => this.decks.height(true, x, z) : this.H;
     return out.set(H(x - e, z) - H(x + e, z), CELL, H(x, z - e) - H(x, z + e)).normalize();
   }
 
@@ -114,7 +133,7 @@ export class City {
   addTerrain(cover) {
     const n = HNX * HNZ;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 7: 0x16353f };
+    const pal = { 0: LAND, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 7: 0x16353f, 8: 0x75784f };
     const c = new THREE.Color(), shore = (k, i, j) => (i && cover[k - 1] === 7) || (i < HNX - 1 && cover[k + 1] === 7) || (j && cover[k - HNX] === 7) || (j < HNZ - 1 && cover[k + HNX] === 7);
     for (let j = 0, k = 0; j < HNZ; j++)
       for (let i = 0; i < HNX; i++, k++) {
@@ -165,18 +184,25 @@ export class City {
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3);
     const c = new THREE.Color();
     const x1 = X0 + NCX * CHUNK, z1 = Z0 + NCZ * CHUNK;
+    /** The lowest ground around a point well inside the map: a gorge between two hills lies deeper than a straight line from one to the other. */
+    const lowest = (x, z) => {
+      let y = this.H(x, z) - 35;
+      if (x > X0 + 400 && x < x1 - 400 && z > Z0 + 400 && z < z1 - 400) for (let u = -step; u <= step; u += 100) for (let v = -step; v <= step; v += 100) y = Math.min(y, this.H(x + u, z + v));
+      return y - 10;
+    };
     for (let j = 0, k = 0; j < n; j++)
       for (let i = 0; i < n; i++, k++) {
         const x = i * step - half, z = j * step - half;
         const inside = x > X0 - 200 && x < x1 + 200 && z > Z0 - 200 && z < z1 + 200;
-        const y = inside ? this.H(x, z) - 45 : h[k];
+        const y = inside ? lowest(x, z) : h[k];
         pos.set([x, h[k] <= 0 && !inside ? -2 : y, z], k * 3);
-        c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? 0x9a9384 : h[k] < 420 ? 0x7d7b5c : 0x77705f).toArray(col, k * 3);
+        c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? FAR[0] : h[k] < 420 ? FAR[1] : h[k] < 900 ? FAR[2] : FAR[3]).toArray(col, k * 3);
       }
-    const idx = [];
+    const idx = []; // where there is a finer grid this one has a hole
     for (let j = 0; j < n - 1; j++)
       for (let i = 0; i < n - 1; i++) {
         const a = j * n + i;
+        if (CITY.range && finer(i * step - half, j * step - half)) continue;
         idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
       }
     const g = new THREE.BufferGeometry();
@@ -263,7 +289,7 @@ export class City {
     if (!w || w.asked.size >= w.most) return false;
     w.asked.set(type + i + '_' + j, { i, j, type, c });
     c[type] = 'loading';
-    w.say({ type, i, j });
+    w.say({ type, i, j, more: this.extra?.(i, j) }); // extra: what a mode adds to a piece of the map, see bicycle/
     return true;
   }
 
@@ -336,6 +362,7 @@ export class City {
       g.setAttribute('normal', attr(r.surf.nrm, 4, true));
       g.setAttribute('layer', attr(r.surf.lay, 1));
       if (NEW) g.setAttribute('turn', attr(r.surf.turn, 1, true)), ambient.put(i, j, r.rast);
+      if (r.surf.calm) g.setAttribute('calm', attr(r.surf.calm, 1));
       g.setIndex(attr(r.surf.idx, 1));
       mirrored(mk(g, this.m.ground, false));
       if (r.marks.idx.length) {

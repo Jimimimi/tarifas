@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { Better } from './better.js';
 import { Car, TUNES } from './drive.js';
 
-const FLAT = { H: () => 0, rocks: null, around: () => [] }, NONE = { gas: 0, brake: 0, steer: 0 };
+const FLAT = { H: () => 0, stand: () => 0, rocks: null, around: () => [] }, NONE = { gas: 0, brake: 0, steer: 0 };
 const road = (tune) => Object.assign(new Car(FLAT, null), { tune: TUNES[tune] });
 /** What a cab does on an empty road. */
 function drive(tune, wet = 0) {

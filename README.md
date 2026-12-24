@@ -1,6 +1,6 @@
 # Ταρίφας
 
-A game about driving a cab in Athens or Thessaloniki, on the real map of the city. Half of it is driving, half is telling passengers stories that never happened.
+A game about driving a cab in Athens, Thessaloniki or one of 18 other Greek cities, on the real map of the city. Half of it is driving, half is telling passengers stories that never happened.
 
     npm install
     npm run dev        # http://localhost:5180, and http://localhost:5180/admin
@@ -18,12 +18,13 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 
 - `src/` the game itself, plain JavaScript and three.js. `src/main.js` starts it.
 - `src/delivery/` the other job: food on a scooter, at `/?delivery` or from the menu, in the same city and with the same purse. `choice.js` lists the ways to get about, `bike.js` is how it rides, `orders.js` the work. To the city it is a cab with one more flag (`FLAG.scooter`).
+- `src/bicycle/` a third way to get about, at `/?bicycle` or from the menu: a bicycle, in a centre of Athens that is closed to private cars. It is a thought experiment on top of today's map, so one rides alone and not in the shared city. `plan.js` says what each street becomes (for walking, for bicycles, or for buses and bicycles), `sights.js` where one can ride to and what one hears there, and `zone.js` where the area ends: change the corners in `tools/car-free.mjs` and run `node tools/car-free.mjs`.
 - `app/(game)` the page it runs in, `app/admin` the city's licences, questions, stories, statistics, keys for friends, and the adverts in the bus shelters and on the cars' radios, `app/(text)/aporrito` what is kept and how to delete it, `app/(text)/oroi` what one gets for their money.
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up, `app/spoken` the recordings of the new ones. `app/posters` which adverts hang, and the uploaded pictures. `app/onair` the recordings of the radio's adverts.
 - `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `ads.ts` the adverts in the shelters and `radio.ts` those on the radio, `pay.ts` buying a code for 24 or 48 hours, `talk/` the voices and Claude, `news.ts` what passengers say about today's news, `spoken.ts` the recordings of that and of the questions from `/admin`, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
 - `tools/cities.mjs` says which cities there are. What differs from one to the other stands where it is used, as `here({ athens: ..., thessaloniki: ... })`. `docs/cities.md` says how a city is made. The menu switches between them, and so does `?city=thessaloniki`.
-- `public/map` (Athens), `public/map-thessaloniki`, `public/photo`, `public/voices` and `public/icons/{athens,thessaloniki}.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
+- `public/map` (Athens), `public/map-<city>` for each of the others, `public/photo`, `public/voices` and the small maps in `public/icons/<city>.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 - The bus stops are the ones of OpenStreetMap (`data/raw/stops.json`, from `npm run fetch`). `tools/stops.mjs` finds each its place on the pavement, `src/world/stops.js` draws it, `src/world/posters.js` has the game's adverts and the rules for which hangs where.
 
 ## What it costs

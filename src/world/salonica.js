@@ -9,11 +9,11 @@ import { Kit } from './syntagma.js';
 const MARBLE = 0xe4dfd2, PALE = 0xf0ece2, BRONZE = 0x45443a, DARK = 0x5a4a36, STEEL = 0x9aa3aa, SHINE = 0xc79a4e;
 
 /** A place to stand: metres ahead, up and to the right of (x, z) for one who looks towards yaw (0 is east, a quarter turn north), all of it k times as big. */
-const place = (x, y, z, yaw, k = 1) => new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(k, k, k)).setPosition(x, y, z);
-const inside = (m, x, y, z, roll) => m.clone().multiply(new THREE.Matrix4().makeRotationZ(roll).setPosition(x, y, z));
+export const place = (x, y, z, yaw, k = 1) => new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(k, k, k)).setPosition(x, y, z);
+export const inside = (m, x, y, z, roll) => m.clone().multiply(new THREE.Matrix4().makeRotationZ(roll).setPosition(x, y, z));
 
 /** Someone upright, life size, looking along +x. arms: where the left (z < 0) and the right hand are. */
-function standing(k, m, col, { arms, coat = 0 }) {
+export function standing(k, m, col, { arms, coat = 0 }) {
   for (const s of [-1, 1]) {
     k.tube([0.02, 0.06, s * 0.1], [0, 0.95, s * 0.09], 0.065, 0.1, col, m), k.ball(0.09, 0.05, s * 0.1, 0.15, 0.05, 0.06, col, m);
     const hand = arms[s < 0 ? 0 : 1], elbow = [hand[0] * 0.4 - 0.05, (hand[1] + 1.4) / 2 - 0.08, s * 0.3];
@@ -25,7 +25,7 @@ function standing(k, m, col, { arms, coat = 0 }) {
 }
 
 /** A horse on its hind legs with its rider, looking along +x; the hind hooves stand at the middle. */
-function rider(k, m, col) {
+export function rider(k, m, col) {
   const h = inside(m, 0, 0, 0, 0), up = inside(m, 0.05, 1.05, 0, 0.5); // the body is lifted, the hind legs are not
   for (const s of [-1, 1]) {
     k.tube([-0.05, 0, s * 0.2], [-0.32, 0.5, s * 0.2], 0.06, 0.06, col, h), k.tube([-0.32, 0.5, s * 0.2], [0.02, 0.98, s * 0.18], 0.07, 0.17, col, h), k.ball(0, 0.05, s * 0.2, 0.1, 0.06, 0.07, col, h);

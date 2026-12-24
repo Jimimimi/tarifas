@@ -3,6 +3,9 @@ import { U } from './materials.js';
 import { NEW } from '../look.js';
 import { EYES } from '../picture/quad.js';
 import { cloudPhoto } from './photo.js';
+import { here } from '../../tools/cities.mjs';
+
+const AIR = here({ ioannina: 0.35 }) ?? 1; // how thick it is: up at 480 metres one sees the mountains across the lake
 
 const c = (h) => new THREE.Color(h);
 // sun elevation (deg): zenith, horizon, sun colour, sun strength, ambient, exposure
@@ -149,8 +152,8 @@ export class Sky {
     fog.color.copy(u.horizon.value).lerp(u.zenith.value, 0.25);
     const lum = fog.color.r * 0.3 + fog.color.g * 0.5 + fog.color.b * 0.2;
     fog.color.lerp(this.tmp.a.setRGB(0.74, 0.78, 0.84).multiplyScalar(lum * 0.92), cover);
-    fog.density = 0.00013 + 0.0011 * cover * cover;
-    this.haze = (0.00016 + 0.0003 * (1 - THREE.MathUtils.smoothstep(elev, 4, 30))) * (1 - 0.4 * cover);
+    fog.density = 0.00013 * AIR + 0.0011 * cover * cover;
+    this.haze = AIR * (0.00016 + 0.0003 * (1 - THREE.MathUtils.smoothstep(elev, 4, 30))) * (1 - 0.4 * cover);
     this.exposure = lerp(6) * (1 + 0.62 * day) * (1 + 0.1 * cover);
     this.renderer.toneMappingExposure = this.exposure;
     if (Math.abs(elev - this.lastElev) > Math.max(1.2, Math.abs(elev) / 10) || // high up, or deep in the night, it changes little

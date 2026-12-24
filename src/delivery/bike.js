@@ -2,11 +2,14 @@
 // It turns by leaning, gets away from the lights before any car, fits between two of them, and falls over.
 import * as THREE from 'three';
 import { Car } from '../cab/drive.js';
+import { kerb } from '../world/kerb.js';
+import { MOTO } from '../game/flow.js';
 import { SCOOTER } from './look.js';
 
 const G = 9.81, WHEELBASE = 1.45, clamp = THREE.MathUtils.clamp;
-const PULL = 5, POWER = 60, TOP = 33; // m/s² from a standstill, m²/s³ further up, and m/s
-const BRAKES = 8, FEET = 1.3; // m/s², and how fast one can push it backwards
+/** What it can do. pull and power: m/s² from a standstill, m²/s³ further up. top: m/s. air and roll: what holds it back, by the square of the speed and always. brakes: m/s². quick: how fast it tips into a bend. Another two-wheeler has its own, see bicycle/velo.js. */
+const ABLE = { pull: 5, power: 60, top: 33, air: 0.0021, rub: 0.2, brakes: 8, quick: 6 };
+const FEET = 1.3; // m/s: how fast one can push it backwards
 const LEAN = 7.4; // m/s² sideways with the bars all the way over: 37 degrees
 const LOCK = 0.62; // radians the bars turn at walking pace
 const HARD = 6.5; // m/s into something that throws the rider off
@@ -24,6 +27,7 @@ export class Bike extends Car {
   constructor(city, nav) {
     super(city, nav);
     this.outside = OUTSIDE;
+    this.able = ABLE;
     this.len = 2;
     this.hw = 0.36;
     this.body = { r: 0.36, at: [0.62, 0, -0.62] };
@@ -52,14 +56,14 @@ export class Bike extends Car {
   }
 
   step(dt, input, wet, movers) {
-    const c = Math.cos(this.h), s = Math.sin(this.h), grip = (0.94 - 0.36 * wet) * G, speed = Math.abs(this.v), lies = this.down > 0;
+    const c = Math.cos(this.h), s = Math.sin(this.h), grip = (0.94 - 0.36 * wet) * G, speed = Math.abs(this.v), lies = this.down > 0, { able } = this;
     this.bar += clamp(input.steer - this.bar, -5 * dt, 5 * dt);
 
-    const grade = (this.city.H(this.x + c, this.z + s) - this.city.H(this.x - c, this.z - s)) / 2;
-    let a = -G * grade * 0.7 - 0.0021 * this.v * speed - Math.sign(this.v) * 0.2, brake = 0;
-    if (input.gas > 0 && this.v < TOP) a += input.gas * Math.min(PULL, POWER / (speed + 3));
+    const grade = (this.city.stand(this, this.x + c, this.z + s) - this.city.stand(this, this.x - c, this.z - s)) / 2;
+    let a = -G * grade * 0.7 - able.air * this.v * speed - Math.sign(this.v) * able.rub, brake = 0;
+    if (input.gas > 0 && this.v < able.top) a += input.gas * Math.min(able.pull, able.power / (speed + 3));
     if (input.brake > 0) {
-      if (this.v > 0.4) (brake = input.brake * Math.min(BRAKES, grip * 0.92)), (this.hold = 0.8);
+      if (this.v > 0.4) (brake = input.brake * Math.min(able.brakes, grip * 0.92)), (this.hold = 0.8);
       else if (input.stay || (this.hold -= dt) > 0) brake = 6;
       else if (this.v > -FEET) a -= input.brake * 1.6;
     } else this.hold = 0;
@@ -77,7 +81,7 @@ export class Bike extends Car {
     // at walking pace the bars turn it, above that the lean does
     const most = Math.min((speed * Math.tan(LOCK)) / WHEELBASE, LEAN / Math.max(speed, 1));
     const want = lies ? 0 : this.bar * most * Math.sign(this.v);
-    this.yaw += (want - this.yaw) * Math.min(1, (dt * 6) / (1 + speed * 0.04)); // it takes a moment to tip it over
+    this.yaw += (want - this.yaw) * Math.min(1, (dt * able.quick) / (1 + speed * 0.04)); // it takes a moment to tip it over
     const sideways = this.yaw * this.v, used = Math.hypot(sideways, this.v > 1 ? brake : 0) / grip;
     this.loose = lies || speed < 5 ? 0 : clamp(this.loose + (used > 1.1 ? used - 0.9 : -2) * dt * 2, 0, 1);
     if (this.loose > LOST) this.fall();
@@ -93,6 +97,7 @@ export class Bike extends Car {
     this.lateral += (clamp(sideways, -12, 12) - this.lateral) * Math.min(1, dt * 9);
     this.roll += ((lies ? this.over * 1.2 : Math.atan(sideways / G)) - this.roll) * Math.min(1, dt * (lies ? 6 : 8));
 
+    this.city.decks?.follow(this);
     this.collide(movers);
 
     // no gears: the engine jumps to where it pulls best and the belt does the rest
@@ -101,8 +106,8 @@ export class Bike extends Car {
   }
 
   settle(dt) {
-    const c = Math.cos(this.h), s = Math.sin(this.h), v = Math.abs(this.v), H = (f, r) => this.city.H(this.x + c * f - s * r, this.z + s * f + c * r), L = this.lean;
-    const lift = this.nav?.offRoad(this.x, this.z) ? 0.14 : 0;
+    const c = Math.cos(this.h), s = Math.sin(this.h), v = Math.abs(this.v), H = (f, r) => this.city.stand(this, this.x + c * f - s * r, this.z + s * f + c * r), L = this.lean;
+    const lift = this.nav?.offRoad(this.x, this.z) ? kerb(this.x, this.z) : 0;
     if (Math.abs(lift - this.lift) > 0.1 && v > 1) {
       L.vy += (lift > this.lift ? 1 : -0.7) * Math.min(1.6, v * 0.16);
       L.vp += (lift > this.lift ? 0.6 : -0.6) * Math.min(1, v * 0.12);

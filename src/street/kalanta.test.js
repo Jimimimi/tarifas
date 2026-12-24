@@ -16,7 +16,7 @@ function street(clear = () => true) {
   const car = { ...CAB }, H = () => 0;
   const g = {
     car, scene: new THREE.Scene(), clock: { now: Date.UTC(2026, 11, 24, 12), hour: 12 }, vehicles: { blobMat: new THREE.MeshBasicMaterial() },
-    city: { H, normal: (x, z, n) => n.set(0, 1, 0), dressing: { glows: [] }, version: 1, chunks: new Map(), around: () => [] },
+    city: { H, walk: (x, z) => H(x, z) + 0.14, normal: (x, z, n) => n.set(0, 1, 0), dressing: { glows: [] }, version: 1, chunks: new Map(), around: () => [] },
     nav: { edges: [], names: [], nearest: nothing, offRoad: (x, z) => { const [, v] = beside(car, [x, z]); return v > 2 || v < -5; } }, traffic: { cars: [] }, others: { solid: [] }, people: { actors: [], walkers: [] },
     fares: { state: 'free', hush: 0, talk: {} }, hud: { choices() {}, subtitle() {} }, sound: { say() {} }, record: { note() {} },
   };

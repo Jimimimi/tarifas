@@ -20,7 +20,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** People around a cab that stands by the road, with a tree every eight metres. each(person, before, dt): every one, in every picture. */
 function crowd(x, z, { count = 60, secs = 40, dt = 1 / 30, rain = 0 }, each) {
   const at = nav.nearest(x, z, 300, (e) => e.main && e.cls < 4), me = { x: at.x, z: at.z, h: 0, v: 0, len: 4.4, hw: 0.9 }, solid = [], done = new Set();
-  const P = new People({ add() {} }, { lit: (n, m) => m }, { H: () => 0, around: () => [{ solid }] }, nav, count), was = new Map();
+  const P = new People({ add() {} }, { lit: (n, m) => m }, { H: () => 0, walk: () => 0, around: () => [{ solid }] }, nav, count), was = new Map();
   P.traffic = { time: 0, cars: [], cabs: [] };
   for (const { e } of nav.hash.query(at.x - 210, at.z - 210, at.x + 210, at.z + 210)) {
     if (e.cls > 4 || done.has(e)) continue;

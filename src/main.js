@@ -10,9 +10,29 @@ import { addLandmarks } from './world/landmarks.js';
 import { addMonuments, addSolid } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
 import { dressOmonoia } from './world/omonoia.js';
+import { dressIoannina } from './world/ioannina.js';
 import { addRamparts } from './world/ramparts.js';
-import { addSea } from './world/sea.js';
+import { addSea, flow } from './world/sea.js';
+import { dressLarissa } from './world/larissa.js';
+import { dressChalcis } from './world/chalcis.js';
+import { dressAlexandroupoli } from './world/alexandroupoli.js';
+import { dressKalamata } from './world/kalamata.js';
+import { dressKaterini } from './world/katerini.js';
+import { addOlympus } from './world/olympus.js';
+import { dressRhodes } from './world/rhodes.js';
+import { dressCanea } from './world/canea.js';
+import { dressKomotini } from './world/komotini.js';
 import { dressSalonica } from './world/salonica.js';
+import { dressPatras } from './world/patras.js';
+import { dressCandia } from './world/candia.js';
+import { dressVolos } from './world/volos.js';
+import { dressSerres } from './world/serres.js';
+import { addRiver } from './world/river.js';
+import { OWN, dressTrikala } from './world/trikala.js';
+import { dressXanthi } from './world/xanthi.js';
+import { dressAgrinio } from './world/agrinio.js';
+import { dressKavala } from './world/kavala.js';
+import { dressLamia } from './world/lamia.js';
 import { addMetro } from './world/metro.js';
 import { Trams } from './actors/trams.js';
 import { View } from './view.js';
@@ -45,7 +65,7 @@ import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
 import { Bike } from './delivery/bike.js';
 import { Cockpit, EYE as RIDER, REAR as BEHIND } from './delivery/cockpit.js';
-import { riding } from './delivery/choice.js';
+import { cycling, riding } from './delivery/choice.js';
 import { menu as riderMenu } from './delivery/menu.js';
 import { Orders } from './delivery/orders.js';
 import { Phone } from './delivery/phone.js';
@@ -54,16 +74,18 @@ import { Better } from './cab/better.js';
 
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
-const RIDER_MODE = riding(); // food on a scooter instead of people in a cab: src/delivery
-const ALONE = DEBUG && params.has('alone'); // for tests: no city server, no other players
+const RIDER_MODE = riding() && !cycling(); // food on a scooter instead of people in a cab: src/delivery
+const bicycle = cycling() && (await import('./bicycle/index.js')); // a centre without cars: src/bicycle
+const ALONE = !!bicycle || (DEBUG && params.has('alone')); // for tests: no city server, no other players. The city's own streets have cars in them, so on the bicycle one is by oneself
 const DATE = (DEBUG && Date.parse(params.get('date') + '+02:00')) || undefined; // for tests, with ?alone: ?date=2026-12-31T23:59:40
 const Q = LEVELS[LEVEL];
 
 const stats = { ms: 16 }, record = new Record(stats); // first of all, so that it hears of it when the rest does not start
 const root = document.getElementById('ui');
 const hud = new Hud(root);
-const was = RIDER_MODE ? null : recall(); // the shift to go back to, if there is one
-if (RIDER_MODE) riderMenu(hud, root, () => enter());
+const was = RIDER_MODE || bicycle ? null : recall(); // the shift to go back to, if there is one
+if (bicycle) bicycle.menu(hud, root, () => enter());
+else if (RIDER_MODE) riderMenu(hud, root, () => enter());
 else hud.menu((again) => enter(again), was);
 // what the menu says depends on whether they will talk, and the city takes a while to load. Whoever brings a pass will, and hands it in after that
 if (/[?&](k|pay|code)=/.test(location.search)) hud.talks({ think: true });
@@ -108,20 +130,22 @@ renderer.info.autoReset = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 40000);
-const mats = await got(makeMaterials(scene, camera, Q.shadow));
+const mats = await got(makeMaterials(scene, camera, Q.shadow, !!bicycle));
 const view = new View(renderer, scene, camera, Q, mats.csm);
 if (view.eyes) view.eyes.onBlind = () => record.fault('picture', 'not a number'); // one such dot spreads, and the picture stays black
 const sky = new Sky(renderer, scene, mats.csm);
 view.sky = sky;
 const phone = RIDER_MODE && new Phone();
-const cabin = phone ? new Cockpit(view, phone) : new Cabin(view);
+const cabin = bicycle ? new bicycle.Saddle(view) : phone ? new Cockpit(view, phone) : new Cabin(view);
 view.glass = cabin.glass;
 view.resize();
 
 const city = new City(scene, mats, Q);
 const nav = new Nav();
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
-await got(Promise.all([city.init(), nav.load()]));
+if (bicycle) await got(nav.load().then(() => bicycle.plan(city, nav))), await got(city.init());
+else await got(Promise.all([city.init(), nav.load()]));
+for (const d of city.decks?.list || []) for (const i of d.edges) nav.edges[i].deck = 1; // nobody waits for a cab on a bridge
 nav.shut.set(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
@@ -129,7 +153,7 @@ city.parked = (...a) => vehicles.parked(...a);
 city.lods.push(...vehicles.parkedLods(scene, Q.near));
 const traffic = new Traffic(scene, city, nav, vehicles, clock, Q.traffic, Q.cars, 120, camera);
 const others = new Others(clock, { len: vehicles.len[0], paint: TAXI });
-const people = new People(scene, mats, city, nav, Q.people);
+const people = new People(scene, mats, city, nav, Q.people * (bicycle ? 2 : 1));
 people.traffic = traffic; // they look before they cross ...
 traffic.people = people; // ... and drivers stop for them
 people.seat(cabin.scene);
@@ -144,15 +168,35 @@ city.dressing = await got(here({
     return square;
   },
   thessaloniki: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressSalonica(scene, city, mats)),
+  patras: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressPatras(scene, city, mats)),
+  heraklion: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressCandia(scene, city, mats)),
+  larissa: async () => (await addSea(scene, city, mats), dressLarissa(scene, city, mats)),
+  volos: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressVolos(scene, city, mats)),
+  ioannina: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressIoannina(scene, city, mats)),
+  chalcis: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressChalcis(scene, city, mats, nav)),
+  serres: async () => dressSerres(scene, city, mats),
+  trikala: async () => { const [level] = await Promise.all([addRiver(scene, city, mats, OWN), addRamparts(scene, city, mats)]); return dressTrikala(scene, city, mats, level); },
+  alexandroupoli: async () => (await addSea(scene, city, mats), dressAlexandroupoli(scene, city, mats)),
+  xanthi: async () => (await addRamparts(scene, city, mats), dressXanthi(scene, city, mats)),
+  kalamata: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressKalamata(scene, city, mats)),
+  katerini: async () => (await addOlympus(scene, clock), dressKaterini(scene, city, mats)),
+  agrinio: async () => dressAgrinio(scene, city, mats),
+  rhodes: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressRhodes(scene, city, mats)),
+  chania: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressCanea(scene, city, mats)),
+  kavala: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressKavala(scene, city, mats)),
+  komotini: async () => (await addRamparts(scene, city, mats), dressKomotini(scene, city, mats)),
+  lamia: async () => (await addRamparts(scene, city, mats), dressLamia(scene, city, mats)),
 })());
 const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);
 const trams = nav.trams ? new Trams(scene, city, mats, nav) : { solid: [], update() {} };
 const signals = new Signals(scene, city, mats);
 const weather = new Weather(scene, city, nav, clock);
-const car = RIDER_MODE ? new Bike(city, nav) : new Car(city, nav);
+const car = bicycle ? new bicycle.Velo(city, nav) : RIDER_MODE ? new Bike(city, nav) : new Car(city, nav);
 car.len ??= 4.6;
 const sound = new Sound();
+sound.bells = !!bicycle;
+const town = bicycle && bicycle.fill({ scene, city, mats, nav, people, traffic, trams, car, most: Math.round(Q.people * 0.45) });
 sound.report = (what, more) => (what === 'fault' ? record.fault(more.where, more.why) : record.note(what, more));
 const map = new PaperMap(root, nav);
 
@@ -164,7 +208,7 @@ const game = { record, city, nav, car, traffic, others, people, weather, cabin, 
 const fares = (game.fares = new Fares(game));
 record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
-const orders = phone && (game.orders = new Orders(game, phone));
+const orders = bicycle ? (game.orders = new bicycle.Tour(game)) : phone && (game.orders = new Orders(game, phone)); // what there is to do on two wheels
 const work = orders || fares; // whatever the driver lives on
 const smoke = !orders && (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one, and on F
 const cross = !orders && (cabin.crosser = new Cross(game, smoke.fingers));
@@ -212,7 +256,7 @@ traffic.onHonk = others.onHorn = (c) => sound.toot(Math.hypot(c.x - car.x, c.z -
 people.onScare = (p) => sound.say('Έι! Πρόσεχε!', castFor(p), true);
 
 function onRoad({ e, s }) {
-  const [x, z, dx, dz] = nav.at(e, s, 1), off = e.fwd.at(-1); // the lane by the kerb
+  const [x, z, dx, dz] = nav.at(e, s, 1), off = e.plan?.bike ? e.plan.bike.o + 0.65 : e.fwd.at(-1); // the track for bicycles, or the lane by the kerb
   car.place(x - dz * off, z + dx * off, Math.atan2(dz, dx));
 }
 /** Where a new shift starts: tools/cities.mjs says on which street. */
@@ -350,7 +394,7 @@ function readInput(dt) {
   input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed;
   const talk = !!pad?.buttons[4]?.pressed;
   if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release(true);
-  gaze.phone = on('KeyF');
+  gaze.phone = !!phone && on('KeyF');
   const other = !!pad?.buttons[3]?.pressed;
   if (other && !input.other) nextCamera();
   input.other = other;
@@ -399,7 +443,7 @@ function begin(again) {
 function ride() {
   fares.state = 'delivery'; // no hailers, and no children at a window that is not there
   record.start({ touch: !!TOUCH, quality: LEVEL, hour: clock.hour, weather: weather.rain > 0.1 ? 'rain' : 'dry', loadMs: hud.readyAt || 0 }, car);
-  record.note('scooter');
+  record.note(bicycle ? 'bicycle' : 'scooter');
   sound.open = 1;
   if (street.sounds.glass) street.sounds.glass.frequency.value = 16000;
   playing = true;
@@ -458,6 +502,7 @@ function frame(now) {
 }
 function tick(dt, now) {
   U.time.value = now / 1000;
+  flow(clock.frame);
   if (clock.tick(dt, now)) weather.snap();
   nav.shut.set(clock.moment);
   input.hand = false;
@@ -465,7 +510,7 @@ function tick(dt, now) {
   else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
   else input.gas = input.brake = input.steer = 0;
 
-  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid]);
+  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...(town ? town.cyclists.solid : [])]);
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   car.bump = car.kerb;
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
@@ -508,7 +553,7 @@ function tick(dt, now) {
   gaze.pitch += (gaze.tp - gaze.pitch) * Math.min(1, dt * (gaze.free ? 22 : 9));
   eul.set(gaze.pitch - car.accel * 0.0035, -Math.PI / 2 + gaze.yaw, car.lateral * -0.004);
   local.setFromEuler(eul);
-  eye.copy(orders ? RIDER : EYE);
+  eye.copy(bicycle ? bicycle.EYE : orders ? RIDER : EYE);
   eye.x += -car.accel * 0.004 - Math.abs(Math.sin(gaze.yaw)) * 0.02;
   eye.z += -car.lateral * 0.0045 + gaze.yaw * -0.05;
   if (orders) {
@@ -522,6 +567,7 @@ function tick(dt, now) {
   camera.quaternion.copy(car.quat).multiply(local);
   camera.updateMatrixWorld();
   if (cameras.place(camera, gaze, dt)) view.cut();
+  if (town) town.update(dt, camera.position);
   work.point(camera);
   if (DEBUG && window.dbg?.eye) {
     // free camera for looking at things from outside
@@ -555,7 +601,7 @@ function tick(dt, now) {
   const c = Math.cos(car.h), s = Math.sin(car.h);
   beam.intensity = lights ? 15 * Math.max(U.night.value, 0.1) : 0;
   beam.position.set(car.x + c * 0.4, car.y + 0.85, car.z + s * 0.4);
-  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.H(car.x + c * 20, car.z + s * 20) - city.H(car.x, car.z)), car.z + s * 20);
+  beam.target.position.set(car.x + c * 20, car.y - 0.4 + (city.stand(car, car.x + c * 20, car.z + s * 20) - city.stand(car)), car.z + s * 20);
   sound.update(car, input.gas, weather.rain, weather.wet);
 
   street.update(dt, playing);
@@ -570,7 +616,7 @@ renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { better, cameras, orders, phone, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { better, town, cameras, orders, phone, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

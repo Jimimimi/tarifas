@@ -775,7 +775,7 @@ export class Cabin {
     ['ΣΗΜΑΙΑ  1,80 €', 'ΤΑΡΙΦΑ 1  0,90 €/χλμ', 'ΤΑΡΙΦΑ 2  1,25 €/χλμ', 'ΕΛΑΧΙΣΤΟ  4,00 €'].forEach((t, i) => g.fillText(t, 168, 116 + i * 40));
     g.fillStyle = '#8b8472';
     g.font = '500 20px Arial';
-    g.fillText(here({ athens: 'ΔΗΜΟΣ ΑΘΗΝΑΙΩΝ', thessaloniki: 'ΔΗΜΟΣ ΘΕΣΣΑΛΟΝΙΚΗΣ' }), 24, 292);
+    g.fillText(here({ athens: 'ΔΗΜΟΣ ΑΘΗΝΑΙΩΝ', thessaloniki: 'ΔΗΜΟΣ ΘΕΣΣΑΛΟΝΙΚΗΣ', patras: 'ΔΗΜΟΣ ΠΑΤΡΕΩΝ', heraklion: 'ΔΗΜΟΣ ΗΡΑΚΛΕΙΟΥ', larissa: 'ΔΗΜΟΣ ΛΑΡΙΣΑΙΩΝ', volos: 'ΔΗΜΟΣ ΒΟΛΟΥ', ioannina: 'ΔΗΜΟΣ ΙΩΑΝΝΙΤΩΝ', chalcis: 'ΔΗΜΟΣ ΧΑΛΚΙΔΕΩΝ', serres: 'ΔΗΜΟΣ ΣΕΡΡΩΝ', trikala: 'ΔΗΜΟΣ ΤΡΙΚΚΑΙΩΝ', alexandroupoli: 'ΔΗΜΟΣ ΑΛΕΞ/ΠΟΛΗΣ', xanthi: 'ΔΗΜΟΣ ΞΑΝΘΗΣ', kalamata: 'ΔΗΜΟΣ ΚΑΛΑΜΑΤΑΣ', katerini: 'ΔΗΜΟΣ ΚΑΤΕΡΙΝΗΣ', agrinio: 'ΔΗΜΟΣ ΑΓΡΙΝΙΟΥ', rhodes: 'ΔΗΜΟΣ ΡΟΔΟΥ', chania: 'ΔΗΜΟΣ ΧΑΝΙΩΝ', kavala: 'ΔΗΜΟΣ ΚΑΒΑΛΑΣ', komotini: 'ΔΗΜΟΣ ΚΟΜΟΤΗΝΗΣ', lamia: 'ΔΗΜΟΣ ΛΑΜΙΕΩΝ' }), 24, 292);
   }
 
   paintBan(g) {

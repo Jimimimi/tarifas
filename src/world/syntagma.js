@@ -70,7 +70,7 @@ export function flagMaterial(mats) {
 }
 
 export function dressSyntagma(scene, city, mats) {
-  const H = (x, z) => city.H(x, z) + 0.14, stone = mats.lit('dressing', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), null, { relief: [MASONRY, 0.8, 0.22, 0.35] });
+  const H = (x, z) => city.walk(x, z), stone = mats.lit('dressing', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }), null, { relief: [MASONRY, 0.8, 0.22, 0.35] });
   const glows = [], globes = [];
   const MARBLE = 0xddd6c8, IRON = 0x23292a;
 

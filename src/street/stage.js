@@ -77,6 +77,7 @@ export class Stage {
   ahead({ min = 46, max = 110, r = 0.5, back = 1, wide = 0, side = 0, low = false } = {}) {
     const { nav, places } = this, list = [];
     for (const { e, dir, run } of this.road(max)) {
+      if (e.deck) continue;
       for (let q = Math.max(6 + wide / 2, min - run); q < e.len - 6 - wide / 2 && run + q < max; q += 3.1) {
         const [cx, cz, ux, uz] = nav.at(e, q, dir), lane = (dir > 0 ? e.fwd : e.bwd).at(-1) ?? 0;
         for (const k of [1, -1]) {

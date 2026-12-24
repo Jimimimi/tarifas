@@ -6,8 +6,10 @@ import ClipperLib from 'clipper-lib';
 import earcut from 'earcut';
 import * as G from './geo.mjs';
 import { CITY } from './cities.mjs';
-import { LANE, MULBERRY, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
+import { TOWN } from './towns.mjs';
+import { HARDY, LANE, MULBERRY, OLEANDER, ORANGE, PALM, PLANE } from './streets.mjs';
 import { posts } from './posts.mjs';
+import { FIELD, MEADOW } from './country.mjs';
 import { graves } from './cemetery.mjs';
 import { BOARD } from './signs.mjs';
 import { fitted, place } from './rail.mjs';
@@ -38,9 +40,9 @@ function tree(type, subj, clip) {
   c.Execute(type, out, NZ, NZ);
   return ClipperLib.JS.PolyTreeToExPolygons(out);
 }
-function offset(paths, d, end) {
+function offset(paths, d, end, join = RND) {
   const co = new ClipperLib.ClipperOffset(2, 12);
-  co.AddPaths(paths, RND, end);
+  co.AddPaths(paths, join, end);
   const out = new ClipperLib.Paths();
   co.Execute(out, d * SC);
   return out;
@@ -252,13 +254,16 @@ function build(c) {
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
-  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
+  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1, MEADOW, FIELD]]]) {
     const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
     if (!ps.length) continue;
     const shape = op(ctDifference, op(ctUnion, ps), used);
     layers[name] = tree(ctIntersection, shape, rect);
     used = op(ctUnion, used, shape);
   }
+  // a small town has open country, yards and gardens between its houses: grass, but for a few metres round each of them and the places that are paved
+  const firm = c.paved && [...c.paved, ...c.parks.filter((p) => p.kind === 5).map((p) => p.ring)].map((r) => orient(toC(r, ox, oz))), field = c.paved && op(ctDifference, op(ctDifference, rect, offset(c.buildings.map((b) => orient(toC(b.rings[0], ox, oz))), 6, CLOSED, ClipperLib.JoinType.jtMiter)), used.concat(firm));
+  if (field?.length) (layers.grass = (layers.grass || []).concat(tree(ctIntersection, field, rect))), (used = op(ctUnion, used, field));
   if (median.length) layers.grass = (layers.grass || []).concat(tree(ctIntersection, median, rect));
   layers.ground = tree(ctDifference, rect, used);
 
@@ -499,7 +504,7 @@ function build(c) {
   for (const { x, z, dx, dz, hw } of c.crossings)
     for (let l = -hw + 0.5; l <= hw - 0.4; l += 1) line(x - dz * l - dx * 1.5, z + dx * l - dz * 1.5, x - dz * l + dx * 1.5, z + dx * l + dz * 1.5, 0.5, 0);
   for (const l of c.stopLines) line(...l, 0.4, 0);
-  const open = c.parks.filter((p) => p.kind === 3 || p.kind === 4), bare = (x, z) => open.some((p) => G.pointInRing(x, z, p.ring)); // water, playing fields
+  const open = c.parks.filter((p) => p.kind === 3 || p.kind === 4), bare = (x, z) => open.some((p) => G.pointInRing(x, z, p.ring)) || !!TOWN.bare?.(x, z); // water, playing fields, a river's bed
   for (const [x, z, kind] of c.trees)
     if (mine(x, z) && !inB(x, z) && roadDist(x, z) > 0.3 && !bare(x, z) && plant(x, z, 2.2)) trees.push(rel(x, ox), rel(z, oz), kind, 80 + Math.round(50 * G.rnd(Math.round(x), Math.round(z), 5)));
   // oleanders on the medians
@@ -526,16 +531,21 @@ function build(c) {
   for (const [ax, az, bx, bz, h, gate] of c.fences) if (mine((ax + bx) / 2, (az + bz) / 2)) fences.push(rel(ax, ox), rel(az, oz), rel(bx, ox), rel(bz, oz), Math.round(h * 10), gate);
   // park and hillside trees on a jittered lattice
   const step = 7;
-  const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
-  if (parks.length)
+  const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2 || p.kind === MEADOW).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
+  if (parks.length || c.paved || TOWN.gardens)
     for (let gx = Math.floor(ox / step); gx * step < ox + S; gx++)
       for (let gz = Math.floor(oz / step); gz * step < oz + S; gz++) {
         const x = (gx + 0.15 + 0.7 * G.rnd(gx, gz, 1)) * step, z = (gz + 0.15 + 0.7 * G.rnd(gx, gz, 2)) * step;
         if (!mine(x, z)) continue;
-        const p = parks.find((p) => G.pointInRing(x, z, p.ring));
-        if (!p) continue;
+        const p = parks.find((p) => G.pointInRing(x, z, p.ring)) || (c.paved && !c.paved.some((r) => G.pointInRing(x, z, r)) && { kind: 1, field: true });
         const r = G.rnd(gx, gz, 3);
-        if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
+        if (!p) {
+          // a tree in a yard or on an empty plot, in a town that has them: olives and oranges, here and there a cypress
+          if (r < (TOWN.gardens?.(x, z) || 0) && !inB(x, z) && !bare(x, z) && roadDist(x, z, 4) > 3.4 && !c.peds.some((f) => (f.area ? G.pointInRing(x, z, f.pts) : f.pts.some((b, k) => k && segDist(x, z, f.pts[k - 1], b) < pedW[f.kind] + 1))) && !c.parks.some((q) => G.pointInRing(x, z, q.ring)) && plant(x, z, 2.6))
+            trees.push(rel(x, ox), rel(z, oz), G.rnd(gx, gz, 6) < 0.88 ? 1 : 3, Math.round((0.65 + 0.5 * G.rnd(gx, gz, 7)) * 100));
+          continue;
+        }
+        if (r > (p.few ? 0.12 : p.field ? 0.07 : p.kind === 2 ? 0.8 : p.kind === MEADOW ? 0.09 : p.area > 20000 ? 0.62 : 0.42)) continue;
         if (inB(x, z) || bare(x, z) || atRest(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
         let onPath = false;
         for (const f of c.peds) {
@@ -621,6 +631,16 @@ function build(c) {
             }
           }
         }
+        // and fronts along a street or round a square where only people walk: that is where the shops and cafes of a small town are
+        if (TOWN.cafes && flag === 2 && l > 3)
+          for (const f of c.peds) {
+            if (f.kind !== 'pedestrian' || f.pts.length < 2) continue;
+            for (let k = f.area ? 0 : 1; k < f.pts.length && flag === 2; k++) {
+              const a = f.pts[(k || f.pts.length) - 1], z = f.pts[k], sx = z[0] - a[0], sz = z[1] - a[1], t = Math.min(Math.max(((mx - a[0]) * sx + (mz - a[1]) * sz) / (sx * sx + sz * sz || 1), 0), 1), ex = a[0] + sx * t - mx, ez = a[1] + sz * t - mz, d = Math.hypot(ex, ez);
+              if (d < 13 && d > 0.3 && (ex * nx + ez * nz) / d > 0.75 && !inB(mx + nx * 2.5, mz + nz * 2.5, b)) (flag = 1), (on = { cls: 4 });
+            }
+            if (flag === 1) break;
+          }
         // how busy the street is, from 0 to 3, by its class and by the shops the map knows nearby: that many shops get a sign
         let busy = 0;
         if (flag === 1) {
@@ -794,6 +814,7 @@ function build(c) {
   sections.wires = Int16Array.from(wires);
   sections.mark = Int16Array.from(mark);
   sections.cars = Int16Array.from(cars);
+  if (HARDY) for (let k = 0; k < trees.length; k += 4) if (trees[k + 2] in HARDY) (trees[k + 2] = HARDY[trees[k + 2]]), (trees[k + 3] = Math.round(trees[k + 3] * 0.85));
   sections.trees = Int16Array.from(trees);
   sections.lamps = Int16Array.from(lamps);
   sections.signals = Int16Array.from(signals);

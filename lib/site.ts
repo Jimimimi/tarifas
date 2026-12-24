@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 /** Where the game lives. On our own server SITE_URL says so; on Vercel it is the project's domain. */
 export const SITE = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5180');
 export const NAME = 'Ταρίφας';
-export const ABOUT = 'Οδηγείτε ταξί στην αληθινή Αθήνα ή στην αληθινή Θεσσαλονίκη, χωρίς GPS. Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τα άλλα ταξί τα οδηγούν παίκτες.';
+export const ABOUT = 'Οδηγείτε ταξί στην αληθινή Αθήνα, στη Θεσσαλονίκη ή σε άλλες 18 πόλεις της Ελλάδας, χωρίς GPS. Ο πελάτης λέει πού πάει, τον δρόμο τον βρίσκετε εσείς. Τα άλλα ταξί τα οδηγούν παίκτες.';
 
 /** ?2: X and the others keep a picture by its address. A new picture gets the next number. */
 const PICTURE = { url: '/icons/share.jpg?2', width: 1200, height: 630, alt: 'Μέσα από ένα ταξί στην οδό Αθηνάς, με την Ακρόπολη στο βάθος' };

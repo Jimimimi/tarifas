@@ -39,7 +39,25 @@ export const until = (ms) => (midnight(ms) - ms) / 1000;
 // ---- fireworks: a first salvo when the year turns, which is late in the afternoon in the city, and the great show in the night after it
 export const HILLS = here({ // x, z, and how high the top is
   athens: [[-690, 440, 134], [740, -740, 272]], // the Acropolis and Lycabettus
+  lamia: [[150, -530, 178], [-570, -200, 130]], // the castle and Agios Loukas
   thessaloniki: [[330, 560, 4], [1800, -1336, 186]], // a barge off the White Tower and the Eptapyrgio
+  patras: [[-420, -330, 4], [600, 120, 100]], // the end of the pier and the castle
+  heraklion: [[335, -607, 15], [-222, 740, 52]], // the roof of Koules and the Martinengo bastion
+  larissa: [[-45, -385, 24], [-350, -560, 6]], // Frourio, and the river at Alkazar
+  volos: [[150, 520, 4], [2480, 600, 176]],
+  ioannina: [[1050, -950, 4], [300, -20, 26]], // a barge off the castle and the bastion of Litharitsia
+  chalcis: [[-150, -330, 4], [-690, -195, 40]], // a barge before the sea front and Karababa
+  serres: [[45, -650, 128], [1402, -586, 78]], // Koulas and the hill of Saint George
+  trikala: [[-425, -395, 146], [-317, -988, 172]], // the fortress and the hill of Profitis Ilias
+  alexandroupoli: [[-120, 760, 4], [230, 900, 4]], // two barges, off the lighthouse and at the mouth of the port
+  xanthi: [[555, -994, 170], [-486, -987, 170]], // the two monasteries over the town
+  kalamata: [[545, -850, 78], [560, 1690, 4]], // the castle and the end of the pier
+  katerini: [[-40, 0, 42], [-770, 30, 46]], // the roofs round the square and the Municipal Park: there is no hill
+  agrinio: [[-57, -800, 96], [1301, -760, 130]], // the park and the old Agios Christoforos on its hill
+  rhodes: [[150, -470, 4], [-1330, 900, 90]], // a barge off the mouth of Mandraki, and Monte Smith
+  chania: [[-344, -613, 3], [-70, -400, 15]], // the lighthouse and the hill of Kastelli
+  kavala: [[320, 230, 62], [-170, 380, 4]], // the castle, and a barge off the port
+  komotini: [[300, 90, 45], [-350, -260, 50]], // the park of Agia Paraskevi and the fortress
 });
 const FIRST = 40, DARK = 20.25; // seconds of the first salvo; the hour in the city when the show begins. It ends at the city's midnight
 /** When there is something in the sky, in seconds after midnight: [from, to] twice. */

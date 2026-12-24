@@ -137,8 +137,8 @@ function body(S, level) {
 }
 
 const PAINTS = [0xf2f2ef, 0xe9e9e6, 0xdfe0df, 0xb9bcbf, 0x9da2a6, 0x7c8287, 0x55595e, 0x2b2d30, 0x17181a, 0x1c2c4c, 0x27507e, 0x7a1b1e, 0xa92a26, 0x8d8064, 0x37473c, 0xc9c1ae].map((h) => new THREE.Color(h));
-export const TAXI = new THREE.Color(here({ athens: 0xeaa800, thessaloniki: 0x16294f }));
-const WHITE = here({ athens: false, thessaloniki: true }); // the roof of a cab: in Thessaloniki they are dark blue with a white one
+export const TAXI = new THREE.Color(here({ athens: 0xeaa800, thessaloniki: 0x16294f, patras: 0x3a0b17, heraklion: 0x6b7177, larissa: 0x8b9094, volos: 0x9ea3a7, ioannina: 0x1c4a35, chalcis: 0x5e1523, serres: 0xeaa800, trikala: 0x84898d, alexandroupoli: 0xeaa800, xanthi: 0x1c4a34, kalamata: 0x5b5d2e, katerini: 0xeaa800, agrinio: 0x9ea3a7, rhodes: 0x16294f, chania: 0x1c4a94, kavala: 0xd9601c, komotini: 0xf0f0ea, lamia: 0xa3161a }));
+const WHITE = here({ athens: false, thessaloniki: true, patras: false, heraklion: false, larissa: false, volos: false, ioannina: false, chalcis: true, serres: true, trikala: false, alexandroupoli: false, xanthi: true, kalamata: true, katerini: false, agrinio: false, rhodes: true, chania: false, kavala: false, komotini: false, lamia: false }); // the roof of a cab: in Thessaloniki and on Rhodes they are dark blue with a white one, in Volos silver grey all over, in Ioannina all green, in Chalcis burgundy, in Serres yellow with a white one, in Xanthi cypress green, in Kalamata olive green
 export const paintOf = (v) => PAINTS[Math.floor(((v * 7919) % 1000) / 1000 * PAINTS.length)];
 export const KINDS = ['sedan', 'hatch', 'van'];
 

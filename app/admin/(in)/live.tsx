@@ -53,7 +53,7 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
       </figcaption>
       {Object.values(CITIES).map((town) => <div className="town" key={town.id} title={town.el} style={{ '--town': `url(/icons/${town.id}.svg)` } as CSSProperties}>
         {[city?.parked, cabs].map((some, k) => dots(some?.[town.id] || [], town).map((d, i) => <i key={`${k} ${i}`} className={k ? undefined : 'parked'} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>))}
-        <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
+        <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>{town.id === 'larissa' && ', Overture Maps, Microsoft'}{'credit' in town && `, ${town.credit}`}</small>
       </div>)}
     </figure>
   );

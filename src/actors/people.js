@@ -68,7 +68,7 @@ function head(dy = 0, dx = 0) {
 const TORSO = [[0.9, 0.162, 0.115], [0.98, 0.158, 0.11], [1.1, 0.15, 0.1, 0.004], [1.24, 0.168, 0.115, 0.01], [1.34, 0.178, 0.112, 0.002], [1.4, 0.166, 0.095, -0.008], [1.44, 0.118, 0.075, -0.012], [1.475, 0.066, 0.062, -0.01]];
 
 /** A figure for further away: the same limbs and clothes with a sixth of the faces. */
-function distant() {
+export function distant() {
   const ball = (r, x, y, z, sx, sy, sz) => new THREE.SphereGeometry(r, 7, 5).scale(sx, sy, sz).translate(x, y, z);
   const parts = [
     tag(ball(0.1, 0.008, 1.635, 0, 0.95, 1.22, 0.8), 0, 0),
@@ -91,7 +91,7 @@ function distant() {
   return mergeGeometries(parts);
 }
 
-function standing() {
+export function standing() {
   const parts = [...head(), tag(loft(TORSO, 16), 1, 0)];
   for (const s of [-1, 1]) {
     const l = s < 0 ? 1 : 2, a = s < 0 ? 3 : 4;
@@ -168,10 +168,11 @@ const POSED = `
       } else if (limb > 2.5 && limb < 4.5) {
         // iPose: swing of the right arm, how far the elbows are bent, wave, umbrella
         bool right = limb > 3.5;
-        float a = right ? iPose.x : -iPose.x;
-        if (right && iPose.w > .5) a = 1.1;
+        bool rides = iPose.w > 1.5; // both hands on the bars, see bicycle/riders.js
+        float a = right || rides ? iPose.x : -iPose.x;
+        if (right && iPose.w > .5 && !rides) a = 1.1;
         // the elbow bends a little more on the forward swing
-        float elbow = smoothstep(1.16, 1.06, position.y), bend = (iPose.y + .5 * max(0., a)) * step(iPose.w, .5);
+        float elbow = smoothstep(1.16, 1.06, position.y), bend = rides ? iPose.y : (iPose.y + .5 * max(0., a)) * step(iPose.w, .5);
         q.xy = mix(q.xy, rot2(bend) * (q.xy - vec2(0., 1.11)) + vec2(0., 1.11), elbow);
         q.xy = rot2(a) * (q.xy - vec2(0., 1.38)) + vec2(0., 1.38);
         objectNormal.xy = rot2(a + bend * elbow) * objectNormal.xy;
@@ -182,7 +183,7 @@ const POSED = `
           q = vec3(position.x + .06 * iPose.z, 1.42 - r.x, z0 + r.y);
           q = mix(position, q, step(.01, iPose.z));
         }
-      } else if (limb > 4.5 && iPose.w < .5) q = vec3(0., 1., 0.);
+      } else if (limb > 4.5 && abs(iPose.w - 1.) > .5) q = vec3(0., 1., 0.);
       if (gone) q = vec3(0., 1., 0.);`, PLACED = 'vec3 transformed = q; transformed.y += iFeet.z;';
 const shader = (s) => {
   s.vertexShader = s.vertexShader
@@ -240,19 +241,23 @@ export function pool(geo, mat, max, rings = CLOSE | MIDDLE, outside = true) {
 const _g = pose({}, []), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 /** A colour in one number: a card takes no more than sixteen values for each point, and legs need some of them. */
 const dye = ({ r, g, b }) => Math.round(Math.sqrt(r) * 255) * 65536 + Math.round(Math.sqrt(g) * 255) * 256 + Math.round(Math.sqrt(b) * 255);
+/** p.astride(matrix, out): on something else than their own feet. It says where they are and does what pose() does. */
 export function write(pl, i, p, y) {
-  _q.setFromAxisAngle(UP, -p.h);
-  _m.compose(_p.set(p.x, y, p.z), _q, _s.setScalar(p.look.size));
+  if (p.astride) p.astride(_m, _g);
+  else {
+    _q.setFromAxisAngle(UP, -p.h);
+    _m.compose(_p.set(p.x, y, p.z), _q, _s.setScalar(p.look.size));
+    pose(p, _g);
+  }
   pl.mesh.setMatrixAt(i, _m);
   pl.mesh.before?.(i, p);
   const { top, legs, hair, skin } = p.look, W = pl.a.iWear.array;
   (W[i * 4] = dye(top)), (W[i * 4 + 1] = dye(legs)), (W[i * 4 + 2] = dye(hair)), (W[i * 4 + 3] = dye(skin));
   pl.a.iKind.array.set(p.look.kind, i * 4);
-  pose(p, _g);
   const { iStep: { array: S }, iFeet: { array: F }, iPose: { array: A } } = pl.a;
   for (let k = 0; k < 4; k++) S[i * 4 + k] = _g[k];
   for (let k = 0; k < 3; k++) F[i * 3 + k] = _g[4 + k];
-  (A[i * 4] = _g[7]), (A[i * 4 + 1] = _g[8]), (A[i * 4 + 2] = p.wave || 0), (A[i * 4 + 3] = p.umbrella ? 1 : 0);
+  (A[i * 4] = _g[7]), (A[i * 4 + 1] = _g[8]), (A[i * 4 + 2] = p.wave || 0), (A[i * 4 + 3] = p.astride ? 2 : p.umbrella ? 1 : 0);
 }
 export function flush(pl, n) {
   pl.mesh.count = n;
@@ -264,11 +269,12 @@ export function flush(pl, n) {
 export class People {
   constructor(scene, mats, city, nav, count) {
     Object.assign(this, { city, nav, count });
-    const mat = mats.lit('people', new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), shader, { relief: [WEAVE, 0.16, 0.42, 0.25], moves: true });
+    const mat = (this.cloth = mats.lit('people', new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), shader, { relief: [WEAVE, 0.16, 0.42, 0.25], moves: true }));
     this.pool = pool(standing(), mat, count + 24);
     this.lite = pool(distant(), mat, count + 24, MIDDLE);
     scene.add(this.pool.mesh, this.lite.mesh);
     this.walkers = [];
+    this.shun = 1.75; // metres from the middle of whatever the player drives: nearer than that they jump
     this.actors = []; // people the game controls: hailers, passengers getting in and out
   }
 
@@ -398,6 +404,7 @@ export class People {
         const fine = roads.every((r) => {
           const q = r.s < r.e.len / 2 ? 0 : 1, N = nav.nodes[(r.node = q ? r.e.b : r.e.a)], z = this.zebra(r.e, q), off = q ? r.e.len - r.s : r.s;
           r.sig = N.cl;
+          if (r.e.calm) return true; // no cars: they cross where they like
           if ((N.deg || 0) < 3 && !N.cl) return false; // not in the middle of a block, unless there are lights for it
           if (z !== null) return Math.abs(r.s - z) < 3.5; // where there is a zebra, use it
           return off < N.hw + 9 && (N.cl || (r.e.cls > 2 && r.to - r.from < 11)); // big avenues only at the lights
@@ -527,7 +534,7 @@ export class People {
       // jump clear of the cab
       const u = dx * c + dz * s, w = -dx * s + dz * c;
       const fast = Math.abs(player.v);
-      if (Math.abs(w) < 1.75 && u * Math.sign(player.v || 1) > -2.6 && Math.abs(u) < 3 + fast * 0.75 && fast > 1) {
+      if (Math.abs(w) < this.shun && u * Math.sign(player.v || 1) > -2.6 && Math.abs(u) < 3 + fast * 0.75 && fast > 1) {
         const k = Math.sign(w) || 1;
         p.dodge = 0.9;
         p.x += -s * k * dt * 6;
@@ -552,7 +559,7 @@ export class People {
     let n = 0, m = 0;
     const H = this.city.H, max = this.count + 24;
     for (const p of [...W, ...this.actors]) {
-      const far = (p.x - player.x) ** 2 + (p.z - player.z) ** 2 > 900, y = H(p.x, p.z) + (this.nav.offRoad(p.x, p.z) ? 0.14 : 0);
+      const far = (p.x - player.x) ** 2 + (p.z - player.z) ** 2 > 900, y = this.nav.offRoad(p.x, p.z) ? this.city.walk(p.x, p.z) : H(p.x, p.z);
       if (far && m < max) write(this.lite, m++, p, y);
       else if (!far && n < max) write(this.pool, n++, p, y);
     }

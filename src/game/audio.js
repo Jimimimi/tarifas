@@ -6,7 +6,7 @@ import { here } from '../../tools/cities.mjs';
 const ERT = 'https://radiostreaming.ert.gr/ert-';
 export const STATIONS = [
   { name: 'ΔΕΥΤΕΡΟ', fm: '103.7', url: ERT + 'deftero' },
-  ...here({ athens: [{ name: 'ΑΘΗΝΑ 9.84', fm: '98.4', url: 'https://athina984.live24.gr/athina984' }], thessaloniki: [] }),
+  ...here({ athens: [{ name: 'ΑΘΗΝΑ 9.84', fm: '98.4', url: 'https://athina984.live24.gr/athina984' }], thessaloniki: [], patras: [], heraklion: [], larissa: [], volos: [], ioannina: [], chalcis: [], serres: [], trikala: [], alexandroupoli: [], xanthi: [], kalamata: [], katerini: [], agrinio: [], rhodes: [], chania: [], kavala: [], komotini: [], lamia: [] }),
   { name: 'SFERA', fm: '102.2', url: 'https://sfera.live24.gr/sfera4132' },
   { name: 'ΡΥΘΜΟΣ', fm: '94.9', url: 'https://stream.radiojar.com/aw1w2xfx1vduv' },
   { name: 'KOSMOS', fm: '93.6', url: ERT + 'kosmos' },
@@ -129,7 +129,7 @@ export class Sound {
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
     const f = 26 + car.rpm * 21, sp = Math.abs(car.v);
     for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
-    set(this.eng.gain, (0.05 + 0.055 * gas + car.rpm * 0.009) * car.tune.noise);
+    set(this.eng.gain, car.silent ? 0 : (0.05 + 0.055 * gas + car.rpm * 0.009) * car.tune.noise);
     set(this.engLp.frequency, (210 + car.rpm * 105 + gas * 260) * (0.5 + 0.5 * car.tune.noise));
     const air = this.open || 0; // the driver's window, from 0 to 1
     set(this.town.gain, 0.05 + air * 0.07);
@@ -187,8 +187,21 @@ export class Sound {
   cash() {
     [1318, 1760].forEach((f, i) => this.tone(f, 0.22, 0.07, 'triangle', i * 0.09));
   }
+  /** The bell on the bars of a bicycle. */
+  bell() {
+    for (const k of [0, 0.13]) for (const [f, v] of [[2140, 0.05], [3390, 0.03], [5210, 0.012]]) this.ring(f, 0.9, v, k);
+  }
+  ring(f, dur, vol, when) {
+    if (!this.ctx) return;
+    const A = this.ctx, t = A.currentTime + when, o = A.createOscillator(), g = A.createGain();
+    o.frequency.value = f;
+    g.gain.setValueAtTime(vol, t), g.gain.exponentialRampToValueAtTime(0.0002, t + dur);
+    o.connect(g).connect(this.out);
+    o.start(t), o.stop(t + dur);
+  }
   horn(on) {
     if (!this.ctx) return;
+    if (this.bells) return void (on && this.bell());
     if (on && !this.h) {
       const A = this.ctx, g = A.createGain();
       g.gain.setTargetAtTime(0.13, A.currentTime, 0.01);
