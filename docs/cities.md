@@ -43,3 +43,4 @@ Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contri
 
 - Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
 - Its local radio stations: only the ones heard in the whole country play.
+- Closed streets: the street markets and the marches (`src/game/shut.js`) are only in Athens.

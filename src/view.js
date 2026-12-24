@@ -4,10 +4,11 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { U } from './world/materials.js';
 import { lower } from './level.js';
+import { Pace } from './picture/pace.js';
 import { NEW } from './look.js';
-import { ambient, AMBIENT_GLSL } from './world/ambient.js';
+import { ambient } from './world/ambient.js';
 import { roads } from './world/roads.js';
-import { FS } from './picture/quad.js';
+import { EYES, FS, pass } from './picture/quad.js';
 import { Motion } from './picture/motion.js';
 import { Rebuild } from './picture/rebuild.js';
 import { Blur } from './picture/blur.js';
@@ -88,10 +89,10 @@ class Compose {
         }`,
     }));
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, c: { value: null }, ao: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, inside: { value: 1 } }, depthTest: false, depthWrite: false,
+      uniforms: { t: { value: null }, c: { value: null }, ao: { value: null }, tDepth: { value: null }, px: { value: new THREE.Vector2() }, tEyes: U.eyes }, depthTest: false, depthWrite: false,
       vertexShader: FS,
       fragmentShader: /* glsl */ `
-        uniform sampler2D t, c, ao, tDepth; uniform vec2 px; uniform float inside; varying vec2 u;
+        uniform sampler2D t, c, ao, tDepth; uniform vec2 px; varying vec2 u; ${EYES}
         float lin(float d){ return .36 / (12. - d * 11.97); }
         void main(){
           vec4 cab = texture2D(c, u);
@@ -105,7 +106,7 @@ class Compose {
           }
           float o = s / w;
           // light bouncing in corners keeps some warmth
-          vec3 shade = pow(vec3(o), vec3(1.25, 1.32, 1.38)) * inside;
+          vec3 shade = pow(vec3(o), vec3(1.25, 1.32, 1.38)) * eyes().y;
           gl_FragColor = vec4(min(mix(texture2D(t, u).rgb, cab.rgb * shade, cab.a), vec3(60.)), 1.);
         }`,
     }));
@@ -133,7 +134,6 @@ class Compose {
     q.c.value = v.cab.texture;
     q.ao.value = this.ao.texture;
     q.px.value.set(1 / this.ao.width, 1 / this.ao.height);
-    q.inside.value = v.eyes?.inside ?? 1;
     renderer.setRenderTarget(write);
     this.quad.render(renderer);
   }
@@ -301,43 +301,44 @@ const SHARPEN = /* glsl */ `
     gl_FragColor = vec4(c, 1.);
   }`;
 
-/** The driver's eyes: measures how bright the street looks and how much daylight reaches the car, and lets the picture follow. */
+/** The driver's eyes: measure how bright the street looks, and the picture follows. All of it stays on the graphics card. Chrome on a Mac
+    stopped at every number that was read back, until the card had done all it was given: one picture in six took three times as long. */
 class Eyes {
-  constructor() {
-    this.out = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false });
-    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
-      depthTest: false, depthWrite: false, vertexShader: FS, uniforms: { ...ambient.uniforms, t: { value: null }, at: { value: new THREE.Vector3() } },
-      fragmentShader: `${AMBIENT_GLSL} uniform sampler2D t; uniform vec3 at;
-        void main(){
-          float s = 0., w = 0.;
-          for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) {
-            vec2 q = (vec2(x, y) + .5) / vec2(9., 5.); float k = 1.2 - length(q - vec2(.5, .45));
-            s += k * log(clamp(dot(textureLod(t, q, 6.).rgb, vec3(.2126, .7152, .0722)), .002, 1.6)); w += k;
-          }
-          ambientAt(at, vec3(0., 1., 0.));
-          gl_FragColor = vec4(s / w, dot(ambientE(vec3(0., 1., 0.)), vec3(.2126, .7152, .0722)), aOpen, ambK);
-        }`,
-    }));
-    Object.assign(this, { adapt: 1, inside: 1, light: 1, open: 1, n: 0, seen: null, buf: new Float32Array(4) });
+  constructor(r) {
+    const type = r.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    [this.out, this.old] = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false, ...near }));
+    this.quad = pass({ t: { value: null }, tEyes: U.eyes, night: U.night, dt: { value: 0 } }, /* glsl */ `uniform sampler2D t; uniform float night, dt; ${EYES}
+      void main(){
+        float s = 0., w = 0.;
+        for (int y = 0; y < 5; y++) for (int x = 0; x < 9; x++) {
+          vec2 q = (vec2(x, y) + .5) / vec2(9., 5.); float k = 1.2 - length(q - vec2(.5, .45)), l = dot(textureLod(t, q, 6.).rgb, vec3(.2126, .7152, .0722));
+          if ((floatBitsToUint(l) & 0x7f800000u) == 0x7f800000u) continue; // not a number
+          s += k * log(clamp(l, .002, 1.6)); w += k;
+        }
+        vec2 old = eyes(); if (w == 0.) { gl_FragColor = vec4(old, 1., 1.); return; }
+        float dark = pow(.25 / exp(s / w), .8), want = clamp(dark, .8, mix(1.5, 1.6, night)); // the rest is done corner by corner, see squint
+        // they open slowly to the dark and close quickly against the light
+        float street = old.x * pow(want / old.x, min(1., dt * (want < old.x ? 3. : 1.6)));
+        // in a dark street the cabin is what stays readable
+        gl_FragColor = vec4(street, mix(old.y, clamp(sqrt(dark / want), 1., mix(1.35, 1., night)), min(1., dt * 3.)), 0., 1.);
+      }`);
+    Object.assign(this, { open: 1, sky: 1, n: 0, next: 0, buf: type === THREE.FloatType ? new Float32Array(4) : new Uint16Array(4) });
   }
-  look(r, src, at, dt, night) {
-    if (this.n++ % 6 === 0 && !this.busy) {
-      const u = this.quad.material.uniforms;
-      u.t.value = src.texture;
-      u.at.value.copy(at);
-      r.setRenderTarget(this.out);
-      this.quad.render(r);
-      this.busy = true;
-      r.readRenderTargetPixelsAsync(this.out, 0, 0, 1, 1, this.buf).then((b) => ((this.seen = Array.from(b)), (this.busy = false)), () => (this.busy = false));
-    }
-    if (this.seen && !Number.isFinite(this.seen[0])) this.onBlind?.();
-    if (!this.seen || !Number.isFinite(this.seen[0])) return;
-    const dark = Math.pow(0.25 / Math.exp(this.seen[0]), 0.8), want = THREE.MathUtils.clamp(dark, 0.8, THREE.MathUtils.lerp(1.5, 1.6, night)); // the rest is done corner by corner, see squint
-    // eyes open slowly to the dark and close quickly against the light
-    this.adapt *= Math.exp(Math.log(want / this.adapt) * Math.min(1, dt * (want < this.adapt ? 3 : 1.6)));
-    const k = Math.min(1, dt * 3);
-    this.inside += (THREE.MathUtils.clamp(Math.sqrt(dark / want), 1, THREE.MathUtils.lerp(1.35, 1, night)) - this.inside) * k; // in a dark street the cabin is what stays readable
-    this.open += ((this.seen[3] > 0.5 ? this.seen[2] : 1) - this.open) * k;
+  look(r, src, at, dt) {
+    [this.out, this.old] = [this.old, this.out];
+    this.quad.u.t.value = src.texture;
+    this.quad.u.dt.value = dt;
+    this.quad.draw(r, this.out); // reads the old one, which U.eyes still holds
+    U.eyes.value = this.out.texture;
+    // how much of the sky is over the car: for the light in the cabin
+    if (this.n++ % 6 === 0) this.sky = ambient.open(at.x, at.y, at.z);
+    this.open += (this.sky - this.open) * Math.min(1, dt * 3);
+  }
+  /** One dot of the picture that is not a number spreads, and all stays black. Asking holds the card up, so it is done while the car stands, and not often. */
+  check(r, now) {
+    if (now < this.next) return;
+    this.next = now + 3e4;
+    r.readRenderTargetPixelsAsync(this.out, 0, 0, 1, 1, this.buf).then((b) => b?.[2] > 0 && this.onBlind?.(), () => {}); // nothing comes back if nothing was drawn yet
   }
 }
 
@@ -348,7 +349,7 @@ const SCALE = 'tarifas-scale';
 function keptScale() {
   try {
     const k = +localStorage.getItem(SCALE);
-    if (k >= 0.5 && k <= 1) return k;
+    if (k >= 0.5 && k <= 2) return k;
   } catch {} // storage may be switched off
   return innerWidth * innerHeight * Math.min(devicePixelRatio, 1.5) ** 2 > 3.4e6 ? 0.85 : 1;
 }
@@ -363,7 +364,7 @@ export class View {
     if (!NEW) q = { ...q, fine: 0, blur: 0, round: 0, contact: 0, beams: 0 };
     Object.assign(this, { renderer, scene, camera, q, csm });
     this.air = new Air(csm, q.beams);
-    if (NEW) this.eyes = new Eyes();
+    if (NEW) this.eyes = new Eyes(renderer);
     this.pair = [];
     const [W, H] = q.mirror || [768, 232];
     this.rear = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 2 });
@@ -380,14 +381,14 @@ export class View {
     this.flat = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.big = this.flat.clone();
     this.grade = new FullScreenQuad(new THREE.ShaderMaterial({
-      uniforms: { t: { value: null }, tGlow: { value: this.glow.out.texture }, glow: { value: new THREE.Vector2(this.glow.share, 0.055) }, toneMappingExposure: { value: 1 } }, depthTest: false, depthWrite: false, vertexShader: FS,
+      uniforms: { t: { value: null }, tGlow: { value: this.glow.out.texture }, glow: { value: new THREE.Vector2(this.glow.share, 0.055) }, toneMappingExposure: { value: 1 }, tEyes: U.eyes }, depthTest: false, depthWrite: false, vertexShader: FS,
       fragmentShader: /* glsl */ `
         #include <tonemapping_pars_fragment>
-        uniform sampler2D t, tGlow; uniform vec2 glow; varying vec2 u;
+        uniform sampler2D t, tGlow; uniform vec2 glow; varying vec2 u; ${EYES}
         void main(){
           // glow, film response, screen colours, then the grade, all in one go
           vec3 c = mix(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, textureLod(tGlow, u, 0.).rgb * glow.x, glow.y);
-          c = sRGBTransferOETF(vec4(AgXToneMapping(c), 1.)).rgb;
+          c = sRGBTransferOETF(vec4(AgXToneMapping(c * eyes().x), 1.)).rgb;
           float l = dot(c, vec3(.2126, .7152, .0722));
           c = max(mix(vec3(l), c, 1.15), 0.);
           c = ${NEW ? 'pow(mix(c, c * c * (3. - 2. * c), .82), vec3(1.07))' : 'mix(c, c * c * (3. - 2. * c), .62)'};
@@ -405,28 +406,30 @@ export class View {
     // The commands go to the graphics card in pieces, as soon as each part of the picture is described. Firefox shows a picture
     // only once the card has finished it, so a card that waits for the last command before it starts makes the game stutter.
     const gl = renderer.getContext(), shadows = renderer.shadowMap.render;
+    // Only the big parts: every piece costs something, and a Mac takes no more than 64 of them at a time before it makes Chrome wait.
     this.send = () => gl.flush();
-    renderer.shadowMap.render = (...a) => {
-      shadows.apply(renderer.shadowMap, a);
-      this.send();
+    renderer.shadowMap.render = (lights, ...more) => {
+      shadows.call(renderer.shadowMap, lights, ...more);
+      if (lights.length) this.send(); // a scene, and not a step over the whole picture
     };
-    this.scale = keptScale();
-    this.hard = 0;
-    Object.assign(this, { times: [], span: 0, screen: 50, rest: 6, good: 0, bad: 0, wait: 6, from: null, tried: 0 }); // see adapt
+    this.pace = new Pace(q, keptScale(), { rescale: () => this.resize(), keep: keepScale, lower });
     this.resize();
   }
 
   resize() {
     // the canvas has every pixel of the screen; the street may be drawn smaller and enlarged at the end
     const w = innerWidth, h = innerHeight, upTo = (n) => Math.sqrt((n || Infinity) / (w * h)), full = Math.min(devicePixelRatio, 2, upTo(this.q.screen));
-    const pr = Math.min(full, upTo(this.q.most), Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h)))) * this.scale;
+    const base = Math.min(full, upTo(this.q.most), Math.max(this.q.pixelRatio, Math.sqrt((this.q.pixels || 0) / (w * h))));
+    this.pace.upTo(this.q.sharp ? Math.min(full, upTo(this.q.sharp)) / base : 1);
+    const pr = base * this.scale, sharp = this.scale > 1;
     const out = this.scale < 0.79 ? Math.min(full, pr * 1.3) : full; // a slow card is spared the last enlargement as well
     this.renderer.setPixelRatio(out);
     this.renderer.setSize(w, h, false);
     // the more it is enlarged, the less, or edges break into dashes; edges put together from many pictures hold
     this.sharpen.material.uniforms.k.value = this.rebuild ? 1 : THREE.MathUtils.clamp(1.15 - 0.4 * out / pr, 0.35, 0.7);
     // Made afresh each time: resizing a target that owns a depth texture leaves it broken.
-    const W = Math.round(w * pr), H = Math.round(h * pr), fine = (this.fine = this.q.fine ? Math.min(0.96, this.q.fine / this.scale ** 0.6) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
+    // Above what the level says the street itself has no more pixels than there: it is put together finer. Down to the last of them, as the canvas is counted, or it is enlarged for nothing.
+    const W = Math.floor(w * pr + 1e-6), H = Math.floor(h * pr + 1e-6), fine = (this.fine = this.q.fine ? Math.min(0.96, this.q.fine / this.scale ** (sharp ? 1 : 0.6)) : 1), w2 = Math.round(W * fine), h2 = Math.round(H * fine);
     const target = (mips, W, H, samples) => {
       const t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
       if (mips) (t.texture.generateMipmaps = true), (t.texture.minFilter = THREE.LinearMipmapLinearFilter);
@@ -435,7 +438,7 @@ export class View {
     for (const t of [...this.pair, this.cab]) t?.depthTexture.dispose(), t?.dispose();
     this.pair = [0, 1].map(() => target(true, w2, h2, this.rebuild ? 0 : this.q.msaa));
     this.current = this.pair[0];
-    this.cab = target(false, W, H, this.q.msaa);
+    this.cab = target(false, W, H, this.scale > 1.2 ? Math.min(2, this.q.msaa) : this.q.msaa); // finer pixels, half as many samples in each: about as many in all
     this.air.setSize(w2, h2);
     this.motion?.setSize(w2, h2);
     this.rebuild?.setSize(W, H, w2);
@@ -461,71 +464,18 @@ export class View {
     if (this.rebuild) this.rebuild.fresh = true;
   }
 
-  /** Trades resolution for smoothness. Judged every 0.7 s by all frames but the slowest tenth, so that a hitch costs nothing. A screen never
-      says how much faster it could go, so the way back up is by trying; and when fewer pixels do not help, the picture was not to blame. */
+  /** How finely the street is drawn, times what the level says: see picture/pace.js. */
+  get scale() {
+    return this.pace.scale;
+  }
+  /** Whether this turn of the screen gets a picture. */
+  due(now) {
+    return this.pace.due(now);
+  }
+  /** ms: since the last one. */
   adapt(ms) {
-    if (document.hidden || ms > 1000) {
-      this.times.length = this.span = 0;
-      return;
-    }
-    this.times.push(ms);
-    this.span += ms;
-    if (this.span < 700) return;
-    const t = this.times.sort((a, b) => a - b), n = Math.ceil(t.length * 0.9), mean = t.slice(0, n).reduce((a, b) => a + b, 0) / n;
-    this.screen = Math.min(this.screen, t[Math.floor(t.length * 0.1)]);
-    this.times = [];
-    this.span = 0;
-    if (this.rest-- > 0) return;
-    // twenty seconds more of this than of anything better: next time with less in it
-    this.hard = Math.max(0, this.hard + (mean > (this.q.slow ? 50 : 40) ? 1 : -1));
-    if (this.hard === 30) lower();
-    if (mean > this.goal(this.scale)) this.coarser(mean);
-    else this.finer(mean);
-  }
-  /** Milliseconds a picture may take. Down to four fifths nobody misses the pixels, so there the aim is 70 pictures a second,
-      or all that the screen can show; below that, 54. */
-  goal(scale) {
-    return this.q.slow || Math.max(this.screen * 1.12, scale > 0.8 ? 14.5 : 18.6);
-  }
-  rescale(scale) {
-    this.scale = scale;
-    this.good = this.bad = 0;
-    this.rest = 1;
-    this.resize();
-  }
-  coarser(mean) {
-    this.good = 0;
-    if (++this.bad < 2) return;
-    if (this.tried) {
-      // the last step up was too much
-      this.wait = Math.min(160, this.wait * 2);
-      this.rescale(this.tried);
-      this.tried = 0;
-      return;
-    }
-    if (!this.from) this.from = { scale: this.scale, mean };
-    else if (this.scale < this.from.scale * 0.85 && mean > this.from.mean * 0.95) {
-      // it is not the picture that holds things up
-      this.rescale(this.from.scale);
-      this.from = null;
-      this.rest = 90;
-      return;
-    }
-    const least = this.scale > 0.8 ? 0.8 : this.q.least || 0.67, step = THREE.MathUtils.clamp(Math.sqrt(this.goal(this.scale) / mean), 0.8, 0.95);
-    const next = Math.max(least, this.scale * step);
-    if (next < this.scale - 0.01) this.rescale(next);
-  }
-  finer(mean) {
-    this.bad = 0;
-    if (++this.good === 6) {
-      this.tried = 0;
-      this.from = null;
-      keepScale(this.scale); // the next visit starts from here
-    }
-    const was = this.scale, up = Math.min(1, was * 1.08);
-    if (was === 1 || mean > this.goal(up) * 0.93 || this.good < this.wait) return;
-    this.rescale(up);
-    this.tried = was;
+    if (document.hidden) this.pace.forget();
+    else this.pace.adapt(ms);
   }
 
   render(dt, hooks) {
@@ -591,11 +541,7 @@ export class View {
     if (this.blur) street = this.blur.render(r, street, this.motion.out, this.jump ? Infinity : dt, grain);
     this.jump = false;
     U.prevVP.value.copy(still);
-    if (this.eyes) {
-      this.eyes.look(r, this.current, this.camera.position, dt, U.night.value);
-      r.toneMappingExposure = this.sky.exposure * this.eyes.adapt;
-      this.sky.uniforms.dim.value = Math.pow(Math.max(1, this.eyes.adapt), -0.55); // as a camera's graduated filter would
-    }
+    this.eyes?.look(r, this.current, this.camera.position, dt);
     this.send();
     this.compose.render(r, street, this.whole);
     this.glow.render(r, this.whole);

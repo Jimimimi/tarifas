@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { U } from './materials.js';
 import { NEW } from '../look.js';
+import { EYES } from '../picture/quad.js';
 import { cloudPhoto } from './photo.js';
 
 const c = (h) => new THREE.Color(h);
@@ -25,7 +26,7 @@ export class Sky {
     this.uniforms = {
       zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, sunCol: { value: new THREE.Color() },
       sunDir: { value: this.sun }, cover: { value: 0 }, night: U.night, tNoise: U.noise, time: U.time, glow: { value: 1 },
-      tCloud: { value: null }, dim: { value: 1 },
+      tCloud: { value: null }, dim: { value: 1 }, tEyes: U.eyes,
     };
     if (NEW) cloudPhoto().then((t) => ((this.uniforms.tCloud.value = t), (this.lastElev = 999)));
     const mat = new THREE.ShaderMaterial({
@@ -33,7 +34,7 @@ export class Sky {
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
       fragmentShader: /* glsl */ `
         uniform vec3 zenith, horizon, sunCol, sunDir; uniform float night, time, glow, cover; uniform sampler2D tNoise; varying vec3 vD;
-        ${NEW ? '#define PHOTO\n uniform sampler2D tCloud; uniform float dim;' : ''}
+        ${NEW ? '#define PHOTO\n uniform sampler2D tCloud; uniform float dim; ' + EYES : ''}
         float hash(vec3 p){ p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
           vec3 d = normalize(vD);
@@ -76,7 +77,7 @@ export class Sky {
           col += vec3(.052, .034, .022) * night * exp(-up * 5.); // the city's own glow
           if (d.y < 0.) col = mix(horizon * .9, vec3(.30, .28, .25) * (.25 + horizon) * .8, smoothstep(0., .3, -d.y));
           #ifdef PHOTO
-            col *= dim;
+            col *= pow(max(1., eyes().x), -.55 * dim); // as a camera's graduated filter would
           #endif
           gl_FragColor = vec4(col, 1.);
         }`,
@@ -157,10 +158,9 @@ export class Sky {
       this.lastElev = elev;
       this.lastCover = cover;
       const old = this.env;
-      const dim = u.dim.value;
-      u.dim.value = 1;
+      u.dim.value = 0; // the light that falls on things has nothing to do with eyes
       this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 10);
-      u.dim.value = dim;
+      u.dim.value = 1;
       this.scene.environment = this.env.texture;
       this.scene.environmentIntensity = 0.42;
       old?.dispose();

@@ -1,5 +1,5 @@
 {
-  "id": "f5299244-55ce-4cfd-b14d-0d8617bd8944",
+  "id": "5e6b5fa2-8d5b-4252-9510-c83902c29abc",
   "prevId": "76368292-13c1-43bd-b9d4-80c0b30e6457",
   "version": "7",
   "dialect": "postgresql",
@@ -440,6 +440,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'paid'"
+        },
+        "fine": {
+          "name": "fine",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "name": {
           "name": "name",
@@ -1021,13 +1028,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "town": {
-          "name": "town",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'athens'"
         },
         "x": {
           "name": "x",
