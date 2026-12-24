@@ -1,6 +1,6 @@
 // Children who sing κάλαντα at the driver's window: what they sing, what they say, and when they may come at all.
 
-/** The melodies as they are sung everywhere, one syllable after the other: `syllable:notes`, as in abc notation (c is an octave over C, _B a B flat,
+/** The melodies as they are sung everywhere, one syllable after the other: `syllable:notes`, as in abc notation (c is an octave over C, _B a B flat, ^F an F sharp,
  *  a number how many quavers it lasts, z silence). Traditional, all three. quaver: in seconds; at: when each line of words begins, in quavers. */
 export const SONGS = {
   birth: {
@@ -16,10 +16,10 @@ export const SONGS = {
       χρό:F2 νος:E2 εκ:G2 κλη:G2 σιά:F2 εκ:E κλη:D σιά:C με:D τά:E γιο:F θρό:D2 νος:D3`,
   },
   light: {
-    quaver: 0.235, up: 0,
-    words: [[0, 'Σήμερα τα φώτα κι ο φωτισμός, η χαρά μεγάλη κι ο αγιασμός.'], [24, 'Κάτω στον Ιορδάνη τον ποταμό, κάθετ’ η κυρά μας η Παναγιά.']],
-    notes: `Σή:D με:E ρα:F τα:G φώ:A2 τα:A κιο:G φω:F τι:G σμός:A2 η:A χα:_B ρά:A με:G γά:F2 λη:G κιο:F α:E για:E σμός:D2
-      Κά:D τω:E στον:F Ιορ:G δά:A2 νη:A τον:G πο:F τα:G μό:A2 κά:A θε:_B τη:A κυ:G ρά:F2 μας:G η:F Πα:E να:E γιά:D3`,
+    quaver: 0.263, up: 0,
+    words: [[0, 'Σήμερα τα φώτα κι ο φωτισμός, κι η χαρά μεγάλη κι ο αγιασμός.'], [24, 'Καλημέρα, καλημέρα, καλή σου μέρα, αφέντη, με την κυρά.']],
+    notes: `Σή:D με:E ρα:E τα:E φώ:E^F τα:D κιο:D φω:E τι:^F σμός:G2 κιη:A χα:A ρά:A με:A γά:G^F λη:E κιο:G α:^F για:D σμός:E2
+      Κα:A2 λη:G μέ:^F ρα:G2 κα:A2 λη:G μέ:^F ρα:G κα:E λή:A σου:A μέ:A ρα:A φέ:G^F ντη:E με:G την:^F κυ:D ρά:E2`,
   },
 };
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, c: 12, d: 14, e: 16 };
@@ -29,8 +29,8 @@ export function sung({ quaver: q, notes, up }) {
   let t = 0;
   for (const w of notes.trim().split(/\s+/)) {
     const [s, tune] = w.split(':'), it = { s, t: t * q, d: 0, f: [] };
-    for (const [, flat, n, len] of tune.matchAll(/(_?)([A-Gcdez])(\d*)/g)) {
-      if (n !== 'z') it.f.push([t * q, 261.63 * 2 ** ((STEPS[n] - (flat ? 1 : 0) + up) / 12)]);
+    for (const [, sign, n, len] of tune.matchAll(/([_^]?)([A-Gcdez])(\d*)/g)) {
+      if (n !== 'z') it.f.push([t * q, 261.63 * 2 ** ((STEPS[n] + ({ _: -1, '^': 1 }[sign] || 0) + up) / 12)]);
       t += +len || 1;
     }
     it.d = t * q - it.t;
