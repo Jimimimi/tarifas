@@ -26,6 +26,7 @@ export class Traffic extends Flow {
     this.shade = vehicles.shade(scene, most + 2 + others);
     this.hazards = new Hazards(scene);
     this.me = {};
+    this.own = null; // our own cab, when the picture is taken from outside: with pos and quat, as it leans
     this.shared = false;
     this.byId = new Map(); // the city's, by its number
     this.lag = this.late = 0;
@@ -126,7 +127,7 @@ export class Traffic extends Flow {
       this.step(dt, drivers, wet);
     }
     const lit = night > 0.25 || wet > 0.4 ? 1 : 0;
-    for (const list of [this.cars, others]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c));
+    for (const list of [this.cars, others, this.own ? [this.own] : []]) for (const c of list) (c.lights = lit), (c.paint ||= paint(c));
     this.draw();
   }
 
@@ -172,7 +173,7 @@ export class Traffic extends Flow {
     for (const p of all) p.n = 0;
     let shades = 0;
     const eye = this.playerAt, on = (this.time * 1.5) % 1 < 0.5;
-    for (const list of [this.choose(eye), this.others]) for (const c of list) {
+    for (const list of [this.choose(eye), this.others, this.own ? [this.own] : []]) for (const c of list) {
       const full = this.pools[c.kind], cs = Math.cos(c.h), sn = Math.sin(c.h);
       if (!full) continue;
       this.city.normal(c.x, c.z, _u);
@@ -191,6 +192,7 @@ export class Traffic extends Flow {
       }
       _r.crossVectors(_f, _u);
       _m.makeBasis(_f, _u, _r).setPosition(c.x, y, c.z);
+      if (c.quat) _m.makeRotationFromQuaternion(c.quat).setPosition(c.pos);
       if (full.place) {
         full.place(c, _m); // drawn by somebody else
         continue;

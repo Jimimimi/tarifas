@@ -42,6 +42,7 @@ import { done, steps, warmUp } from './warm.js';
 import { Street } from './street/index.js';
 import { Smoke } from './cab/smoke.js'; // smoking
 import { Cross } from './cab/cross.js';
+import { Cameras } from './cab/cameras.js';
 
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
@@ -153,6 +154,7 @@ record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
 const cross = (cabin.crosser = new Cross(game, smoke.fingers));
+const cameras = new Cameras({ trams, paint: TAXI, ...game });
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
 let ear; // for something an admin can switch on, and only then
@@ -232,7 +234,8 @@ const tune = (to) => sound.dial((st, state) => {
   hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
 }, to);
 const nextStation = () => tune();
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()) });
+const nextCamera = () => hud.toast(`Κάμερα: ${cameras.next().el}`);
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), camera: () => (tips.used('camera'), nextCamera()) });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
@@ -258,6 +261,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') map.toggle();
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
+  if (e.code === 'KeyV') nextCamera();
 });
 addEventListener('keyup', (e) => {
   keys.delete(e.code);
@@ -322,6 +326,9 @@ function readInput(dt) {
   input.hand = on('ShiftLeft', 'ShiftRight') || !!pad?.buttons[0]?.pressed;
   const talk = !!pad?.buttons[4]?.pressed;
   if (talk !== !!input.talk) (input.talk = talk) ? fares.talk.press() : fares.talk.release(true);
+  const other = !!pad?.buttons[3]?.pressed;
+  if (other && !input.other) nextCamera();
+  input.other = other;
   gaze.glance = (on('KeyQ') ? 1 : 0) - (on('KeyE') ? 1 : 0);
 }
 
@@ -435,6 +442,7 @@ function tick(dt, now) {
   }
   car.gaze = car.h - gaze.yaw;
   others.update(dt, car, licence.away);
+  traffic.own = cameras.cab(playing);
   traffic.update(dt, car, weather.wet, U.night.value, clock.hour, clock.frame / 1000, others.near);
   signals.update(traffic.time, car.x, car.z);
   trams.update(dt, car, traffic.time, sound, traffic.shared ? traffic.lag / 1000 : 0);
@@ -464,6 +472,7 @@ function tick(dt, now) {
   camera.position.copy(eye).applyQuaternion(car.quat).add(car.pos);
   camera.quaternion.copy(car.quat).multiply(local);
   camera.updateMatrixWorld();
+  if (cameras.place(camera, gaze, dt)) view.cut();
   fares.point(camera);
   if (DEBUG && window.dbg?.eye) {
     // free camera for looking at things from outside
@@ -471,7 +480,7 @@ function tick(dt, now) {
     camera.lookAt(...dbg.eye.to);
     camera.updateMatrixWorld();
   }
-  cabin.scene.visible = !(DEBUG && window.dbg?.eye);
+  cabin.scene.visible = !traffic.own && !(DEBUG && window.dbg?.eye);
   view.rearCam.position.copy(REAR).applyQuaternion(car.quat).add(car.pos);
   view.rearCam.quaternion.copy(car.quat).multiply(back);
   view.rearCabCam.position.copy(REAR);
@@ -511,7 +520,7 @@ renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { cameras, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));

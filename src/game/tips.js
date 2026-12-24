@@ -5,6 +5,7 @@ const TIPS = [
   { id: 'radio', key: 'N', el: 'Ραδιόφωνο, παίζει ζωντανά', touch: 'Πάνω δεξιά έχει ραδιόφωνο, παίζει ζωντανά' },
   { id: 'hand', key: 'Shift', el: 'Χειρόφρενο: μαζί με το τιμόνι, ντριφτάρει', when: (g) => Math.abs(g.car.v) > 5 },
   { id: 'glance', key: 'Q E', el: 'Ματιά στο πλάι πριν στρίψετε' },
+  { id: 'camera', key: 'V', el: 'Άλλη κάμερα: πίσω από το ταξί, πάνω από το καπό ή από ψηλά', touch: 'Πάνω δεξιά αλλάζετε κάμερα: πίσω από το ταξί, πάνω από το καπό ή από ψηλά' },
   { id: 'address', key: 'R', el: 'Ξεχάσατε πού πάτε; Ακούστε το ξανά', touch: 'Ξεχάσατε πού πάτε; Πατήστε το χαρτάκι', when: (g) => g.fares.ride?.t > 25 },
   { id: 'true', el: 'Ό,τι πείτε στον πελάτη, μπορεί να το δείτε στον δρόμο', touch: 'Ό,τι πείτε στον πελάτη, μπορεί να το δείτε στον δρόμο', when: (g) => g.fares.ride && g.fares.talk.on },
   { id: 'map', key: 'M', el: 'Χάρτης. Δείχνει την αφετηρία και τον προορισμό, όχι εσάς', touch: 'Πάνω δεξιά έχει χάρτη. Δείχνει την αφετηρία και τον προορισμό, όχι εσάς' },
@@ -12,7 +13,7 @@ const TIPS = [
   { id: 'rain', el: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', touch: 'Στη βροχή δίνουν καλύτερο τιπ, αλλά ο δρόμος γλιστράει', when: (g) => g.weather.rain > 0.25 },
   { id: 'horn', key: 'H', el: 'Κόρνα, για όποιον δεν ξεκινάει στο πράσινο', touch: 'Πάνω δεξιά έχει και κόρνα' },
 ];
-const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn' };
+const KEYS = { KeyN: 'radio', ShiftLeft: 'hand', ShiftRight: 'hand', KeyQ: 'glance', KeyE: 'glance', KeyR: 'address', KeyM: 'map', KeyH: 'horn', KeyV: 'camera' };
 const FIRST = 40, EVERY = 80, TIMES = 2, STORE = 'tarifas-tips';
 
 export class Tips {
