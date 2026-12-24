@@ -11,7 +11,7 @@ export class Detour {
   }
   tell(o, more) {
     this.told.add(o.id);
-    this.f.g.hud.toast(`${o.title} ${o.where}: ο δρόμος είναι κλειστός. ${more}`, 7);
+    this.f.g.hud.toast(`${o.title} ${o.where}. ${more}`, 7);
   }
   update(dt) {
     const { nav, car } = this.f.g, { shut } = nav;
