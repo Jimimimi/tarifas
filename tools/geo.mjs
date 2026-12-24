@@ -100,15 +100,15 @@ export class Hash {
   }
 }
 
-// Facade colours seen around Athens: off-whites, creams, ochres, greys.
+// Facade colours seen around Athens: whites and off-whites above all, then creams, sand and pale greys.
 export const TINTS = [
-  0xece6d9, 0xe6dcc6, 0xdfd3ba, 0xe9e4dc, 0xd9cdb8, 0xf0ebe0, 0xd8d5cd, 0xe3d2b0, 0xcfc8bb, 0xe8ddd0, 0xd6c4a4, 0xc9c6c0,
-  0xe2b98a, 0xd99c74, 0xe8c98f, 0xd8a9a0, 0xb9c4c2, 0xf3efe6, // neoclassical ochres, terracotta, pink
-  0xd9caac, 0xcbbb9c, 0xe0d2b4, 0xc6bca8, // cut stone
-  0xc4b196, 0xb7ab97, 0xd8b897, 0xbfc1bb, 0xaaa59b, 0xdfc793, 0xcf9c78, 0xc9b9ab, // the colourful minority of apartment blocks
+  0xf4f1ea, 0xf0ebdf, 0xece5d4, 0xf6f4ef, 0xe9e2d3, 0xf5f2e9, 0xe6e4de, 0xefe5cf, 0xe3dfd6, 0xf1eadf, 0xe8dcc4, 0xdedcd6,
+  0xe9cfa2, 0xd9b3a0, 0xead9b4, 0xd8bab2, 0xc9d0d2, 0xf2ecdf, // old houses: pale ochre, clay, cream, dusty pink, blue-grey, white
+  0xe2d6bd, 0xd6cab2, 0xe6dcc6, 0xd2cabb, // cut stone
+  0xd8c9ae, 0xcfc6b6, 0xe2cbb0, 0xcdd1ce, 0xc2bfb7, 0xe6d3a8, 0xdab99c, 0xd9ccc0, // the darker and more colourful minority of apartment blocks
 ];
 export const tintIndex = (seed, style) =>
-  style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.32 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);
+  style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);
 
 // People on the pavement: sampled every STRIDE metres along a street, at these distances from the kerb.
 export const STRIDE = 2;

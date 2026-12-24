@@ -4,6 +4,7 @@ import { X0, Z0, CHUNK, CELL, makeHeight, rnd, TINTS, tintIndex } from '../../to
 import { load as fetched } from '../files.js';
 import { bayOf, trade, lookOf, pick, paintBoard, paintBlade, paintCross, paintPlate, paintWay, PLATES, shine } from './signs.js';
 import { busStops } from './stops.js';
+import { FIFTIES, INTERWAR, REACH, RECENT, SEVENTIES, age, erker, floors, ground, lived } from './blocks.js';
 
 const KERB = 0.14;
 const Q = 1 / 50;
@@ -14,6 +15,7 @@ async function load(i, j) {
   const k = i + '_' + j;
   if (files.has(k)) return files.get(k);
   const c = await fetched(`map/c/${k}.bin`, 'arrayBuffer', unpack);
+  c.at = [i, j];
   files.set(k, c);
   if (files.size > 120) files.delete(files.keys().next().value);
   return c;
@@ -155,7 +157,25 @@ function markings(c, ox, oz) {
 }
 
 /** The buildings of a chunk with rings in metres relative to it. Kept only while one message is being answered. */
-const eachBuilding = (c) => (c.list ??= [...readBuildings(c)]);
+const eachBuilding = (c) => (c.list ??= settled(c, [...readBuildings(c)]));
+/** Their floors, age and what they have at street level, before anybody looks at them. */
+function settled(c, list) {
+  const shops = c.shops.map(([x, z]) => [x * Q, z * Q]);
+  for (const b of list) {
+    floors(b);
+    const [[x, z]] = b.rings[0];
+    b.age = age(b, X0 + c.at[0] * CHUNK + x, Z0 + c.at[1] * CHUNK + z);
+    if (b.style !== 0) continue;
+    let busy = 0;
+    for (const ring of b.rings) for (const p of ring) if (p[2] === 1) busy = Math.max(busy, p[3]);
+    b.home = busy < 3 && lived(b, busy, shops.some((s) => b.rings[0].some((A, i) => A[2] === 1 && apart(s, A, b.rings[0][(i + 1) % b.rings[0].length]) < 0.7)));
+  }
+  return list;
+}
+const apart = ([x, z], A, B) => {
+  const dx = B[0] - A[0], dz = B[1] - A[1], t = Math.max(0, Math.min(1, ((x - A[0]) * dx + (z - A[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(A[0] + dx * t - x, A[1] + dz * t - z);
+};
 function* readBuildings(c) {
   const B = c.s.bld || NONE;
   let p = 0;
@@ -183,7 +203,7 @@ function layout(b, ox, oz) {
   }
   b.y = sum / b.rings[0].length + KERB; // street level of the ground floor
   b.y0 = lo - 0.4;
-  b.gf = b.levels > 1 ? (b.style === 7 ? 4.9 : 4.1) : b.height;
+  b.gf = b.levels > 1 ? ground(b.style) : b.height;
   b.fh = b.levels > 1 ? (b.height - b.gf) / (b.levels - 1) : 0;
   b.top = b.y + b.height;
   b.parapet = b.style === 1 ? 0.25 : b.style === 3 ? 0.4 : b.style === 7 ? 1.15 : 0.95;
@@ -243,7 +263,7 @@ function within(p, ring) {
     b.up: their outlines from below; b.eave: how high the walls on the street go; b.floors: and how many floors that is. */
 function terraces(b) {
   (b.up = []), (b.floors = b.levels), (b.eave = b.top);
-  if (b.style !== 0 || b.levels < 5 || b.levels > 14 || b.area < 95 || b.rings.length > 1 || rnd(b.seed, 80) > 0.84) return;
+  if (b.style !== 0 || b.levels < 5 || b.levels > 14 || b.age === INTERWAR || b.area < 95 || b.rings.length > 1 || rnd(b.seed, 80) > 0.84) return;
   const r = rnd(b.seed, 81), most = b.levels > 6 ? (r < 0.3 ? 1 : r < 0.78 ? 2 : 3) : b.levels > 5 ? (r < 0.5 ? 1 : 2) : 1;
   for (let k = 0, ring = b.rings[0]; k < most; k++) {
     const d = 1.5 + rnd(b.seed, 82 + k), next = inset(ring, d) || inset(ring, 1.5);
@@ -264,7 +284,17 @@ function wallPlan(b, w, len, up = false) {
   const r = rnd(b.seed, 50), r2 = rnd(b.seed, Math.round(len * 10), 51);
   if (b.style === 0 && flag && b.levels > 1) {
     if (flag === 1) {
-      if (n <= 1) b1 = len > 2.5 && r < 0.75 ? 1 : 0;
+      const out = erker(b, n);
+      if (out) {
+        // balconies fill the wider side next to the bay
+        const [e0, e1] = out;
+        e0 >= n - e1 ? (b1 = e0) : ((b0 = e1), (b1 = n));
+        if (b1 - b0 > 2) b0 ? (b1 = b0 + 2) : (b0 = b1 - 2);
+        return { flag, n, b0, b1, door: 1 + Math.floor(rnd(b.seed, 52) * n), out };
+      }
+      if (b.age === SEVENTIES && n > 1) r < 0.86 ? (b1 = n) : ((b0 = r2 < 0.5 ? 1 : 0), (b1 = n - (b0 ? 0 : 1)));
+      else if (b.age === FIFTIES && n > 3) r < 0.4 ? (b1 = n) : r < 0.75 ? ((b0 = 1), (b1 = n - 1)) : ((b0 = r2 < 0.5 ? 0 : n >> 1), (b1 = b0 + ((n + 1) >> 1)));
+      else if (n <= 1) b1 = len > 2.5 && r < 0.75 ? 1 : 0;
       else if (n <= 4) r < 0.62 ? (b1 = n) : r < 0.9 ? (r2 < 0.5 ? ((b0 = 1), (b1 = n)) : (b1 = n - 1)) : 0;
       else (b0 = r2 < 0.5 ? 1 : 0), (b1 = n - (r2 < 0.75 ? 1 : 0));
     } else if (r2 < 0.5) (b0 = n > 2 ? 1 : 0), (b1 = Math.min(n, b0 + 2));
@@ -334,8 +364,9 @@ function buildings(c, ox, oz) {
     uv.push(u, v);
     info.push(s, st, f, lv);
     bal.push(a.b0, a.b1, a.n, a.door);
-    tint.push(t >> 16, (t >> 8) & 255, t & 255, 255);
+    tint.push(t >> 16, (t >> 8) & 255, t & 255, kind);
   };
+  let kind = 0; // of the house in hand: whether people live at street level (1), and its age, times two
   const zero = { flag: 0, n: 0, b0: 0, b1: 0, door: 0 }, blank = { flag: 0, n: 1, b0: 0, b1: 0, door: 0 };
   /** A flat roof or a terrace. */
   const floor = (rings, y, seed, style) => {
@@ -355,6 +386,7 @@ function buildings(c, ox, oz) {
   for (const b of eachBuilding(c)) {
     layout(b, ox, oz);
     const seed = b.seed & 255, L = Math.min(b.levels, 250);
+    kind = (b.home ? 1 : 0) + b.age * 2;
     const wall = (A, B, w, y0, y1, v0, v1) => {
       const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l, k = p.length / 3, s = b.style, f = w.flag, t = b.tint;
       tri(B[0], y0, B[1], nx, 0, nz, 0, v0, seed, s, f, L, w, t);
@@ -375,6 +407,12 @@ function buildings(c, ox, oz) {
           wall(A, B, w, b.y0, b.y + b.gf, (b.y0 - b.y) / b.gf, 1);
           if (whole) wall(A, B, w, b.y + b.gf, b.top + b.parapet, 1, b.levels + b.parapet / (b.fh || 3.1));
           else wall(A, B, w, b.y + b.gf, b.eave, 1, b.floors);
+          if (w.out && b.floors > 2) {
+            const [u0, u1] = w.out.map((k) => (k / w.n) * len), nx = dz / len, nz = -dx / len, at = (u, o) => [B[0] - (dx / len) * u + nx * o, B[1] - (dz / len) * u + nz * o];
+            const y0 = b.y + b.gf - 0.05, y1 = b.y + b.gf + (b.floors - 2) * b.fh, n = Math.round(((u1 - u0) / len) * w.n), v = [1, b.floors - 1];
+            const P0 = at(u0, 0), P1 = at(u0, REACH), P2 = at(u1, REACH), P3 = at(u1, 0);
+            wall(P1, P0, blank, y0, y1, ...v), wall(P2, P1, { flag: 1, n, b0: 0, b1: 0, door: 0 }, y0, y1, ...v), wall(P3, P2, blank, y0, y1, ...v);
+          }
         }
         if (ring === b.rings[0]) col.push(ox + A[0], oz + A[1], ox + B[0], oz + B[1], A[2] === 1 ? b.eave : b.top);
       }
@@ -419,6 +457,7 @@ function buildings(c, ox, oz) {
       floor(b.up.length ? [b.up.at(-1)] : b.rings, b.top + 0.02, seed, b.style);
     }
   }
+  kind = 0;
   fences(c, ox, oz, tri, idx, p, col);
   return {
     pos: Float32Array.from(p), nrm: Int8Array.from(nr), uv: Float32Array.from(uv), info: Uint8Array.from(info),
@@ -485,7 +524,7 @@ function base(c, i, j) {
 }
 
 // ------------------------------------------------------------------ detail (only near the player)
-const L = { plain: 0, bars: 1, ornate: 2, stripes: 3, canvas: 4, solar: 5, ac: 6, plant: 7, glass: 8, press: 9, fridge: 10, cabinet: 11, poster: 12, slats: 13, globe: 14 };
+const L = { plain: 0, bars: 1, ornate: 2, stripes: 3, canvas: 4, solar: 5, ac: 6, plant: 7, glass: 8, press: 9, fridge: 10, cabinet: 11, poster: 12, slats: 13, globe: 14, tubes: 15 }; // the last is not a picture: see rails()
 let SQUARES = 1; // along each side of a block, see level.js
 let room = null;
 /** Collects boxes and quads. Written out, into arrays that are kept from block to block: much of the time a block takes goes by in here. */
@@ -548,17 +587,36 @@ class Props {
   }
 }
 
-const AWN = [0x2f6b4a, 0xc9782f, 0xd8cbb0, 0x2f5c86, 0x8f3b34, 0xb9b39f, 0xd9b25c];
+// sun-bleached canvas: mostly greens and sand
+const AWN = [0x3f6a52, 0xd8cbb0, 0x6f8f7b, 0xc8955a, 0xe0d8c4, 0x5d7c98, 0xb9b39f, 0x9a5442, 0x2f5a47, 0xd4b27a];
+const CONCRETE = 0xe6e2d8, FASCIA = 0xf1eee6; // the undersides of slabs, and their edges: whitewashed
+const WASHING = [0xf4f4f0, 0x27303f, 0xb23b3b, 0x5f86ad, 0xe7d9c0, 0x3b3b3d, 0xd7a5ad, 0x7f9c84];
+
+/** What runs round the balconies of a house, by its age: sort, colours, and how high the solid part at the bottom is. */
+function railing(b) {
+  const r = rnd(b.seed, 60), q = rnd(b.seed, 61), iron = [0xe9e6dc, 0x33373a, 0xdedbd0, 0x5d4636, 0xf0ede4, 0x4a5f52][Math.floor(q * 6)];
+  if (b.age === INTERWAR) return r < 0.55 ? { low: 0.5, layer: L.tubes, col: iron } : r < 0.8 ? { low: 0.98 } : { low: 0.17, layer: L.bars, col: 0x33373a };
+  if (b.age === FIFTIES) return r < 0.62 ? { low: 0, layer: L.bars, col: iron } : r < 0.86 ? { low: 0.38, layer: L.bars, col: iron } : { low: 0.98 };
+  if (b.age === RECENT) return r < 0.45 ? { low: 0.16, layer: L.glass, col: 0xa9c4c8 } : r < 0.75 ? { low: 0.3, layer: L.tubes, col: 0xc9cccb } : { low: 0.98 };
+  // smoked or coloured panes in an iron frame, a wall with a few bars on it, bars all the way, or just a wall
+  if (r < 0.2) return { low: 0.12, layer: L.glass, col: [0x8795a3, 0x4e5a66, 0xb49a72, 0xb9c2c0, 0x6f8aa5][Math.floor(q * 5)] };
+  return r < 0.52 ? { low: 0.42, layer: L.bars, col: iron } : r < 0.74 ? { low: 0, layer: L.bars, col: iron } : r < 0.86 ? { low: 0.6, layer: L.tubes, col: iron } : { low: 0.98 };
+}
+const HIGH = 1.02;
+/** A stretch of it from a to b (x and z), standing on y; n is the side that is seen from the street. */
+function rails(P, kind, wall, [ax, az], [bx, bz], y, n) {
+  const l = Math.hypot(bx - ax, bz - az), N3 = [n[0], 0, n[1]];
+  const strip = (y0, y1, layer, col, u) => P.quad([ax, y + y0, az], [bx, y + y0, bz], [bx, y + y1, bz], [ax, y + y1, az], N3, layer, col, u, 1);
+  if (kind.low) strip(0, kind.low, L.plain, wall, 1);
+  if (kind.layer === L.tubes) for (let h = kind.low + 0.14; h < HIGH + 0.02; h += 0.15) strip(h, h + 0.045, L.plain, kind.col, 1);
+  else if (kind.layer !== undefined) strip(kind.low, HIGH, kind.layer, kind.col, Math.max(0.5, l / (kind.layer === L.glass ? 1.3 : 2)));
+}
 
 function facadeProps(P, b, ox, oz) {
-  const wall = b.tint;
-  const slab = 0xd9d5cb;
-  const railKind = rnd(b.seed, 60);
-  const railCol = railKind < 0.35 ? wall : [0x3a3d40, 0x5d4630, 0xd6d6d2, 0x3f5a4c][Math.floor(rnd(b.seed, 61) * 4)];
-  const railLayer = railKind < 0.35 ? L.plain : railKind < 0.82 ? L.bars : L.glass;
+  const wall = b.tint, kind = railing(b), pale = rnd(b.seed, 65) < 0.6 ? FASCIA : wall; // slabs and railings are often whiter than the wall
   const awnCol = AWN[Math.floor(rnd(b.seed, 62) * AWN.length)];
-  const awnings = rnd(b.seed, 63) < 0.55;
-  const awnLayer = rnd(b.seed, 64) < 0.5 ? L.stripes : L.canvas;
+  const awnings = rnd(b.seed, 63) < [0.2, 0.6, 0.8, 0.35][b.age];
+  const awnLayer = rnd(b.seed, 64) < 0.4 ? L.stripes : L.canvas;
   for (const ring of b.rings)
     for (let i = 0; i < ring.length; i++) {
       const A = ring[i], B = ring[(i + 1) % ring.length];
@@ -572,7 +630,7 @@ function facadeProps(P, b, ox, oz) {
       const last = b.style === 1 ? Math.min(2, b.levels) : b.floors;
       // cornices, string courses and roof edges throw the long shadows that make a facade
       const ledge = (y, out, h, col) => {
-        P.quad(at(-out * 0.7, 0, y), at(len + out * 0.7, 0, y), at(len + out * 0.7, out, y), at(-out * 0.7, out, y), DN, L.plain, 0xb9b2a4);
+        P.quad(at(-out * 0.7, 0, y), at(len + out * 0.7, 0, y), at(len + out * 0.7, out, y), at(-out * 0.7, out, y), DN, L.plain, 0xdcd6c9);
         P.quad(at(-out * 0.7, out, y), at(len + out * 0.7, out, y), at(len + out * 0.7, out, y + h), at(-out * 0.7, out, y + h), N3, L.plain, col);
         P.quad(at(-out * 0.7, out, y + h), at(len + out * 0.7, out, y + h), at(len + out * 0.7, 0, y + h), at(-out * 0.7, 0, y + h), UP, L.plain, col);
       };
@@ -589,7 +647,7 @@ function facadeProps(P, b, ox, oz) {
         for (const f of [1, b.levels - 1])
           for (let k = 0; k < w.n; k++) {
             const y = b.y + b.gf + (f - 1) * b.fh + 0.12, u0 = k * bay + 0.35, u1 = (k + 1) * bay - 0.35, D = 0.75;
-            P.quad(at(u0, 0, y), at(u1, 0, y), at(u1, D, y), at(u0, D, y), DN, L.plain, 0xb9b2a4);
+            P.quad(at(u0, 0, y), at(u1, 0, y), at(u1, D, y), at(u0, D, y), DN, L.plain, 0xdcd6c9);
             P.quad(at(u0, D, y + 0.14), at(u1, D, y + 0.14), at(u1, 0, y + 0.14), at(u0, 0, y + 0.14), UP, L.plain, 0xc9c0ae);
             P.quad(at(u0, D, y), at(u1, D, y), at(u1, D, y + 0.14), at(u0, D, y + 0.14), N3, L.plain, wall);
             P.quad(at(u0, D - 0.04, y + 0.14), at(u1, D - 0.04, y + 0.14), at(u1, D - 0.04, y + 1.1), at(u0, D - 0.04, y + 1.1), N3, L.ornate, 0x25282a, (u1 - u0) / 2, 1);
@@ -605,48 +663,53 @@ function facadeProps(P, b, ox, oz) {
         for (let f = 1; f < last; f++) {
           const y = b.y + b.gf + (f - 1) * b.fh;
           const u0 = w.b0 * bay + 0.12, u1 = w.b1 * bay - 0.12;
-          const D = b.style === 1 ? 0.85 : w.flag === 1 ? 1.25 : 1.0;
-          const rl = b.style === 1 ? L.ornate : railLayer, rc = b.style === 1 ? 0x2e3133 : railCol;
-          const rh = 1.02, reps = (u1 - u0) / 2;
-          P.quad(at(u0, 0, y), at(u1, 0, y), at(u1, D, y), at(u0, D, y), DN, L.plain, 0xb9b5ab);
-          P.quad(at(u0, D, y + 0.17), at(u1, D, y + 0.17), at(u1, 0, y + 0.17), at(u0, 0, y + 0.17), UP, L.plain, 0xb7ab98);
-          P.quad(at(u0, D, y), at(u1, D, y), at(u1, D, y + 0.17), at(u0, D, y + 0.17), N3, L.plain, slab);
-          P.quad(at(u1, D, y), at(u1, 0, y), at(u1, 0, y + 0.17), at(u1, D, y + 0.17), R3, L.plain, slab);
-          P.quad(at(u0, 0, y), at(u0, D, y), at(u0, D, y + 0.17), at(u0, 0, y + 0.17), LL, L.plain, slab);
+          const D = b.style === 1 ? 0.85 : w.flag === 1 ? (w.out ? REACH : b.age === FIFTIES ? 1.1 : 1.3) : 1.0;
+          const edge = b.style === 1 ? 0xf1eadb : pale;
+          P.quad(at(u0, 0, y), at(u1, 0, y), at(u1, D, y), at(u0, D, y), DN, L.plain, CONCRETE);
+          P.quad(at(u0, D, y + 0.17), at(u1, D, y + 0.17), at(u1, 0, y + 0.17), at(u0, 0, y + 0.17), UP, L.plain, 0xc4b8a6);
+          P.quad(at(u0, D, y), at(u1, D, y), at(u1, D, y + 0.17), at(u0, D, y + 0.17), N3, L.plain, edge);
+          P.quad(at(u1, D, y), at(u1, 0, y), at(u1, 0, y + 0.17), at(u1, D, y + 0.17), R3, L.plain, edge);
+          P.quad(at(u0, 0, y), at(u0, D, y), at(u0, D, y + 0.17), at(u0, 0, y + 0.17), LL, L.plain, edge);
           const e = D - 0.05, yr = y + 0.17;
-          P.quad(at(u0, e, yr), at(u1, e, yr), at(u1, e, yr + rh), at(u0, e, yr + rh), N3, rl, rc, reps, 1);
-          P.quad(at(u1, e, yr), at(u1, 0, yr), at(u1, 0, yr + rh), at(u1, e, yr + rh), R3, rl, rc, 0.6, 1);
-          P.quad(at(u0, 0, yr), at(u0, e, yr), at(u0, e, yr + rh), at(u0, 0, yr + rh), LL, rl, rc, 0.6, 1);
-          const r = rnd(b.seed, i, f);
-          if (awnings && b.style === 0 && r < 0.62) {
-            const yt = y + b.fh - 0.1, drop = 0.55 + r;
-            const out = D + 0.12;
-            const s = Math.hypot(out, drop);
-            const an = [(nx * drop) / s, out / s, (nz * drop) / s];
-            P.quad(at(u0, out, yt - drop), at(u1, out, yt - drop), at(u1, 0.02, yt), at(u0, 0.02, yt), an, awnLayer, awnCol, (u1 - u0) / 2.4, 1);
-            P.quad(at(u0, out, yt - drop - 0.2), at(u1, out, yt - drop - 0.2), at(u1, out, yt - drop), at(u0, out, yt - drop), N3, awnLayer, awnCol, (u1 - u0) / 2.4, 0.2);
+          if (b.style === 1) {
+            P.quad(at(u0, e, yr), at(u1, e, yr), at(u1, e, yr + HIGH), at(u0, e, yr + HIGH), N3, L.ornate, 0x2e3133, (u1 - u0) / 2, 1);
+            P.quad(at(u1, e, yr), at(u1, 0, yr), at(u1, 0, yr + HIGH), at(u1, e, yr + HIGH), R3, L.ornate, 0x2e3133, 0.6, 1);
+            P.quad(at(u0, 0, yr), at(u0, e, yr), at(u0, e, yr + HIGH), at(u0, 0, yr + HIGH), LL, L.ornate, 0x2e3133, 0.6, 1);
+          } else {
+            const p = (u, o) => { const q = at(u, o, 0); return [q[0], q[2]]; };
+            rails(P, kind, pale, p(u0, e), p(u1, e), yr, [nx, nz]), rails(P, kind, pale, p(u1, e), p(u1, 0), yr, [rx, rz]), rails(P, kind, pale, p(u0, 0), p(u0, e), yr, [-rx, -rz]);
           }
-          for (let k = w.b0; k < w.b1; k++) {
+          if (b.style === 0) households(P, b, w, i, f, y, D, bay, at, { N3, R3, rx, rz, nx, nz }, awnings ? [awnLayer, awnCol] : null);
+          else for (let k = w.b0; k < w.b1; k++) {
             const q = rnd(b.seed + k * 7, i, f + 20);
-            if (q < 0.3) {
-              const u = (k + 0.3 + q) * bay, s = 0.36 + q * 0.7;
-              const c = at(u, D - 0.34, yr);
-              P.quad([c[0] - rx * s, c[1] + 0.25, c[2] - rz * s], [c[0] + rx * s, c[1] + 0.25, c[2] + rz * s], [c[0] + rx * s, c[1] + 0.25 + s * 2, c[2] + rz * s], [c[0] - rx * s, c[1] + 0.25 + s * 2, c[2] - rz * s], N3, L.plant, 0xffffff);
-              P.box([c[0], yr, c[2]], [rx, rz], [nx, nz], 0.2, 0.17, 0.32, L.plain, 0xb4653f);
-            }
+            if (q < 0.3) pot(P, at((k + 0.3 + q) * bay, D - 0.34, yr), rx, rz, nx, nz, N3, 0.36 + q * 0.7);
           }
         }
+      // the underside of a bay over the pavement, and its little roof
+      if (w.out && b.floors > 2) {
+        const [u0, u1] = w.out.map((k) => k * bay), y0 = b.y + b.gf - 0.05, y1 = b.y + b.gf + (b.floors - 2) * b.fh;
+        P.quad(at(u0, 0, y0), at(u1, 0, y0), at(u1, REACH, y0), at(u0, REACH, y0), DN, L.plain, CONCRETE);
+        P.quad(at(u0 - 0.06, REACH + 0.06, y1), at(u1 + 0.06, REACH + 0.06, y1), at(u1 + 0.06, 0, y1), at(u0 - 0.06, 0, y1), UP, L.plain, 0xc9c4b8);
+        for (const y of [y0, y1 - 0.12]) for (const [a, c, o0, o1, n] of [[u0 - 0.05, u1 + 0.05, REACH + 0.06, REACH + 0.06, N3], [u1 + 0.05, u1 + 0.05, REACH + 0.06, 0, R3], [u0 - 0.05, u0 - 0.05, 0, REACH + 0.06, LL]]) P.quad(at(a, o0, y), at(c, o1, y), at(c, o1, y + 0.13), at(a, o0, y + 0.13), n, L.plain, pale);
+      }
+      // iron over the windows of whoever lives at street level
+      if (b.home && w.flag === 1) for (let k = 0; k < w.n; k++) {
+        const q = rnd(b.seed + k * 5, i, 71);
+        if (bayOf(b, w, k, NEW) || rnd(b.seed, 96) < 0.4) continue;
+        const u = (k + 0.5) * bay, h = Math.min(0.75, bay * 0.24), y = b.y + 1.58;
+        P.quad(at(u - h, 0.07, y), at(u + h, 0.07, y), at(u + h, 0.07, y + (q < 0.5 ? 1.75 : 0.8)), at(u - h, 0.07, y + (q < 0.5 ? 1.75 : 0.8)), N3, L.bars, kind.layer === L.bars ? kind.col : 0x33373a, h, 1);
+      }
       // air conditioners
       if (b.style === 0 || b.style === 2)
         for (let f = 1; f < b.floors; f++)
           for (let k = 0; k < w.n; k++) {
-            if (rnd(b.seed + k * 13, i, f + 40) > 0.13) continue;
+            if (rnd(b.seed + k * 13, i, f + 40) > 0.2 || (w.out && k >= w.out[0] && k < w.out[1])) continue;
             const y = b.y + b.gf + (f - 1) * b.fh + 2.2;
             P.box(at((k + 0.04) * bay + 0.35, 0.2, y), [rx, rz], [nx, nz], 0.4, 0.16, 0.56, L.plain, 0xdedcd4, L.ac, 0xffffff);
           }
       if (NEW && w.flag === 1 && len > 2.4 && b.levels > 1 && b.style !== 7) doorway(P, b, w, i, len, at, { rx, rz, nx, nz, N3 }, ox, oz);
       // shop awnings
-      if (w.flag === 1 && b.style !== 1 && b.style !== 4 && b.style !== 7 && b.levels > 1)
+      if (w.flag === 1 && b.style !== 1 && b.style !== 4 && b.style !== 7 && b.levels > 1 && !b.home)
         for (let k = 0; k < w.n; k++) {
           const q = rnd(b.seed + k * 5, i, 70);
           if (q > 0.24) continue;
@@ -658,7 +721,8 @@ function facadeProps(P, b, ox, oz) {
           P.quad(at(u0, out, yt - drop - 0.22), at(u1, out, yt - drop - 0.22), at(u1, out, yt - drop), at(u0, out, yt - drop), N3, L.canvas, col, 1.4, 0.2);
         }
     }
-  retire(P, b, { railLayer, railCol, awnLayer, awnCol });
+  retire(P, b, { kind, pale, awnLayer, awnCol });
+  if (b.style === 1) antefixes(P, b);
   // rooftop: stair house, solar water heaters, aerials
   if (b.style === 0 && b.area > 75 && b.levels > 1) {
     const R = b.up.at(-1) || b.rings[0];
@@ -688,15 +752,75 @@ function facadeProps(P, b, ox, oz) {
   }
 }
 
+function pot(P, c, rx, rz, nx, nz, N3, s) {
+  P.quad([c[0] - rx * s, c[1] + 0.25, c[2] - rz * s], [c[0] + rx * s, c[1] + 0.25, c[2] + rz * s], [c[0] + rx * s, c[1] + 0.25 + s * 2, c[2] + rz * s], [c[0] - rx * s, c[1] + 0.25 + s * 2, c[2] - rz * s], N3, L.plant, 0xffffff);
+  P.box(c, [rx, rz], [nx, nz], 0.2, 0.17, 0.32, L.plain, 0xb4653f);
+}
+
+/** The balcony of one floor belongs to several flats: each has its own awning, plants and washing, and a pane between it and the next. */
+function households(P, b, w, i, f, y, D, bay, at, { N3, R3, rx, rz, nx, nz }, awn) {
+  const yr = y + 0.17, top = y + b.fh - 0.02;
+  const wide = 2 + Math.floor(rnd(b.seed, 66) * 2); // bays to a flat, the same on all floors
+  for (let k = w.b0; k < w.b1; k += wide) {
+    const to = Math.min(w.b1, k + wide), u0 = k * bay + 0.14, u1 = to * bay - 0.14, r = (q) => rnd(b.seed + k * 7, i * 32 + f, 220 + q);
+    if (to < w.b1 && b.age >= SEVENTIES) P.box(at(to * bay, D / 2, yr), [rx, rz], [nx, nz], 0.025, D / 2 - 0.06, 1.75, L.plain, b.seed % 3 ? 0xd9d6cc : 0xb9a988);
+    if (awn && r(0) < 0.6) {
+      const [layer, same] = awn, col = r(1) < 0.82 ? same : AWN[Math.floor(r(2) * AWN.length)], reps = (u1 - u0) / 2.4;
+      if (r(3) < 0.5) {
+        // out over the rail
+        const drop = 0.5 + r(4) * 0.7, out = D + 0.15, s = Math.hypot(out, drop);
+        P.quad(at(u0, out, top - drop), at(u1, out, top - drop), at(u1, 0.02, top), at(u0, 0.02, top), [(nx * drop) / s, out / s, (nz * drop) / s], layer, col, reps, 1);
+        P.quad(at(u0, out, top - drop - 0.2), at(u1, out, top - drop - 0.2), at(u1, out, top - drop), at(u0, out, top - drop), N3, layer, col, reps, 0.2);
+      } else {
+        // or straight down from the slab above, as far as the sun asks for
+        const drop = 0.35 + r(4) * r(4) * 1.6, o = D - 0.02;
+        P.quad(at(u0, o + 0.08 * drop, top - drop), at(u1, o + 0.08 * drop, top - drop), at(u1, o, top), at(u0, o, top), N3, layer, col, reps, 1);
+      }
+    }
+    const green = r(5);
+    if (green < 0.16) // somebody with a green thumb: all along, and over the edge
+      for (let u = u0 + 0.35, n = 0; u < u1 - 0.2; u += 0.4, n++) {
+        const q = rnd(b.seed + n, k * 9 + f, 240), s = 0.3 + 0.26 * q, c = at(u + 0.2 * rnd(n, b.seed, f), D + 0.02 + 0.05 * (n % 2), yr + 0.95 - s * (0.5 + 0.9 * rnd(n, f, b.seed)));
+        P.quad([c[0] - rx * s, c[1] - s, c[2] - rz * s], [c[0] + rx * s, c[1] - s, c[2] + rz * s], [c[0] + rx * s - nx * 0.12, c[1] + s, c[2] + rz * s - nz * 0.12], [c[0] - rx * s - nx * 0.12, c[1] + s, c[2] - rz * s - nz * 0.12], N3, L.plant, [0xb9c2a6, 0xdfe6d2, 0x97a58c][n % 3]);
+      }
+    else if (green < 0.5) pot(P, at(u0 + 0.4 + r(6) * (u1 - u0 - 0.8), D - 0.34, yr), rx, rz, nx, nz, N3, 0.34 + green * 0.5);
+    if (r(7) < 0.09) {
+      // washing on a line outside the rail
+      P.box(at((u0 + u1) / 2, D + 0.16, yr + 0.98), [rx, rz], [nx, nz], (u1 - u0) / 2, 0.006, 0.012, L.plain, 0xd6d6d2);
+      for (let u = u0 + 0.3, n = 0; u < u1 - 0.7 && n < 7; n++) {
+        const q = rnd(b.seed + n * 3, f, 250 + k), wd = 0.3 + 0.45 * q, h = 0.4 + 0.45 * rnd(b.seed + n * 3, f, 251 + k);
+        if (q < 0.85) P.quad(at(u, D + 0.17, yr + 0.98 - h), at(u + wd, D + 0.19, yr + 0.98 - h), at(u + wd, D + 0.16, yr + 0.98), at(u, D + 0.16, yr + 0.98), N3, L.plain, WASHING[Math.floor(q * 97) % WASHING.length]);
+        u += wd + 0.08;
+      }
+    }
+  }
+}
+
+/** The row of clay palmettes along the eaves of old houses, and flat white pilasters at the ends of their fronts. */
+function antefixes(P, b) {
+  const R = b.rings[0];
+  R.forEach((A, i) => {
+    const B = R[(i + 1) % R.length], l = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    if (A[2] !== 1 || l < 3.5) return;
+    const r = [(A[0] - B[0]) / l, (A[1] - B[1]) / l], n = [-r[1], r[0]], at = (u, o, y) => [B[0] + r[0] * u + n[0] * o, y, B[1] + r[1] * u + n[1] * o], N3 = [n[0], 0, n[1]];
+    if (rnd(b.seed, 94) < 0.6) for (const u of [0.24, l - 0.24]) P.box(at(u, 0.03, b.y + 0.9), r, n, 0.24, 0.05, b.top - b.y - 1.2, L.plain, 0xf1eadb), P.box(at(u, 0.05, b.top - 0.62), r, n, 0.3, 0.09, 0.3, L.plain, 0xf6f1e4);
+    if (b.levels > 1 && rnd(b.seed, 95) < 0.5)
+      for (let k = 0, m = Math.max(2, Math.round(l / 0.62)); k <= m; k++) {
+        const u = 0.12 + ((l - 0.24) * k) / m, y = b.top + 0.14;
+        P.quad(at(u - 0.12, 0.38, y), at(u + 0.12, 0.38, y), at(u + 0.035, 0.38, y + 0.3), at(u - 0.035, 0.38, y + 0.3), N3, L.plain, 0xc07a55);
+      }
+  });
+}
+
 /** What people make of the terraces round the top floors: a railing, awnings from wall to rail, pots, now and then a pergola. */
-function retire(P, b, { railLayer, railCol, awnLayer, awnCol }) {
+function retire(P, b, { kind, pale, awnLayer, awnCol }) {
   const N0 = [0, -1, 0], UP = [0, 1, 0];
   b.up.forEach((ring, k) => {
     const y = b.eave + k * b.fh, below = k ? b.up[k - 1] : b.rings[0], low = b.railed ? 0.16 : b.parapet;
     open(below, ring).forEach(([A, B, front], i) => {
       const l = Math.hypot(B[0] - A[0], B[1] - A[1]), r = [-(B[0] - A[0]) / l, -(B[1] - A[1]) / l], n = [(B[1] - A[1]) / l, -(B[0] - A[0]) / l], N3 = [n[0], 0, n[1]];
       const at = (u, o, h) => [B[0] + r[0] * u + n[0] * o, y + h, B[1] + r[1] * u + n[1] * o];
-      if (b.railed) P.quad(at(0, -0.06, low), at(l, -0.06, low), at(l, -0.06, 1.08), at(0, -0.06, 1.08), N3, railLayer, railCol, l / 2, 1);
+      if (b.railed) { const [p, q] = [at(0, -0.06, 0), at(l, -0.06, 0)]; rails(P, kind, pale, [p[0], p[2]], [q[0], q[2]], y + low - 0.05, n); }
       else {
         // the top of the wall and its inner side
         P.quad(at(0, 0.02, low), at(l, 0.02, low), at(l, -0.2, low), at(0, -0.2, low), UP, L.plain, 0xd9d5cb);
@@ -718,7 +842,7 @@ function retire(P, b, { railLayer, railCol, awnLayer, awnCol }) {
       const at = (u, o, h) => [B[0] + r[0] * u + n[0] * o, y + h, B[1] + r[1] * u + n[1] * o];
       // the roof reaches out over the doors
       const e = b.fh - 0.02, out = 0.55 + 0.4 * rnd(b.seed, 87);
-      P.quad(at(0, 0, e - 0.16), at(l, 0, e - 0.16), at(l, out, e - 0.16), at(0, out, e - 0.16), N0, L.plain, 0xb9b5ab);
+      P.quad(at(0, 0, e - 0.16), at(l, 0, e - 0.16), at(l, out, e - 0.16), at(0, out, e - 0.16), N0, L.plain, CONCRETE);
       P.quad(at(0, out, e - 0.16), at(l, out, e - 0.16), at(l, out, e), at(0, out, e), N3, L.plain, 0xd9d5cb);
       P.quad(at(0, out, e), at(l, out, e), at(l, 0, e), at(0, 0, e), UP, L.plain, 0xc9c4b8);
       if (q < 0.5) {
@@ -740,7 +864,7 @@ function retire(P, b, { railLayer, railCol, awnLayer, awnCol }) {
 function fronts(c, ox, oz) {
   const walls = [], out = [];
   for (const b of eachBuilding(c)) {
-    if (b.style === 4 || b.style === 6) continue; // a modelled building has its own front, and nothing fits on it
+    if (b.style === 4 || b.style === 6 || b.home) continue; // a modelled building has its own front, and nothing fits on it
     layout(b, ox, oz);
     b.rings.forEach((ring, ri) => ring.forEach((A, i) => {
       const B = ring[(i + 1) % ring.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]);

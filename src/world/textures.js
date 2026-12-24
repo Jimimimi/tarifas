@@ -467,6 +467,17 @@ const FACADE = [
     p.dusk(30, 96, 452, 130, 0.65);
     return p;
   },
+  // 22 a flat at street level: a window above a plinth of stone, and a grating to the basement in it
+  () => {
+    const p = new Painter(PL);
+    p.rect(0, 366, N, N - 366, { ...PL, h: 0.66 });
+    p.rect(0, 360, N, 9, { color: '#e8e4da', h: 0.74, rough: 0.5 });
+    p.dusk(0, 369, N, 14, 0.35);
+    windowUnit(p, 146, 112, 220, 196, { blind: 0.36, curtain: 0.6, color: '#d8d3c6' });
+    p.rect(176, 420, 160, 58, { color: '#26282a', h: 0.36, rough: 0.6 });
+    for (let i = 0; i < 9; i++) p.rect(182 + i * 17.5, 420, 6, 58, { color: '#4b4f50', h: 0.6, rough: 0.5 });
+    return p;
+  },
 ];
 
 function normalInto(hd, i, x, y, strength, out, o) {
