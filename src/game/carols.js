@@ -70,3 +70,11 @@ export function may({ carol, hour, rain, still, since, shift, done, learning, bu
   if (state !== 'ride') return state;
   return ride < 25 ? 'just got in' : left < 260 ? 'nearly there' : '';
 }
+
+/** A child on foot near the cab, u metres ahead of its middle and v to the right. While the cab rolls nobody steps in front of it (wait), and who
+ *  is there already runs to the side: push is how far, now. Nobody ever stands inside the cab. */
+export function beware(u, v, speed, dt) {
+  const fast = Math.abs(speed), on = u * Math.sign(speed), before = fast > 0.4 && on > -2.5 && on < 5 + fast * 1.5, inside = Math.abs(u) < 2.75, o = (v < 0 ? -1.3 : 1.3) - v;
+  if (Math.abs(v) >= 1.3) return { wait: before && Math.abs(v) < 2.6, push: 0 };
+  return { wait: false, push: inside ? o : before ? Math.sign(o) * Math.min(Math.abs(o), 5 * dt) : 0 };
+}
