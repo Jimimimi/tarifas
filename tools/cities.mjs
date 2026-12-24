@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  heraklion: {
+    id: 'heraklion', el: 'Ηράκλειο', in: 'στο Ηράκλειο', the: 'το Ηράκλειο', of: 'του Ηρακλείου', real: 'στο αληθινό Ηράκλειο', en: 'Heraklion',
+    lat: 35.3391, lon: 25.1332, // Lions Square
+    x0: -3000, z0: -1750, ncx: 29, ncz: 27, // from Ammoudara to the airport, and as far inland as Knossos
+    map: 'map-heraklion', raw: 'data/heraklion',
+    relation: 2187393, box: { s: 35.2941, w: 25.1002, n: 35.3549, e: 25.1799 },
+    around: { s: 35.07, w: 24.80, n: 35.61, e: 25.47 }, peak: 2500, // Psiloritis, 2456 m, stands in the south-west
+    start: [150, -395, /Νεάρχου/], // along the old harbour, with Koules across the water
+    picture: { x: -3150, z: -2000, size: 7550 },
+    lights: 7500,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

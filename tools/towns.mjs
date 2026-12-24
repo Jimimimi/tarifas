@@ -143,4 +143,98 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// The Venetian walls from the sea in the west round to the sea in the east, as the map has their outer face: curtains, and the points of the bastions
+const WALLS = [[-985, -210], [-1021, -224], [-1034, -216], [-1030, -175], [-1002, -132], [-977, -130], [-961, -148], [-875, 141], [-914, 129], [-914, 211], [-798, 274], [-777, 260], [-782, 224], [-754, 255], [-562, 455], [-606, 457], [-604, 484], [-559, 559], [-484, 608], [-464, 565], [-336, 693], [-283, 744], [-330, 755], [-319, 789], [-254, 908], [-135, 778], [-173, 757], [-1, 656], [-2, 697], [60, 686], [104, 675], [162, 605], [127, 572], [321, 449], [329, 491], [449, 456], [383, 218], [337, 198], [352, 73], [388, 102], [528, -83], [569, -83], [620, -133], [554, -178], [465, -207]];
+const WITHIN = [...WALLS, [380, -420], [-380, -420]];
+// the flat tops of the bastions, a storey and more over the streets behind them
+const BASTIONS = [[[-1022, -214], [-985, -205], [-968, -150], [-1000, -142], [-1022, -178]], [[-905, 140], [-880, 150], [-795, 235], [-792, 262], [-905, 206]], [[-596, 466], [-560, 470], [-480, 556], [-484, 596], [-556, 550]],
+  [[-318, 760], [-275, 740], [-180, 745], [-146, 778], [-253, 893]], [[4, 672], [20, 640], [118, 582], [152, 602], [100, 666], [8, 688]], [[332, 456], [440, 440], [440, 454], [334, 484]], [[545, -90], [470, -196], [556, -170], [610, -134], [566, -92]]];
+// what one drives through: the town and its suburbs, the road to Knossos and the palace, but not the hills and greenhouses on both sides of it
+const DRIVEN = [[-3600, -9500], [4900, -9500], [4900, 2100], [2600, 2100], [2500, 3300], [3100, 4250], [3100, 5000], [1300, 5000], [900, 4250], [-300, 3500], [-400, 3000], [-1250, 2750], [-3600, 2750]];
+const by = (line, x, z) => {
+  let d = 1e9;
+  for (let k = 1; k < line.length; k++) {
+    const [a, b] = [line[k - 1], line[k]], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+    d = Math.min(d, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z));
+  }
+  return d;
+};
+
+// The ditch outside the walls is grass and gardens, and so are the bastions; the palace of Knossos stands on bare earth
+const DITCH = WALLS.slice(6, 40).flatMap((a, k, l) => {
+  const b = l[k + 1], w = b && Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!b || w < 40 || w > 260 || (a[0] === 449 && b[0] === 383)) return [];
+  const n = [(-(b[1] - a[1]) / w) * 32, ((b[0] - a[0]) / w) * 32];
+  return [[a, b, [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]]];
+});
+const PALACE = [[2630, 4506], [2700, 4506], [2760, 4530], [2796, 4560], [2790, 4620], [2720, 4640], [2650, 4642], [2632, 4580]];
+
+const heraklion = {
+  sea: [[-7500, -9500], [8500, -9500]], // out in the Cretan Sea: they close the line of the coast, which runs from east to west
+  keep: DRIVEN,
+  /** The walls are banks of earth with a stone face. The data shows a gentle swell where they stand. */
+  ground(heights) {
+    mould(heights, (x, z, h) => {
+      if (!G.pointInRing(x, z, WITHIN)) return;
+      if (BASTIONS.some((b) => G.pointInRing(x, z, b))) return h + 5.5;
+      const d = by(WALLS, x, z);
+      if (d < 26 && z > -120 && !(x > 100 && z < 420)) return h + 4.2 * Math.min(1, (26 - d) / 8);
+    });
+  },
+  green: [...BASTIONS.map((ring) => [ring, 1]), ...DITCH.map((ring) => [ring, 1]), [PALACE, 5]],
+  roofs: 0.5,
+  peaks: { 'Lions Square': [25.1332, 35.3391], 'Agios Minas': [25.1309, 35.3377], Knossos: [25.1631, 35.298], Airport: [25.1746, 35.3365] },
+  skip: null,
+  old: any(round(-600, -60, 200), round(-420, 330, 120), round(-250, 460, 110)), // Agia Triada, and Lakkos below the walls: small houses, narrow lanes
+  low: () => false,
+  grand: (x, z) => by([[118, -400], [40, -60], [10, 0]], x, z) < 45, // 25th of August Street, rebuilt after 1898 to show the town at its best
+  rich: /Μέγαρο|Περιφέρεια Κρήτης|Εθνική Τράπεζα|Τράπεζα της Ελλάδος/,
+  // Three to five floors inside the walls, higher round Eleftherias Square and along the avenues out of town; two and three in the settlements of 1922 and by Knossos
+  floors(x, z, n, r) {
+    if (Math.hypot(x - 2150, z + 250) < 620) return [2 + 0.8 * n + (r - 0.5) * 1.6, 4];
+    if (z > 2300) return [2 + 1 * n + (r - 0.5) * 1.8, 5];
+    const centre = Math.max(0, 1 - Math.hypot(x - 230, z - 60) / 700), town = Math.max(0, 1 - Math.hypot(x, z - 500) / 2600);
+    return [2.5 + 1.5 * centre + 1 * town + 1.1 * n + (r - 0.5) * 2, 7];
+  },
+  // Doors and squares that everybody there gives as an address
+  famous: [
+    ['Πλατεία Ελευθερίου Βενιζέλου', '', 'στα Λιοντάρια', 'Lions Square', [35.3392, 25.1332]],
+    ['Κούλες', '', 'στον Κούλε, στο ενετικό λιμάνι', 'the Koules fortress, at the Venetian harbour', [35.3446, 25.1369], [35.3426, 25.1348]],
+    ['Άγιος Μηνάς', '', 'στον Άγιο Μηνά', 'Agios Minas cathedral', [35.3376, 25.1309]],
+    ['Προμαχώνας Μαρτινέγκο', '', 'στο Μαρτινέγκο, στον τάφο του Καζαντζάκη', "Kazantzakis' grave, on the Martinengo bastion", [35.3327, 25.1308]],
+    ['Ανάκτορο της Κνωσού', '', 'στην Κνωσό, στο παλάτι', 'the palace of Knossos', [35.298, 25.1625], [35.2981, 25.1614]],
+    ['Αρχαιολογικό Μουσείο Ηρακλείου', '', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum', [35.3391, 25.1374]],
+    ['Αγορά', '', 'στην οδό 1866, στην αγορά', '1866 Street, the old market', [35.3376, 25.1333]],
+    ['Πύλη του Παντοκράτορα', '', 'στη Χανιώπορτα', 'the Chania Gate', [35.337, 25.1249]],
+    ['Πύλη του Ιησού', '', 'στην Καινούρια Πόρτα', 'the New Gate, Kenouria Porta', [35.3342, 25.1349]],
+    ['Κομμένο Μπεντένι', '', 'στο Κομμένο Μπεντένι', 'Kommeno Bedeni', [35.3335, 25.1287]],
+    ['Λιμάνι', '', 'στο λιμάνι, στα καράβια για Πειραιά', 'the port, where the ferries leave', [35.3421, 25.1423]],
+    ['ΚΤΕΛ', '', 'στα ΚΤΕΛ, στο λιμάνι', 'the intercity bus station by the port', [35.3392, 25.1412]],
+    ['Αεροδρόμιο', '', 'στο αεροδρόμιο, στο Νίκος Καζαντζάκης', 'the Airport', [35.3367, 25.174]],
+    ['Μουσείο Φυσικής Ιστορίας Κρήτης', '', 'στο Μουσείο Φυσικής Ιστορίας', 'the Natural History Museum', [35.3419, 25.1267]],
+    ['Ιστορικό Μουσείο Κρήτης', '', 'στο Ιστορικό Μουσείο', 'the Historical Museum', [35.3418, 25.1309]],
+    ['Πλατεία Ελευθερίας', '', 'στην πλατεία Ελευθερίας', 'Eleftherias Square', [35.3379, 25.1365]],
+    ['Πλατεία Κορνάρου', '', 'στην πλατεία Κορνάρου', 'Kornarou Square', [35.3364, 25.1335]],
+    ['Ενετικά Νεώρια', '', 'στα Νεώρια, στο λιμάνι', 'the Venetian shipyards', [35.3421, 25.1352]],
+    ['Ιερός Ναός του Αγίου Τίτου', '', 'στον Άγιο Τίτο', 'Agios Titos church', [35.3401, 25.1347]],
+    ['Παγκρήτιο Στάδιο', '', 'στο Παγκρήτιο Στάδιο', 'the Pancretan Stadium', [35.3368, 25.1061]],
+    ['Γήπεδο Θόδωρος Βαρδινογιάννης', '', 'στο Γεντί Κουλέ, στο γήπεδο του ΟΦΗ', 'the OFI stadium, Yedi Kule', [35.3379, 25.1148]],
+    ['Βενιζέλειο Νοσοκομείο', '', 'στο Βενιζέλειο', 'Venizeleio Hospital', [35.3059, 25.1547]],
+    ['Πανάνειο Δημοτικό Νοσοκομείο Ηρακλείου', '', 'στο Πανάνειο', 'the old Pananeio hospital', [35.3352, 25.1284]],
+    ['Ελληνικό Μεσογειακό Πανεπιστήμιο', '', 'στο ΕΛΜΕΠΑ, στα παλιά ΤΕΙ', 'the Hellenic Mediterranean University', [35.3185, 25.1032]],
+    ['Μεγάλο Κλειστό Ηρακλείου', '', 'στα Δύο Αοράκια, στο κλειστό', 'the Dyo Aorakia arena', [35.3266, 25.1709]],
+    ['Κλειστό Γυμναστήριο Λίντο', '', 'στο Λίντο', 'the Lido arena', [35.3356, 25.1044]],
+    ['Κηποθέατρο Μάνου Χατζηδάκι', '', 'στο Κηποθέατρο Χατζιδάκι', 'the Hatzidakis garden theatre', [35.3332, 25.1335]],
+    ['πλατεία Αγ.Νικολάου (κεντρική)', '', 'στη Νέα Αλικαρνασσό, στην πλατεία', 'Nea Alikarnassos, the square', [35.3407, 25.1583]],
+    ['Πατέλες', '', 'στις Πατέλες', 'Pateles', [35.3321, 25.1426]],
+    ['Πόρος', '', 'στον Πόρο', 'Poros', [35.3367, 25.1457]],
+    ['Κατσαμπάς', '', 'στον Κατσαμπά', 'Katsambas', [35.3351, 25.1509]],
+    ['Μασταμπάς', '', 'στον Μασταμπά', 'Mastambas', [35.3247, 25.1297]],
+    ['Ατσαλένιο', '', 'στο Ατσαλένιο', 'Atsalenio', [35.3231, 25.1367]],
+    ['Άγιος Ιωάννης', '', 'στον Άγιο Ιωάννη', 'Agios Ioannis, on the way to Knossos', [35.3133, 25.1524]],
+    ['Παλαιά Φορτέτσα', '', 'στη Φορτέτσα', 'Fortetsa', [35.3003, 25.1484]],
+    ['Πλατεία Αναλήψεως', '', 'στην Ανάληψη', 'Analipsi Square', [35.3362, 25.1395]],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, heraklion });

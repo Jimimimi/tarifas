@@ -35,6 +35,16 @@ The map is part of the project: the site cannot be built without it. The first d
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
 
+## Heraklion
+
+`tools/candia.mjs` has its famous buildings and `src/world/candia.js` what stands in the open. Three things in `tools/towns.mjs` and the walls are there because of it, and any city may use them:
+
+- `keep`: a ring; whatever the map data has wholly outside it is left out. Heraklion's box is large because Knossos and the airport are far from the centre, and this drops the hills and greenhouses around them.
+- `green`: rings with a kind of ground, for land that the map data leaves blank. Here the ditch, the bastions and the site of Knossos.
+- `LOOK` in `src/world/ramparts.js`: Venetian walls lean back, are faced with cut stone and have no merlons. `EVEN` in `tools/ramparts.mjs` gives them one height.
+
+It has no recorded voices for its own lines, no local radio stations and no closed streets yet.
+
 ## Where the shapes come from
 
 Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.

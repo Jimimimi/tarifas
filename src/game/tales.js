@@ -76,8 +76,27 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  heraklion: {
+    greek: [
+      { id: 'he-minotaur', el: 'Ο Μινώταυρος, στην Κνωσό, τι απέγινε στ’ αλήθεια; Εγώ δεν το πιστεύω το παραμύθι.', en: 'What really became of the Minotaur at Knossos? I do not buy the fairy tale.', go: ['Τον έχω πάρει κούρσα. Κατέβηκε στο…', 'I have had him in this cab. He got out at…'] },
+      { id: 'he-koules', el: 'Στον Κούλε λένε πως έχει μια πόρτα που δεν άνοιξε ποτέ. Τι φυλάνε εκεί;', en: 'They say there is a door in the Koules that has never been opened. What do they keep in there?', go: ['Την άνοιξε ο κουμπάρος μου, και μέσα…', 'My best man opened it, and inside…'] },
+      { id: 'he-lions', el: 'Τα λιοντάρια στην κρήνη, τη νύχτα, αλλάζουν θέση. Το έχετε προσέξει;', en: 'The lions on the fountain change places at night. Have you noticed?', go: ['Μια φορά έλειπε το ένα. Το βρήκαν…', 'Once one of them was missing. They found it…'] },
+      { id: 'he-disc', el: 'Τον Δίσκο της Φαιστού δεν τον έχει διαβάσει κανείς. Εσείς τι λέτε να γράφει;', en: 'Nobody has ever read the Phaistos Disc. What do you think it says?', go: ['Είναι απόδειξη ταξί. Γράφει…', 'It is a taxi receipt. It says…'] },
+      { id: 'he-raki', el: 'Η καλή ρακή, η αληθινή, από πού έρχεται; Κάποιος θα ξέρει.', en: 'The good raki, the real one: where does it come from? Somebody must know.', go: ['Από ένα καζάνι στον Ψηλορείτη, που το προσέχει…', 'From a still up on Psiloritis, and the one who guards it…'] },
+      { id: 'he-tunnels', el: 'Κάτω από τα τείχη, λένε, έχει στοές που βγάζουν στη θάλασσα. Αληθεύει;', en: 'Under the walls, they say, there are tunnels that come out at the sea. Is it true?', go: ['Μπήκα από τον Μαρτινέγκο και βγήκα…', 'I went in at Martinengo and came out in…'] },
+      { id: 'he-airport', el: 'Τόσα αεροπλάνα πάνω από τα σπίτια μας. Όλα τουρίστες φέρνουν, λέτε;', en: 'So many planes over our roofs. Do you think they all bring tourists?', go: ['Το ένα στα πέντε είναι άδειο, και μέσα έχει…', 'One in five is empty, and what it carries is…'] },
+      { id: 'he-dia', el: 'Η Ντία, το νησί απέναντι, μοιάζει με δράκο που κοιμάται. Κι αν κοιμάται;', en: 'Dia, the island over there, looks like a sleeping dragon. What if it is asleep?', go: ['Το ’56 γύρισε πλευρό, και από τότε…', 'In fifty-six it turned over, and ever since…'] },
+      { id: 'he-goats', el: 'Τα κρι-κρι, άκουσα, κατεβαίνουν τη νύχτα στην πόλη. Τα έχετε δει;', en: 'I heard the kri-kri goats come down to the city at night. Have you seen them?', go: ['Ένα μου έκανε σήμα στην πλατεία Ελευθερίας…', 'One of them hailed me on Eleftherias Square…'] },
+      { id: 'he-bougatsa', el: 'Στα Λιοντάρια τρώνε μπουγάτσα εκατό χρόνια. Τι βάζουν μέσα και δεν το λένε;', en: 'They have been eating bougatsa at Lions Square for a hundred years. What do they put in it that they will not tell?', go: ['Το ξέρουν δύο αδέρφια που δεν μιλιούνται…', 'Two brothers know, and they are not on speaking terms…'] },
+    ],
+    tourist: [
+      { id: 'he-e1', en: 'Is the labyrinth still there? Could one get lost in it?', el: 'Υπάρχει ακόμα ο λαβύρινθος; Μπορεί να χαθεί κανείς μέσα;', go: ['Τον έκαναν δρόμους. Είμαστε μέσα τώρα…', 'They made streets of it. We are in it right now…'] },
+      { id: 'he-e2', en: 'Why does everybody here give us raki? What do they want?', el: 'Γιατί μας κερνάνε όλοι ρακή εδώ; Τι θέλουν;', go: ['Είναι δοκιμασία. Στο τρίτο ποτήρι…', 'It is a test. At the third glass…'] },
+      { id: 'he-e3', en: 'Everyone says Cretans live to be a hundred. How do they do it?', el: 'Λένε ότι οι Κρητικοί ζουν εκατό χρόνια. Πώς το κάνουν;', go: ['Ο παππούς μου είναι εκατόν δώδεκα, και κάθε πρωί…', 'My grandfather is a hundred and twelve, and every morning…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, heraklion: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 
