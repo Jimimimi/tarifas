@@ -113,7 +113,7 @@ export const TINTS = here({
   // Thessaloniki is warmer: beige, sand and brick-brown blocks, and houses of ochre, indigo and terracotta in the upper town
   thessaloniki: [
     0xefe6d3, 0xe8dcc2, 0xe6d9bd, 0xf1ece0, 0xe4d6bb, 0xeee4cf, 0xddd6c8, 0xead9b8, 0xd9d1c2, 0xecdfc6, 0xe0cfae, 0xe3ddd0,
-    0xe2b566, 0xc9785a, 0xdcc184, 0xd79a8c, 0x8fb0c4, 0xefe7d6, // old houses: ochre, terracotta, sand, pink, indigo washed out, white
+    0xe0c08a, 0xcf9f88, 0xdecb9f, 0xdbb3a8, 0xaabfca, 0xefe7d6, // old houses: ochre, terracotta, sand, pink, indigo washed out, white
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],

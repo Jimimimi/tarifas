@@ -224,6 +224,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (style == 4) return mod(c.x + c.y, 2.) < 1. ? 13 : 0;
           if (style == 3) return ground ? (cell < .4 ? 14 : 12) : 12;
           if (style == 7) return ground ? (abs(c.x - floor(vBal.z * .5)) < .5 ? 9 : 17) : (flag == 1 || cell < .5 ? 16 : 0);
+          if (style == 1 && vKind > 7.5) { // timber houses, TIMBER in blocks.js: plain windows with shutters, and no gables
+            if (ground && flag == 1 && abs(c.x - floor(vBal.z * .5)) < .5) return 11;
+            return flag == 1 || cell < .6 ? 19 : 0;
+          }
           if (style == 1) {
             if (ground && flag == 1) return abs(c.x - floor(vBal.z * .5)) < .5 ? 11 : (cell < .75 ? 10 : 11);
             return flag == 1 || cell < .6 ? (bld < .45 ? 19 : 10) : 0;
