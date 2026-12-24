@@ -147,9 +147,13 @@ export class Kalanta {
     hud.subtitle(line, 'Τα παιδιά');
     if (!sound.listening) sound.say(line, 'kids', 'soft');
   }
+  /** Back the way they came, and on along the pavement for as long as there is room: nobody should vanish next to the cab. */
   leave() {
     if (this.step === 'ask') this.g.hud.choices(null);
-    for (const k of this.kids) this.hold(k, false), (k.way = [...k.home, this.back([k.home.at(-1), k.home.at(-2)], -9)]), (k.off = true);
+    const [near, far] = this.kids[0].home.slice(-2);
+    let d = 9;
+    while (d > 0 && !this.along(far, this.back([far, near], d))) d -= 1.5;
+    for (const k of this.kids) this.hold(k, false), (k.way = [...k.home, this.back([far, near], d)]), (k.off = true);
     this.go('go');
   }
 

@@ -170,10 +170,11 @@ export class Hud {
       clearInterval(this.waitT);
       setTimeout(open, Math.random() * 3000); // not everybody in the same instant
     };
+    const drives = (can) => can?.think || can?.apart || can?.paid; // with conversations or, when they are for those with a pass, without
     const open = async () => {
       if (!m.isConnected || !m.classList.contains('shut')) return; // with keys of their own they did not wait
       const can = await this.onOpen?.();
-      if (can?.think || can?.full) this.talks(can);
+      if (drives(can) || can?.full) this.talks(can);
       else setTimeout(open, 15_000); // no answer: the page stays as it is and asks again
     };
     this.waitT = setInterval(tick, 1000);
@@ -182,7 +183,7 @@ export class Hud {
       if (!m.isConnected || !m.classList.contains('shut')) return clearInterval(this.earlyT);
       if (document.hidden || Date.now() > end - 90_000) return;
       const can = await this.onOpen?.();
-      if (can?.think) this.talks(can);
+      if (drives(can)) this.talks(can);
       else this.onAir?.(can?.air, m);
     }, 60_000);
     tick();

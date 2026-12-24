@@ -91,6 +91,7 @@ export const spoken = pgTable('spoken', {
   secs: real().notNull(),
   sound: bytes().notNull(), // mp3
   createdAt: now('created_at'),
+  wantedAt: now('wanted_at'), // when it was last among what passengers may say, to the hour
 });
 
 /** Every time a driver said something, word for word as the server got it, with what it answered. */
