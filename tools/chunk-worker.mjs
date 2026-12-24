@@ -252,7 +252,7 @@ function build(c) {
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
-  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
+  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1, 7]]]) {
     const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
     if (!ps.length) continue;
     const shape = op(ctDifference, op(ctUnion, ps), used);
@@ -526,7 +526,7 @@ function build(c) {
   for (const [ax, az, bx, bz, h, gate] of c.fences) if (mine((ax + bx) / 2, (az + bz) / 2)) fences.push(rel(ax, ox), rel(az, oz), rel(bx, ox), rel(bz, oz), Math.round(h * 10), gate);
   // park and hillside trees on a jittered lattice
   const step = 7;
-  const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
+  const parks = c.parks.filter((p) => p.kind === 1 || p.kind === 2 || p.kind === 7).map((p) => ({ ...p, area: Math.abs(G.ringArea(p.ring)) }));
   if (parks.length)
     for (let gx = Math.floor(ox / step); gx * step < ox + S; gx++)
       for (let gz = Math.floor(oz / step); gz * step < oz + S; gz++) {
@@ -535,7 +535,7 @@ function build(c) {
         const p = parks.find((p) => G.pointInRing(x, z, p.ring));
         if (!p) continue;
         const r = G.rnd(gx, gz, 3);
-        if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
+        if (r > (p.kind === 2 ? 0.8 : p.kind === 7 ? 0.09 : p.area > 20000 ? 0.62 : 0.42)) continue;
         if (inB(x, z) || bare(x, z) || atRest(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
         let onPath = false;
         for (const f of c.peds) {

@@ -1,11 +1,15 @@
 // The old walls of a city as far as they still stand: rubble with bands of brick, merlons along the top. tools/ramparts.mjs says where.
 import * as THREE from 'three';
+import { here } from '../../tools/cities.mjs';
 import { rnd } from '../../tools/geo.mjs';
 import { load } from '../files.js';
 import { STONE } from './grain.js';
 import { mirrored } from './round.js';
 
 const THICK = 1.05, FOOT = 1.2, CELL = 600, MERLON = 2.4; // half of the wall, how deep it goes into the ground, what is drawn at a time, from one merlon to the next (metres)
+
+// rubble and brick in Thessaloniki; in Ioannina the grey blocks that Ali Pasha's masons laid, for guns and without merlons
+const LOOK = here({ thessaloniki: { brick: '1.', dark: '.50, .43, .33', light: '.70, .63, .50', merlons: true }, ioannina: { brick: '0.', dark: '.44, .42, .37', light: '.64, .61, .54', merlons: false } });
 
 const MASONRY = /* glsl */ `
   // stones in uneven courses, and every two and a half metres four courses of thin brick
@@ -16,8 +20,8 @@ const MASONRY = /* glsl */ `
   float near = 1. - smoothstep(.04, .3, fwidth(q.y)), own = fract(sin(dot(vec2(floor(across), course), vec2(12.9898, 78.233))) * 43758.5);
   float gapS = smoothstep(.0, .11, min(st.x, 1. - st.x)) * smoothstep(.0, .15, min(st.y, 1. - st.y)), gapB = smoothstep(.0, .22, min(br.y, 1. - br.y));
   vec3 n1 = texture2D(tNoise, vWall * .031).rgb;
-  vec3 stone = mix(vec3(.50, .43, .33), vec3(.70, .63, .50), mix(.5, own, near)), brick = mix(vec3(.38, .25, .18), vec3(.50, .35, .26), fract(own * 7.3));
-  vec3 wall = mix(stone * mix(1., mix(.62, 1., gapS), near), brick * mix(1., mix(.75, 1., gapB), near), band * smoothstep(.3, .45, n1.r) * vKind);
+  vec3 stone = mix(vec3(${LOOK.dark}), vec3(${LOOK.light}), mix(.5, own, near)), brick = mix(vec3(.38, .25, .18), vec3(.50, .35, .26), fract(own * 7.3));
+  vec3 wall = mix(stone * mix(1., mix(.62, 1., gapS), near), brick * mix(1., mix(.75, 1., gapB), near), band * smoothstep(.3, .45, n1.r) * vKind * ${LOOK.brick});
   // weather: dark streaks from above, grass and damp at the foot
   wall *= mix(.72, 1.12, n1.g) * mix(.8, 1., smoothstep(0., 1.4, vWall.y));
   diffuseColor.rgb = wall;`;
@@ -52,7 +56,7 @@ export async function addRamparts(scene, city, mats) {
       for (const [k, s] of [[0, -1], [dirs.length, 1]]) if ((s < 0 && !i) || (s > 0 && i === dirs.length - 1)) quad([at(k, s * THICK, ground[k] - FOOT), at(k, -s * THICK, ground[k] - FOOT), at(k, -s * THICK, top[k]), at(k, s * THICK, top[k])].reverse(), [dx * s, 0, dz * s], [[0, h, 1], [2, h, 1], [2, -FOOT, 1], [0, -FOOT, 1]]);
       // merlons on the side of the enemy; time has taken some
       for (let m = Math.ceil(u / MERLON) * MERLON; m + 1.3 < u + l; m += MERLON) {
-        if (rnd(Math.round(m), dm, 7) > 0.72 || h < 5) continue;
+        if (rnd(Math.round(m), dm, 7) > 0.72 || h < 5 || !LOOK.merlons) continue;
         const t0 = (m - u) / l, t1 = (m + 1.3 - u) / l, hi = 0.75 + 0.4 * rnd(Math.round(m), dm, 8), P = (t, o, y) => [pts[a][0] + (pts[b][0] - pts[a][0]) * t + (side[a][0] * (1 - t) + side[b][0] * t) * o, top[a] + (top[b] - top[a]) * t + y, pts[a][1] + (pts[b][1] - pts[a][1]) * t + (side[a][1] * (1 - t) + side[b][1] * t) * o];
         const [o0, o1] = [THICK - 0.55, THICK], w = [[0, 0, 0], [1.3, 0, 0], [1.3, hi, 0], [0, hi, 0]].map(([x, y, k]) => [m + x, h + y, k]);
         quad([P(t0, o1, 0), P(t1, o1, 0), P(t1, o1, hi), P(t0, o1, hi)], [-dz, 0, dx], w), quad([P(t1, o0, 0), P(t0, o0, 0), P(t0, o0, hi), P(t1, o0, hi)], [dz, 0, -dx], w);

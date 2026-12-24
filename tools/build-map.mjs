@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
+import ClipperLib from 'clipper-lib';
 import pngjs from 'pngjs';
 import * as G from './geo.mjs';
 import { CITY } from './cities.mjs';
@@ -76,8 +77,31 @@ function stitch(parts) {
   return rings;
 }
 const boundaryRel = JSON.parse(fs.readFileSync(path.join(RAW, 'boundary.json'), 'utf8')).elements[0];
-const boundary = stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
+const boundary = TOWN.edge || stitch(boundaryRel.members.filter((m) => m.type === 'way' && m.role === 'outer').map((m) => m.geometry))
   .sort((a, b) => Math.abs(G.ringArea(b)) - Math.abs(G.ringArea(a)))[0];
+// A town that is drawn only as far as its own edge: whole chunks up to there, and beyond them the houses as they look from afar, without streets.
+const part = new Set();
+if (TOWN.edge)
+  for (let i = 0; i < G.NCX; i++) for (let j = 0; j < G.NCZ; j++) {
+    const x = G.X0 + i * G.CHUNK, z = G.Z0 + j * G.CHUNK;
+    if ([0.1, 0.5, 0.9].some((u) => [0.1, 0.5, 0.9].some((v) => G.pointInRing(x + u * G.CHUNK, z + v * G.CHUNK, boundary)))) part.add(i + '_' + j);
+  }
+const drawn = (x, z) => !TOWN.edge || part.has(Math.floor((x - G.X0) / G.CHUNK) + '_' + Math.floor((z - G.Z0) / G.CHUNK));
+if (TOWN.edge)
+  for (const [key, e] of [...els]) {
+    if (e.type !== 'way' || !e.tags?.highway || !e.geometry) continue;
+    const on = e.geometry.map((p) => drawn(...P(p)));
+    if (on.every(Boolean)) continue;
+    els.delete(key);
+    // what is left of it, in one piece or several
+    for (let a = 0, n = 0; a < on.length; a++) {
+      if (!on[a]) continue;
+      let b = a;
+      while (on[b + 1]) b++;
+      if (b > a) els.set(`${key}/${n}`, { ...e, id: e.id + n++ / 16, nodes: e.nodes?.slice(a, b + 1), geometry: e.geometry.slice(a, b + 1) });
+      a = b;
+    }
+  }
 log('municipality area km2', (Math.abs(G.ringArea(boundary)) / 1e6).toFixed(2));
 
 // ---------------------------------------------------------------- terrain
@@ -101,10 +125,10 @@ function demAt(lon, lat) {
   const i = Math.floor(px), j = Math.floor(py), u = px - i, v = py - j;
   return (get(i, j) * (1 - u) + get(i + 1, j) * u) * (1 - v) + (get(i, j + 1) * (1 - u) + get(i + 1, j + 1) * u) * v;
 }
-const N = G.HNX * G.HNZ;
+const N = G.HNX * G.HNZ, LEVEL = CITY.level || 0; // the water of a city lies at 0, also that of a lake up in the mountains
 const raw = new Float32Array(N);
 for (let j = 0; j < G.HNZ; j++)
-  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL));
+  for (let i = 0; i < G.HNX; i++) raw[j * G.HNX + i] = demAt(G.toLon(G.X0 + i * G.CELL), G.toLat(G.Z0 + j * G.CELL)) - LEVEL;
 function blur(src, sigma) {
   const r = Math.ceil(sigma * 3);
   const k = [];
@@ -128,7 +152,7 @@ function blur(src, sigma) {
 }
 // The source is a surface model, so rooftops make flat districts lumpy. Smooth hard
 // where the land is flat and lightly on real hills (Lycabettus, Acropolis).
-const sea = shore({ els, P, log }), smooth = sea ? sea.blur(blur) : blur;
+const sea = shore({ els, P, stitch, log }), smooth = sea ? sea.blur(blur) : blur;
 if (TOWN.roofs) {
   // and blocks of seven floors lift a whole district. What stands there goes off again, in the share that the data has of it
   const built = new Float32Array(N);
@@ -530,12 +554,36 @@ for (const e of els.values()) {
   if (/^(park|garden|playground)$/.test(t.leisure) || /^(grass|village_green|recreation_ground|cemetery|meadow)$/.test(t.landuse)) kind = 1;
   if (/^(wood|scrub)$/.test(t.natural) || t.landuse === 'forest') kind = 2;
   if (/^(pitch)$/.test(t.leisure)) kind = 3;
-  if (t.natural === 'water') kind = 4;
+  if (t.natural === 'water' && !(TOWN.lake && t.name === TOWN.lake)) kind = 4; // the lake is drawn as a sea is
   if (t.natural === 'bare_rock') kind = 5;
   if (t.landuse === 'cemetery') kind = 6;
   if (!kind || t.building) continue;
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
+}
+// Outside the middle of a small town what nobody has built on is not paved: meadows and yards, in patches with round corners. Kind 7 has grass, and only a tree here and there.
+if (TOWN.meadows) {
+  const D = 20, built = new G.Hash(40), strips = [], SC = 100, add = (x0, x1, z) => strips.push([[x0, z], [x1, z], [x1, z + D], [x0, z + D]].map(([x, y]) => ({ X: x * SC, Y: y * SC })));
+  for (const b of buildings) built.insert(...b.bb, b);
+  for (let z = G.Z0; z < G.Z0 + G.NCZ * G.CHUNK; z += D)
+    for (let x = G.X0, from = null; x <= G.X0 + G.NCX * G.CHUNK; x += D) {
+      const c = [x + D / 2, z + D / 2], free = drawn(...c) && TOWN.meadows(...c) && !sea?.at(...c) && !built.query(x - 5, z - 5, x + D + 5, z + D + 5).size;
+      if (free) from ??= x;
+      else if (from !== null) add(from, x, z), (from = null);
+    }
+  const { JoinType, EndType, PolyFillType, ClipType, PolyType } = ClipperLib, c = new ClipperLib.Clipper(), whole = new ClipperLib.Paths();
+  c.AddPaths(strips, PolyType.ptSubject, true), c.Execute(ClipType.ctUnion, whole, PolyFillType.pftNonZero, PolyFillType.pftNonZero);
+  const round = (paths, d) => { const o = new ClipperLib.ClipperOffset(2, 60), out = new ClipperLib.Paths(); o.AddPaths(paths, JoinType.jtRound, EndType.etClosedPolygon), o.Execute(out, d * SC); return out; };
+  // as squares of a chunk, so that a hole in one of them is cut open at the edge of its square
+  const soft = round(round(whole, -8), 8);
+  for (const k of part) {
+    const [i, j] = k.split('_').map(Number), x = G.X0 + i * G.CHUNK, z = G.Z0 + j * G.CHUNK;
+    const cut = (paths, x0, z0, q) => { const c = new ClipperLib.Clipper(), out = new ClipperLib.Paths(); c.AddPaths(paths, PolyType.ptSubject, true), c.AddPath([[x0, z0], [x0 + q, z0], [x0 + q, z0 + q], [x0, z0 + q]].map(([a, b]) => ({ X: a * SC, Y: b * SC })), PolyType.ptClip, true), c.Execute(ClipType.ctIntersection, out, PolyFillType.pftNonZero, PolyFillType.pftNonZero); return out; };
+    const here = cut(soft, x, z, G.CHUNK), q = G.CHUNK / 5;
+    for (let u = 0; u < 5; u++) for (let v = 0; v < 5; v++) {
+      for (const r of cut(here, x + u * q, z + v * q, q)) if (ClipperLib.Clipper.Area(r) > 30 * SC * SC) parks.push({ ring: r.map((p) => [p.X / SC, p.Y / SC]), kind: 7 });
+    }
+  }
 }
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
@@ -617,7 +665,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
     const i0 = Math.max(0, Math.ceil((Math.min(...xs) - G.X0) / G.CELL)), i1 = Math.min(G.HNX - 1, Math.floor((Math.max(...xs) - G.X0) / G.CELL));
     const j0 = Math.max(0, Math.ceil((Math.min(...zs) - G.Z0) / G.CELL)), j1 = Math.min(G.HNZ - 1, Math.floor((Math.max(...zs) - G.Z0) / G.CELL));
     for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind;
+      for (let i = i0; i <= i1; i++) if (G.pointInRing(G.X0 + i * G.CELL, G.Z0 + j * G.CELL, p.ring)) cover[j * G.HNX + i] = p.kind === 7 ? 1 : p.kind;
   }
   sea?.wet.forEach((w, k) => w && (cover[k] = 7));
   fs.writeFileSync(path.join(OUT, 'cover.bin'), cover);
@@ -640,7 +688,7 @@ fs.writeFileSync(path.join(OUT, 'places.json'), JSON.stringify({ addresses, land
       if (!t) continue;
       const o = ((py & 255) * 256 + (px & 255)) * 4;
       const h = t.data[o] * 256 + t.data[o + 1] + t.data[o + 2] / 256 - 32768;
-      far[j * n + i] = h > CITY.peak ? 0 : Math.max(-5, Math.round(h)); // anything higher is a data void
+      far[j * n + i] = h > CITY.peak ? 0 : LEVEL ? (sea?.at(i * step - half, j * step - half) ? 0 : Math.max(1, Math.round(h - LEVEL))) : Math.max(-5, Math.round(h)); // anything higher is a data void; up in the mountains only the lake is water
     }
   fs.writeFileSync(path.join(OUT, 'backdrop.bin'), Buffer.from(far.buffer));
 }
@@ -711,6 +759,7 @@ const byLight = new Map();
 nav.stops.forEach((s) => byLight.has(s.cl) ? byLight.get(s.cl).push(s) : byLight.set(s.cl, [s]));
 const placed = [], tracks = (trams?.strips || []).map((ring) => ({ rings: [ring], bb: bbOf(ring) })); // no post may stand on the tracks of the tram
 for (const t of tracks) bin(...t.bb, 'clear', t);
+for (const ring of TOWN.open || []) bin(...bbOf(ring), 'clear', { rings: [ring], bb: bbOf(ring) });
 await share([...byLight.values()], (list) => {
   const stops = list.map((s) => {
     const e = edges[s.e.i], pts = s.way.flatMap(([q, d], k) => (d > 0 ? edges[q.i].pts : edges[q.i].pts.slice().reverse()).slice(k ? 1 : 0)), n = nav.nodes[s.node];
@@ -768,7 +817,7 @@ if (sea) for (const c of bins.values()) {
   const x = G.X0 + c.i * G.CHUNK, z = G.Z0 + c.j * G.CHUNK;
   c.sea = sea.part(x - M, z - M, x + G.CHUNK + M, z + G.CHUNK + M).map((r) => r.map((p) => [p.X / 100, p.Y / 100]));
 }
-const jobs = [...bins.values()].filter((c) => c.edges.length || c.buildings.length);
+const jobs = [...bins.values()].filter((c) => (c.edges.length || c.buildings.length) && (!TOWN.edge || part.has(c.i + '_' + c.j)));
 const total = jobs.length;
 const index = [];
 const stats = {}, paths = edges.map(() => null);

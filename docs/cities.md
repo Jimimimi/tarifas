@@ -44,3 +44,13 @@ Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contri
 - Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
 - Its local radio stations: only the ones heard in the whole country play.
 - Closed streets: the street markets and the marches (`src/game/shut.js`) are only in Athens.
+
+## Ioannina
+
+- The water is a lake, 465 metres up. `level` in `tools/cities.mjs` is taken off all heights, so that its surface lies at 0 like a sea, and `lake` in `tools/towns.mjs` is its name in OpenStreetMap.
+- `edge` in `tools/towns.mjs` says how far the town is drawn: whole chunks with streets up to there, and beyond it only the houses as seen from afar. Fares go no further either.
+- OpenStreetMap has the houses of the centre and the castle, but few of the suburbs. The other 13,000 are footprints that Microsoft found on aerial pictures, from Overture Maps (ODbL): `node tools/footprints.mjs data/ioannina buildings.geojsonl` adds them, before the map is built. Nobody has counted their floors, so their heights are a guess. `houses` in `tools/cities.mjs` gives the credit on the map.
+- `meadows` in `tools/towns.mjs`: what is not built on outside the centre is grass, not paving.
+- Its landmarks are in `tools/ioannina.mjs`, what stands in the open in `src/world/ioannina.js`.
+- The island can be seen, but no street leads there.
+- It lacks the same things as Thessaloniki: recorded voices, local radio, closed streets.
