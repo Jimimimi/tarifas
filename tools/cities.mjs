@@ -24,6 +24,17 @@ export const CITIES = {
     picture: { x: -3900, z: -2850, size: 8400 },
     lights: 2500,
   },
+  kavala: {
+    id: 'kavala', el: 'Καβάλα', in: 'στην Καβάλα', the: 'η Καβάλα', of: 'της Καβάλας', real: 'στην αληθινή Καβάλα', en: 'Kavala',
+    lat: 40.9362, lon: 24.4115, // the harbour front, by Eleftherias Square
+    x0: -4000, z0: -2250, ncx: 26, ncz: 18,
+    map: 'map-kavala', raw: 'data/kavala',
+    relation: 0, box: { s: 40.912, w: 24.360, n: 40.959, e: 24.445 },
+    around: { s: 40.60, w: 24.00, n: 41.27, e: 24.83 }, peak: 2300,
+    start: [40, 60, /Βενιζέλου/],
+    picture: { x: -4000, z: -3000, size: 6500 },
+    lights: 42500,
+  },
 };
 export const HOME = 'athens';
 /** The id of a city, whatever somebody sent. */

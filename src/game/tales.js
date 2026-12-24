@@ -76,8 +76,25 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  kavala: {
+    greek: [
+      { id: 'kv-kamares', el: 'Στις Καμάρες, λένε, το νερό δεν σταμάτησε ποτέ. Πού πηγαίνει;', en: 'They say the water in the old aqueduct never stopped. Where does it go?', go: ['Περνάει κάτω από το κάστρο και βγαίνει…', 'It runs under the castle and comes out…'] },
+      { id: 'kv-mehmet', el: 'Ο Μεχμέτ Αλή έφυγε από δω και έγινε βασιλιάς στην Αίγυπτο. Τι άφησε πίσω;', en: 'Mehmet Ali left this town and came to rule Egypt. What did he leave behind?', go: ['Κάτω από το σπίτι του υπάρχει ένα κελάρι με…', 'Under his house there is a cellar full of…'] },
+      { id: 'kv-tobacco', el: 'Σε μια καπναποθήκη, λένε, έμεινε ένα δέμα που δεν το άνοιξε κανείς. Τι έχει μέσα;', en: 'In one of the tobacco warehouses, they say, there is a bale nobody ever opened. What is in it?', go: ['Μια νύχτα το κούνησα λίγο, και από μέσα…', 'One night I gave it a little shake, and from inside…'] },
+      { id: 'kv-kourabie', el: 'Οι κουραμπιέδες της Νέας Καρβάλης γιατί εξαφανίζονται τόσο γρήγορα;', en: 'Why do the sugar biscuits of Nea Karvali vanish so fast?', go: ['Δεν φταίνε οι τουρίστες. Τους παίρνει…', 'It is not the tourists. They are taken by…'] },
+      { id: 'kv-thasos', el: 'Η Θάσος μερικά πρωινά φαίνεται πιο κοντά. Τη μετακινούν;', en: 'Some mornings Thasos looks closer. Are they moving it?', go: ['Έχουν μια άγκυρα, και κάθε χειμώνα…', 'They have an anchor, and every winter…'] },
+      { id: 'kv-lighthouse', el: 'Ο φάρος στην Παναγία σε ποιον κάνει σινιάλο;', en: 'Who is the lighthouse in Panagia signalling to?', go: ['Μέτρησα τα αναβοσβήματα, και λένε…', 'I counted the flashes, and they say…'] },
+      { id: 'kv-uphill', el: 'Γιατί σε αυτή την πόλη όλοι οι δρόμοι είναι ανηφόρα;', en: 'Why is every street in this town uphill?', go: ['Κάποτε ήταν επίπεδη, αλλά ένας δήμαρχος…', 'It used to be flat, but then a mayor…'] },
+      { id: 'kv-paul', el: 'Ο Απόστολος Παύλος αποβιβάστηκε εδώ. Ποιος τον πήγε στους Φιλίππους;', en: 'Saint Paul came ashore here. Who drove him to Philippi?', go: ['Ένας συνάδελφος. Και η κούρσα κόστισε…', 'A colleague. And the fare came to…'] },
+    ],
+    tourist: [
+      { id: 'kv-e1', en: 'Who lives up in the castle now?', el: 'Ποιος μένει τώρα πάνω στο κάστρο;', go: ['Επίσημα κανείς. Αλλά τις νύχτες…', 'Officially, nobody. But at night…'] },
+      { id: 'kv-e2', en: 'What are those enormous arches in the middle of the traffic for?', el: 'Τι είναι αυτές οι τεράστιες καμάρες μέσα στην κίνηση;', go: ['Διόδια. Τα έβαλε ο Σουλεϊμάν…', 'A toll gate. Suleiman put it there…'] },
+      { id: 'kv-e3', en: 'Is it true this whole town was built on cigarettes?', el: 'Αληθεύει ότι όλη η πόλη χτίστηκε με τσιγάρα;', go: ['Τα θεμέλια είναι ακόμα από καπνό…', 'The foundations are still made of tobacco…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/, kavala: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|μετρό/ });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 
