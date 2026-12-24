@@ -68,10 +68,12 @@ export class Xmas {
   }
   within(c, x, z) { return c.i === Math.floor((x - X0) / CHUNK) && c.j === Math.floor((z - Z0) / CHUNK); }
   close(x, z, r) { return Math.hypot(this.car.x - x, this.car.z - z) < r; }
+  /** Down with what hangs. The caps of the children in kalanta.js are among the things too, and stay: they may be at somebody's window. */
   clear() {
-    for (const it of [...this.things.items].slice(1)) this.things.drop(it);
-    if (this.tree) this.st.things.drop(this.tree.fir), this.light(this.tree.glow, false);
-    for (const s of this.sites || []) s.bag = null, this.light(s.glow, false);
+    const { tree } = this, sites = this.sites || [];
+    for (const bag of [...this.bags.values(), ...sites.map((s) => s.bag || []), ...(tree ? [tree.near, tree.away] : [])]) for (const t of bag) this.things.drop(t);
+    if (tree) this.st.things.drop(tree.fir), this.light(tree.glow, false);
+    for (const s of sites) this.light(s.glow, false), (s.bag = s.glow = null);
     for (const [d, x, z] of this.stood) for (let S = d.spots, k = 0; k < S.length; k += 3) if (Math.hypot(S[k] - x, S[k + 1] - z) < 0.01) S[k] = 1e6;
     Object.assign(this, { tree: null, version: -1, jobs: [], stood: [] }), this.bags.clear();
   }

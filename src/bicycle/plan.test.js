@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
 import { BUS, COACH, Flow, USUAL } from '../game/flow.js';
+import { momentOf } from '../game/clock.js';
 import { Nav } from '../game/nav.js';
 import { KERB } from '../world/kerb.js';
 import { apply, BIKE, depth, furnish, level, TRANSIT } from './plan.js';
@@ -54,6 +55,28 @@ test('buses go through the centre, and nothing else with an engine does', () => 
     }
     assert.ok(most > 1 && most < 40, `${most} buses around ${x},${z}`);
   }
+});
+test('no market and no march where there are no cars, and those outside still turn them away', () => {
+  let some = 0, met = 0;
+  for (let day = 20500; day < 20560; day++) {
+    nav.shut.set(momentOf(day, 12));
+    for (const o of nav.shut.on) some++, assert.ok(o.way.every((l) => !l.e.calm), `${o.title} ${o.where}`);
+    const [o] = nav.shut.on;
+    if (!o || met > 2 || day % 4) continue;
+    // it closes while they drive there
+    met++;
+    const flow = new Flow(nav, USUAL), me = { x: o.mid.x, z: o.mid.z, h: 0, v: 0, fresh: true };
+    let closed = 0;
+    for (let k = 0; k < 1200; k++) {
+      nav.shut.set(momentOf(day, 7) + k * 1000 * 5);
+      (flow.time = 1000 + k / 10), (me.h = k * 0.005), flow.fill([me], 9), flow.step(0.1, [me], 0);
+      if (nav.shut.on.length) closed++;
+      for (const c of flow.cars) { const L = c.route[c.i]; if (L.lane && L.e.calm) assert.ok(c.kind >= BUS && L.e.calm === TRANSIT); }
+    }
+    assert.ok(closed > 100 && flow.cars.length > 5, `${flow.cars.length} cars at ${o.where}`);
+  }
+  nav.shut.set(momentOf(20560, 3));
+  assert.ok(some > 20 && met > 1, `${some} in 60 days`);
 });
 test('a bicycle can get from one end of the centre to the other', () => {
   const on = (e) => e.calm >= BIKE && e.plan.bike, start = nav.nearest(-300, -300, 400, on).e, seen = new Set([start]), next = [start];

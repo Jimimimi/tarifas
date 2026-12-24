@@ -34,6 +34,7 @@ import { LEVEL, LEVELS, lower, restart } from './level.js';
 import { TOUCH, Touch, hold } from './ui/touch.js';
 import { Clock } from './game/clock.js';
 import { Licence } from './game/licence.js';
+import { OnAir } from './game/onair.js';
 import { First } from './game/first.js';
 import { Last, recall, revive } from './game/last.js';
 import { Tips } from './game/tips.js';
@@ -49,6 +50,7 @@ import { menu as riderMenu } from './delivery/menu.js';
 import { Orders } from './delivery/orders.js';
 import { Phone } from './delivery/phone.js';
 import { Cameras } from './cab/cameras.js';
+import { Better } from './cab/better.js';
 
 const DEBUG = import.meta.env.DEV || !!process.env.NEXT_PUBLIC_DEBUG; // window.dbg, for the tests
 const params = new URLSearchParams(location.search);
@@ -123,6 +125,7 @@ const nav = new Nav();
 city.onMissed = (e) => record.fault('loading', e.split('\n')[0]);
 if (bicycle) await got(nav.load().then(() => bicycle.plan(city, nav))), await got(city.init());
 else await got(Promise.all([city.init(), nav.load()]));
+nav.shut.set(clock.moment);
 if (NEW) ambient.init(renderer, city.grid, sky);
 const vehicles = new Vehicles(mats);
 city.parked = (...a) => vehicles.parked(...a);
@@ -168,9 +171,10 @@ record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
 const orders = bicycle ? (game.orders = new bicycle.Tour(game)) : phone && (game.orders = new Orders(game, phone)); // what there is to do on two wheels
 const work = orders || fares; // whatever the driver lives on
-const smoke = !orders && (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
+const smoke = !orders && (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one, and on F
 const cross = !orders && (cabin.crosser = new Cross(game, smoke.fingers));
 const cameras = new Cameras({ trams, paint: TAXI, ...game });
+const better = !orders && new Better(game, view); // the finer cab, for those with the pass
 hud.stats(fares);
 fares.talk.ready.then(() => hud.talks(fares.talk.can));
 let ear; // for something an admin can switch on, and only then
@@ -219,7 +223,7 @@ function onRoad({ e, s }) {
 /** Where a new shift starts: tools/cities.mjs says on which street. */
 function atStart() {
   const [x, z, street] = CITY.start;
-  onRoad(nav.nearest(x, z, 60, (q) => q.main && street.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main));
+  onRoad(nav.nearest(x, z, 60, (q) => q.main && street.test(nav.names[q.name]?.[0]) && !nav.shut.off(q)) || nav.nearest(0, 0, 200, (q) => q.main && !nav.shut.off(q)));
 }
 /** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
 function backInTown(x, z) {
@@ -233,28 +237,33 @@ function backInTown(x, z) {
 /** And an old one where it stopped, or on the nearest road if that was not a place for a car. */
 function asItWas({ x, z, h }) {
   if (nav.offRoad(x, z) && backInTown(x, z)) return;
-  const road = nav.offRoad(x, z) && nav.nearest(x, z, 600, (e) => e.main);
+  const road = (nav.offRoad(x, z) || nav.shut.has(nav.nearest(x, z, 20)?.e)) && nav.nearest(x, z, 600, (e) => e.main && !nav.shut.off(e));
   if (road) onRoad(road);
   else car.place(x, z, h);
 }
 /** One of the city's starting points, on the main road there. */
-const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name) || nav.nearest(x, z, 300, (q) => q.main));
+const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name && !nav.shut.off(q)) || nav.nearest(x, z, 300, (q) => q.main && !nav.shut.off(q)));
 if (was?.spot) asItWas(was.spot);
 else atStart();
 
 // ---- controls
 const keys = new Set();
+let station = null;
+const face = () => cabin.drawRadio(station?.st, onair.on ? 'ad' : station?.state);
+const onair = (game.onair = new OnAir(sound, { say: (m) => licence.line.say(m), show: face, note: (...a) => record.note(...a) }));
 const tune = (to) => sound.dial((st, state) => {
   if (state !== 'tuning') record.note('radio', st ? st.name : 'off');
-  cabin.drawRadio(st, state);
+  station = { st, state };
+  face();
   hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
 }, to);
 const nextStation = () => tune();
+const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
 const nextCamera = () => {
   const { id, el } = cameras.next();
   hud.toast(`Κάμερα: ${car.outside?.names[id] || el}`);
 };
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), camera: () => (tips.used('camera'), nextCamera()) });
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), camera: () => (tips.used('camera'), nextCamera()), smoke: !orders && light });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
@@ -281,6 +290,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
   if (e.code === 'KeyV') nextCamera();
+  if (e.code === 'KeyF' && !orders) light(); // on the scooter it is a look at the phone
 });
 addEventListener('keyup', (e) => {
   keys.delete(e.code);
@@ -442,9 +452,11 @@ function watch(ms) {
 }
 
 function frame(now) {
+  if (!view.due(now)) return;
   const dt = Math.min((now - then) / 1000, 0.06);
   if (!wasReady) watch(now - then);
   stats.ms += (now - then - stats.ms) * 0.05;
+  stats.scale = view.scale;
   if (wasReady) view.adapt(now - then);
   then = now;
   tick(dt, now);
@@ -452,12 +464,13 @@ function frame(now) {
 function tick(dt, now) {
   U.time.value = now / 1000;
   if (clock.tick(dt, now)) weather.snap();
+  nav.shut.set(clock.moment);
   input.hand = false;
   if (playing && !door.open) readInput(dt);
   else if (playing) (input.gas = input.steer = 0), (input.hand = true); // reads something on the black screen
   else input.gas = input.brake = input.steer = 0;
 
-  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...(town ? town.cyclists.solid : [])]);
+  car.update(dt, input, weather.wet, [...traffic.cars, ...others.solid, ...trams.solid, ...street.closed.solid, ...(town ? town.cyclists.solid : [])]);
   if (playing) for (const h of car.hits) sound.crash(h.force), record.hit(h, car.v), h.by && licence.ran(h);
   car.bump = car.kerb;
   if (car.kerb) sound.kerb(car.kerb), (car.kerb = 0);
@@ -534,6 +547,7 @@ function tick(dt, now) {
     steer: car.steer, wheelAngle: car.steer * 5.2 * (1 + Math.abs(car.v) * 0.05), accel: car.accel, lateral: car.lateral, rain: weather.rain, quat: car.quat,
     sunlit, travel: car.travel, speed: Math.abs(car.v), onWipe: () => playing && sound.wipe(),
   }, sky);
+  if (better) better.update(dt);
   if (smoke) smoke.update(dt, playing), cross.update(dt, playing); // smoking: after the cabin, before the sounds
   if (now - dialAt > 50) {
     dialAt = now;
@@ -556,12 +570,13 @@ function tick(dt, now) {
   if (!warm || (door.open && wasReady)) return; // nobody sees it
   renderer.info.reset();
   view.render(dt, mirror);
+  if (playing && Math.abs(car.v) < 0.05) view.eyes?.check(renderer, now);
 }
 renderer.setAnimationLoop(frame);
 
 if (DEBUG) {
   // Debug handle for testing from the console.
-  window.dbg = { town, cameras, orders, phone, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
+  window.dbg = { better, town, cameras, orders, phone, others, trams, metro, licence, door, first, last, was, smoke, record, tips, THREE, renderer, scene, camera, view, city, nav, car, traffic, people, weather, sky, cabin, fares, clock, input, keys, stats, U, tick, frame, paints: [TAXI, paintOf(40), paintOf(3)], gaze, sound, map, landmarks, street, start: enter };
 }
 
 while (![...city.chunks.values()].some((c) => c.detail === 'on')) await new Promise((go) => setTimeout(go, 30));
