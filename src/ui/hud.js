@@ -376,7 +376,7 @@ export class Hud {
           <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
-        ${choice(false)}
+        ${choice('')}
         <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>

@@ -107,6 +107,7 @@ export class Orders {
   idle(dt) {
     const { hud, sound } = this.g;
     hud.prompt('');
+    if (this.g.map.here) return; // still looks where they are
     if ((this.wait -= dt) > 0 || Math.abs(this.g.car.v) > 30) return;
     if (this.wait > -1.2) hud.receipt(null);
     const O = (this.order = this.make());

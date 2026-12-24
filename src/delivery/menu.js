@@ -21,7 +21,7 @@ export function menu(hud, root, start) {
   m.innerHTML = `<div><h1>Φτάνω</h1>
     <p>Παίρνετε το φαγητό από το μαγαζί και το πάτε ζεστό, όρθιο και στην ώρα του. Τα ταξί και τα λαχανί σκούτερ γύρω σας τα οδηγούν παίκτες.</p>
     ${s.money ? `<p class="purse">Στην τσέπη, μαζί με το ταξί: <b>${euro(s.money)}</b></p>` : ''}
-    ${choice(true)}
+    ${choice('delivery')}
     <button disabled>Φορτώνει…</button>
     <details><summary>Πώς παίζεται</summary><p class="for-touch">Πατήστε το σημείωμα με τη διεύθυνση για να δείτε τη διαδρομή στο κινητό.</p><p class="keys-of for-keys">${KEYS.map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</p></details>
     <p class="law"><a href="/aporrito" target="_blank">Τι κρατάμε</a> <a href="/oroi" target="_blank">Όροι</a></p></div>`;
