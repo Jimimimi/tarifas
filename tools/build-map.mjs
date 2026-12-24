@@ -49,6 +49,8 @@ if (TOWN.extra) {
 }
 log(`${CITY.id}: ${tiles.length} tiles, ${els.size} elements`);
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
+// a city may leave out the country around it: whatever lies wholly outside this ring
+if (TOWN.keep) for (const [id, e] of els) if (!(e.type === 'node' ? [e] : e.geometry || (e.members || []).flatMap((m) => m.geometry || [])).some((p) => p && G.pointInRing(...P(p), TOWN.keep))) els.delete(id);
 
 // Joins way fragments into closed rings.
 function stitch(parts) {
@@ -537,6 +539,8 @@ for (const e of els.values()) {
   const rings = e.type === 'way' ? (e.geometry?.length > 3 ? [e.geometry.map(P)] : []) : stitch((e.members || []).filter((m) => m.type === 'way' && m.geometry && m.role !== 'inner').map((m) => m.geometry));
   for (const r of rings) if (Math.abs(G.ringArea(r)) > 20) parks.push({ ring: r, kind });
 }
+// open ground that the map leaves blank
+for (const [ring, kind] of TOWN.green || []) parks.push({ ring, kind });
 // cemeteries: narrow paths, small low houses, a wall round everything
 const resting = parks.filter((p) => p.kind === 6), atRest = (x, z) => resting.some((p) => G.pointInRing(x, z, p.ring));
 for (const p of peds) if (!p.main && !p.area && p.kind !== 'steps' && atRest(...p.pts[p.pts.length >> 1])) p.kind = 'path';

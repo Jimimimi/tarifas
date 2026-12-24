@@ -52,6 +52,15 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], heraklion: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, μέσα στα τείχη ήταν όλη η πόλη. Παραέξω, αμπέλια.', 'In my day, my child, the whole town was inside the walls. Beyond them, vineyards.'], ['Τώρα τα αμπέλια έγιναν πάρκινγκ. Και πάλι δεν βρίσκεις θέση.', 'Now the vineyards are car parks. And you still cannot find a space.']] },
+    { id: 'raki', say: [['Μια ρακή την ήπια, δεν το κρύβω. Για το καλωσόρισμα.', "I had one raki, I won't hide it. To be polite."]], ask: [
+      [['Μία;', 'One?'], [['Μία παρέα. Τα ποτήρια δεν τα μετράμε.', 'One evening. The glasses we do not count.']], 1],
+      [['Γι’ αυτό πήρατε ταξί. Μπράβο.', 'That is why you took a cab. Well done.'], [['Να σας κεράσω κι εσάς. Όταν σχολάσετε.', 'One for you too, on me. When you finish work.']], 1]] },
+    { id: 'relaxed', say: [['Σιγά σιγά, κουμπάρε. Στην Κρήτη είμαστε, δεν μας κυνηγάει κανείς.', 'Easy, my friend. This is Crete, nobody is chasing us.']], ask: [
+      [['Μόνο το λεωφορείο από πίσω.', 'Only the bus behind us.'], [['Ας περιμένει. Κι αυτό Κρητικός το οδηγεί.', 'Let it wait. A Cretan is driving that too.']], 1],
+      [['Εγώ από Αθήνα είμαι.', "I'm from Athens."], [['Θα σας περάσει. Με τον αέρα και το λάδι.', 'You will get over it. The air and the olive oil will see to that.']], 1]] },
+    { id: 'meltemi', say: [['Σήμερα φυσάει νοτιάς. Αύριο θα έχουμε όλη τη Σαχάρα στο μπαλκόνι.', 'It is blowing from the south today. Tomorrow we shall have the whole Sahara on the balcony.'], ['Το αυτοκίνητο το έπλυνα χθες, εννοείται.', 'I washed the car yesterday, of course.']] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +114,16 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], heraklion: [
+    { id: 'lions', when: near(/Lions Square/, 260), say: [['«Στα Λιοντάρια στις εννιά.» Όλο το Ηράκλειο εκεί δίνει ραντεβού.', '"At the Lions at nine." That is where all of Heraklion meets.'], ['Και όλο το Ηράκλειο έρχεται στις δέκα.', 'And all of Heraklion turns up at ten.']] },
+    { id: 'koules', when: near(/Koules/, 420), say: [['Τον Κούλε, βλέπετε, οι Βενετοί τον έχτισαν πάνω σε καράβια γεμάτα πέτρες.', 'The Venetians, you know, built the Koules on sunken ships full of stones.'], ['Πεντακόσια χρόνια τον δέρνει το κύμα. Εμένα η πολυκατοικία μου ράγισε με το τραμπολίνο του τρίτου.', 'Five hundred years of waves have not moved it. My block of flats cracked from a trampoline on the third floor.']] },
+    { id: 'minas', when: near(/Agios Minas/, 260), say: [['Ο Άγιος Μηνάς φυλάει την πόλη. Καβάλα στο άλογο, λένε, γυρνούσε τη νύχτα τους δρόμους.', 'Saint Minas guards the city. They say he used to ride the streets at night on his horse.'], ['Σήμερα θα έψαχνε κι αυτός να παρκάρει.', 'These days he too would be looking for a place to park.']] },
+    { id: 'kazantzakis', old: true, when: near(/Martinengo|Kazantzakis/, 420), say: [['Εδώ πάνω στα τείχη είναι ο Καζαντζάκης. «Δεν ελπίζω τίποτα, δεν φοβάμαι τίποτα, είμαι λέφτερος.»', 'Kazantzakis lies up here on the walls. "I hope for nothing, I fear nothing, I am free."'], ['Σαν ταξιτζής μετά τη βάρδια.', 'Like a cab driver after his shift.']] },
+    { id: 'knossos', when: near(/Knossos/, 500), say: [['Τέσσερις χιλιάδες χρόνια πριν, στην Κνωσό είχαν αποχέτευση.', 'Four thousand years ago they had drains at Knossos.'], ['Στη γειτονιά μου περιμένουμε ακόμα το συνεργείο.', 'In my street we are still waiting for the men to come.']] },
+    { id: 'museum', when: near(/Archaeological Museum/, 260), say: [['Στο μουσείο έχει έναν δίσκο που κανείς δεν μπορεί να διαβάσει.', 'There is a disc in the museum that nobody can read.'], ['Σαν τον λογαριασμό του ρεύματος.', 'Like the electricity bill.']] },
+    { id: 'market', when: near(/1866|Market/, 240), say: [['Στην αγορά της 1866 ο παππούς μου πουλούσε στιβάνια. Μπότες για μια ζωή.', 'My grandfather sold stivania in the market on 1866 Street. Boots for a lifetime.'], ['Τώρα πουλάνε μαγνητάκια. Για ένα ψυγείο.', 'Now they sell magnets. For a refrigerator.']] },
+    { id: 'chaniagate', when: near(/Chania Gate/, 300), say: [['Από τη Χανιόπορτα έμπαιναν με τα γαϊδούρια, και έκαναν ουρά.', 'They used to come in at the Chania Gate with their donkeys, and queue.'], ['Τα γαϊδούρια έφυγαν. Η ουρά έμεινε.', 'The donkeys are gone. The queue is still here.']] },
+    { id: 'harbour', when: near(/port|Harbour/, 380), say: [['Το καράβι της γραμμής ακόμα το ακούω το πρωί και ξυπνάω.', 'I still wake up to the ferry from Piraeus in the morning.'], ['Δεν χρειάστηκα ξυπνητήρι ποτέ. Μόνο ησυχία.', 'I have never needed an alarm clock. Only some peace.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +139,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], heraklion: [
+    { id: 't1', say: [['Συγγνώμη, ο Μινώταυρος… έχει ωράριο επισκέψεων;', 'Excuse me, the Minotaur… does he have visiting hours?']], ask: [
+      [['Οκτώ με οκτώ. Δευτέρα ρεπό.', 'Eight to eight. Mondays off.'], [['Τέλεια. Να του φέρουμε κάτι;', 'Perfect. Should we bring him something?']], 1],
+      [['Μόνο με ραντεβού.', 'By appointment only.'], [['Χαχα! Σαν τον οδοντίατρό μου.', 'Haha! Like my dentist.']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

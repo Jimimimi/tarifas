@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Heraklion is sun-bleached: white, chalk and sand on concrete, with peach, ochre and sea green among the old houses
+  heraklion: [
+    0xf4f0e6, 0xefe8d8, 0xeae0cb, 0xf6f3ec, 0xe7ddc8, 0xf1e9d6, 0xe3dccd, 0xefe2c4, 0xdfd9cc, 0xf0e6d2, 0xe9d8b8, 0xe2ddd2,
+    0xe6c284, 0xd99f7c, 0xecd6a4, 0xdcae9c, 0xb9cbc2, 0xf3ecdc, // old houses: ochre, terracotta, sand, peach, sea green, white
+    0xdfc9a0, 0xd5bd92, 0xe5d3af, 0xcdb68e, // the soft yellow limestone of the walls and churches
+    0xd9bd95, 0xd3b08a, 0xe6c79a, 0xcbc4b5, 0xc7a888, 0xe8cd97, 0xdcae8a, 0xd8c7ad, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);
