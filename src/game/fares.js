@@ -567,7 +567,7 @@ export class Fares {
     this.flag(camera, this.state === 'free' && this.rank < 2 && !this.g.map.open ? this.sees : null);
     if (this.state !== 'ride' || !R.arrow) return this.g.hud.arrow(null);
     const m = camera.matrixWorld.elements, x = R.dest.x - camera.position.x, z = R.dest.z - camera.position.z;
-    const right = x * m[0] + z * m[2], ahead = -x * m[8] - z * m[10];
+    const right = x * m[0] + z * m[2], ahead = -(x * m[8] + z * m[10]) / (Math.hypot(m[8], m[10]) || 1); // also when it looks down from above
     this.g.hud.arrow(Math.atan2(right, ahead));
   }
   /** A «Ταξί!» over the head of whoever is waving, for newcomers: a raised arm is easy to miss among the people walking by. */
