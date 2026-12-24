@@ -2,7 +2,8 @@ import { dots } from './cabs.js';
 import { codeForm } from './code.js';
 import { DRUMS, show } from './drums.js';
 import { restarted } from '../level.js';
-import { CITIES, CITY, STORE } from '../../tools/cities.mjs';
+import { CITY } from '../../tools/cities.mjs';
+import { CHOICE, choosing } from './cities.js';
 import { euros, pay, till } from './pay.js';
 import { hold } from './touch.js';
 import { CHROME, DEAF, beforehand } from './where.js';
@@ -36,18 +37,6 @@ function wrongKey({ error, why }) {
   return `Το κλειδί ${name} δεν δουλεύει. Δείτε αν το αντιγράψατε ολόκληρο${error === 'eleven' ? ' και αν επιτρέπει Text to Speech και Speech to Text' : ''}.`;
 }
 
-/** Another city means loading the page again: it is chosen when the page starts. */
-function travel(id) {
-  const to = new URL(location.href);
-  to.searchParams.delete('city');
-  try {
-    localStorage.setItem(STORE, id);
-  } catch {
-    to.searchParams.set('city', id);
-  }
-  if (to.href === location.href) location.reload();
-  else location.replace(to);
-}
 document.documentElement.style.setProperty('--town', `url(/icons/${CITY.id}.svg)`); // for .town in style.css
 const LOADS = (was) => (was ? 'Φορτώνει' : `Φορτώνει ${CITY.the}`); // next to the button for a new game there is less room
 
@@ -389,7 +378,7 @@ export class Hud {
           <div class="now"><button class="pay">Παίξτε τώρα, με <span class="price"></span></button><p>Μπαίνετε αμέσως και παίζετε όσο θέλετε, για 24 ώρες. <a href="/oroi" target="_blank">Όροι</a></p><p class="wrong" role="status"></p></div></section>
         ${was ? this.old(was) : ''}
         ${DEAF ? `<a class="go with-talk" href="${esc(CHROME)}">Άνοιγμα στον Chrome</a>` : ''}
-        <div class="cities" role="group" aria-label="Πόλη">${Object.values(CITIES).map((c) => `<button data-city="${c.id}" aria-pressed="${c === CITY}">${c.el}</button>`).join('')}</div>
+        ${CHOICE}
         <div class="begin"><button class="go start" disabled>${LOADS(was)}…</button>${was ? '<button class="other" disabled></button>' : ''}</div>
         <button class="other dumb" hidden disabled>Οδηγήστε χωρίς κουβέντα</button>
         <p class="need" role="status"></p>
@@ -419,7 +408,7 @@ export class Hud {
       </div>
       <figure class="others" hidden><figcaption></figcaption><div class="town"></div></figure>`);
     this.root.append(m);
-    m.querySelector('.cities').onclick = ({ target }) => target.dataset.city && target.dataset.city !== CITY.id && travel(target.dataset.city);
+    choosing(m);
     this.others(m);
     this.own(m);
     this.till(m);
