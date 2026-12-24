@@ -21,10 +21,10 @@ export class Kalanta {
     const kids = () => this.kids;
   }
   get facts() {
-    const { car, fares, hud, map, weather, clock, cabin } = this.g, { first } = fares.g, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
+    const { car, fares, hud, map, weather, clock, cabin, nav } = this.g, { first } = fares.g, R = fares.ride, T = fares.talk, at = (p) => Math.hypot(p.x - car.x, p.z - car.z);
     return {
       carol: carol(clock.now), hour: clock.hour, rain: weather.rain, still: this.still, since: Math.abs(clock.now - this.last) / 1000, shift: this.shift, done: fares.done, learning: !!first?.on,
-      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on,
+      busy: hud.busy || map.open || T.busy || !!fares.asking || !!fares.queue.length || fares.hush > -0.5 || !!R?.waiting || fares.turning || !!cabin.smoker?.on || !!cabin.crosser?.on || !!(nav.shut.on.length && nav.shut.has(nav.nearest(car.x, car.z, 20)?.e)), // nor against the drum of a march
       state: fares.state, ride: R?.t ?? 0, left: R ? Math.min(at(R.dest), Math.hypot(R.dest.px - car.x, R.dest.pz - car.z)) : 1e9, hailer: Math.min(1e9, ...fares.hail.map(at)),
     };
   }
@@ -147,9 +147,13 @@ export class Kalanta {
     hud.subtitle(line, 'Τα παιδιά');
     if (!sound.listening) sound.say(line, 'kids', 'soft');
   }
+  /** Back the way they came, and on along the pavement for as long as there is room: nobody should vanish next to the cab. */
   leave() {
     if (this.step === 'ask') this.g.hud.choices(null);
-    for (const k of this.kids) this.hold(k, false), (k.way = [...k.home, this.back([k.home.at(-1), k.home.at(-2)], -9)]), (k.off = true);
+    const [near, far] = this.kids[0].home.slice(-2);
+    let d = 9;
+    while (d > 0 && !this.along(far, this.back([far, near], d))) d -= 1.5;
+    for (const k of this.kids) this.hold(k, false), (k.way = [...k.home, this.back([far, near], d)]), (k.off = true);
     this.go('go');
   }
 
