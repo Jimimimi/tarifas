@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Trikala, in the plain: cream and yellow plaster, a good deal of peach and salmon, and strong old colours in Varousi
+  trikala: [
+    0xf3ecdc, 0xf1e3c4, 0xf0dcb0, 0xf4f0e6, 0xeedfc3, 0xf2e6cd, 0xe9e1d0, 0xf0d8b4, 0xe6dfd2, 0xf3e4bd, 0xeccfa8, 0xe4ddd0,
+    0xe3b566, 0xc98a6b, 0xe8d3a2, 0xb9695a, 0x9fb4b8, 0xf1ebdc, // old houses: ochre, clay, straw, dark red, grey-blue, whitewash
+    0xcdbd9c, 0xbfae8c, 0xd8caa9, 0xb8a98c, // stone from the foothills of Koziakas
+    0xe0a77f, 0xe9bd74, 0xd99c7e, 0xd5cba9, 0xc7b79a, 0xe8c994, 0xdcae8d, 0xc9c4b2, // the darker and more colourful minority: salmon, apricot, sand
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

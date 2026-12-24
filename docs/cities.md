@@ -21,6 +21,8 @@ Coordinates are metres from the middle of each city, x to the east and z to the 
     CITY=thessaloniki npm run map                      # public/map-thessaloniki, about a minute
     CITY=thessaloniki node tools/small-map.mjs         # public/icons/thessaloniki.svg, for the menu
 
+Where OpenStreetMap has too few houses, `CITY=trikala node tools/footprints.mjs <file>` adds those that Overture Maps has from pictures taken from the air, and ends roads and boundary where the map does. It runs between fetching and building. The data of Trikala, ready to build, is not in git either.
+
 `CITY=thessaloniki npm run map -- --famous` makes only the modelled buildings again, in a few seconds.
 
 The map is part of the project: the site cannot be built without it. The first data of Thessaloniki came from an OpenStreetMap planet file of December 2026, in the same form that `npm run fetch` leaves behind.
@@ -38,6 +40,16 @@ The map is part of the project: the site cannot be built without it. The first d
 ## Where the shapes come from
 
 Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
+
+A river that runs through a city is `river` in `tools/towns.mjs`: `tools/river.mjs` cuts its bed into the ground, `src/world/river.js` draws it. Without that entry there is none.
+
+Trikala has its houses from OpenStreetMap and from Overture Maps (Microsoft's footprints, ODbL as well); `houses` in its entry adds that to the credit in the corner.
+
+## What Trikala does not have yet
+
+- Voices for its own lines, local radio stations and closed streets, as below.
+- Numbers on its buses: OpenStreetMap has no routes of the town.
+- A check against photographs of the colours of its landmarks: the shapes are from what is written about them.
 
 ## What Thessaloniki does not have yet
 
