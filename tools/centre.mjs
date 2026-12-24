@@ -6,7 +6,7 @@ const BRONZE = 0x3d3b33, IRON = 0x55544f, BLUE = 0x2f62ae;
 
 // ---------------------------------------------------------------- what the old houses share
 /** The top of a classical house: teeth, cornice, and a parapet of little columns between posts (or a plain one). */
-function crown(S, ring, h, { col = WHITE, out = 0.9, teeth = true, rail = 'balusters', post = 4.5, roof = 0xb4aca0, flood = 0.45 } = {}) {
+export function crown(S, ring, h, { col = WHITE, out = 0.9, teeth = true, rail = 'balusters', post = 4.5, roof = 0xb4aca0, flood = 0.45 } = {}) {
   if (teeth) S.prism(grow(ring, out * 0.5), h - 0.95, h - 0.5, col, { pat: [SLOTS, 0.55, 0.45], from: h - 0.95, lit: 0, flood });
   S.prism(grow(ring, out), h - 0.5, h, col, { roof, flood });
   if (!rail) return;
@@ -17,11 +17,11 @@ function crown(S, ring, h, { col = WHITE, out = 0.9, teeth = true, rail = 'balus
   for (const F of S.around(ring)) if (F.L > 2.5) F.fins(0.3, F.L - 0.3, Math.max(1, Math.round(F.L / post)), 0.7, -0.5, 0.1, h, h + 1.3, col, { flood });
 }
 /** A small gable over a window or a door. */
-function gable(F, u0, u1, v0, v1, y, h, col = WHITE) {
+export function gable(F, u0, u1, v0, v1, y, h, col = WHITE) {
   F.S.prism(F.quad(u0, u1, v0, v1), y, y + h, col, { shape: 1, rh: h - 0.12, dir: ((Math.atan2(F.d[0], -F.d[1]) * 180) / Math.PI + 360) % 360, roof: col });
 }
 /** Lintels, or gables, over the windows that NEO draws on a storey H high from y. */
-function hoods(F, bay, y, H, { peak = false, col = WHITE, from = 0, to = 99, out = 0.32, shelf } = {}) {
+export function hoods(F, bay, y, H, { peak = false, col = WHITE, from = 0, to = 99, out = 0.32, shelf } = {}) {
   const n = Math.max(1, Math.round(F.L / bay)), w = F.L / n;
   for (let k = from; k < Math.min(n, to); k++) {
     const [a, b] = [w * (k + 0.21), w * (k + 0.79)];
@@ -31,16 +31,16 @@ function hoods(F, bay, y, H, { peak = false, col = WHITE, from = 0, to = 99, out
   }
 }
 /** A slab with an open rail round it, of iron bars or little stone columns. */
-function balcony(F, u0, u1, y, { out = 0.9, stone = false, col = MARBLE } = {}) {
+export function balcony(F, u0, u1, y, { out = 0.9, stone = false, col = MARBLE } = {}) {
   F.box(u0, u1, -0.1, out, y - 0.1, y + 0.12, col);
   F.S.prism(F.quad(u0 + 0.05, u1 - 0.05, -0.1, out - 0.05), y + 0.12, y + 1.05, stone ? col : IRON, { pat: stone ? [ARCHES, 0.4, 0.95] : [SLOTS, 0.17, 1], from: y + 0.12, lit: 0, holes: [F.quad(u0 + 0.15, u1 - 0.15, 0, out - (stone ? 0.2 : 0.09))] });
 }
 /** One window on a wall of its own thickness, drawn by the pattern that suits it. */
-function pane(F, u, w, y0, y1, kind, col, o = {}) {
+export function pane(F, u, w, y0, y1, kind, col, o = {}) {
   F.box(u - w / 2, u + w / 2, (o.v ?? 0) - 0.05, (o.v ?? 0) + 0.03, y0, y1, col, { pat: [kind, w, y1 - y0], ...o });
 }
 /** Flags hang in the still air: Greece ('gr') or Europe ('eu'). */
-function flag(F, u, v, y, land = 'gr', h = 3.6) {
+export function flag(F, u, v, y, land = 'gr', h = 3.6) {
   F.box(u - 0.04, u + 0.04, v - 0.04, v + 0.04, y, y + h, 0xd8d8d4);
   const t = y + h - 0.1, o = { flood: 0.7 };
   F.box(u + 0.04, u + 1.05, v - 0.03, v + 0.03, t - 1.5, t, land === 'gr' ? BLUE : 0x1d3c91, o);
@@ -48,7 +48,7 @@ function flag(F, u, v, y, land = 'gr', h = 3.6) {
   else for (const [a, b] of [[0.3, 0.4], [0.75, 0.4], [0.3, 0.95], [0.75, 0.95]]) F.box(u + a - 0.05, u + a + 0.05, v - 0.04, v + 0.04, t - b - 0.05, t - b + 0.05, 0xf2c938, o);
 }
 /** A real arch to look through: slanting stones round the opening and level ones above, up to `top`. */
-function archway(F, u, r, v0, v1, spring, top, col, { n = 12, ring = 0.5, trim, o } = {}) {
+export function archway(F, u, r, v0, v1, spring, top, col, { n = 12, ring = 0.5, trim, o } = {}) {
   const at = (k) => [-r * Math.cos((Math.PI * k) / n), Math.max(0, r * Math.sin((Math.PI * k) / n))];
   for (let k = 0; k < n; k++) {
     const [[a, p], [b, q]] = [at(k), at(k + 1)], t = Math.abs(q - p) + ring;

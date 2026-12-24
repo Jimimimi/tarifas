@@ -1,9 +1,11 @@
-// The whole of Athens as a picture of a few kilobytes: the municipality and its big streets.
+// The whole of a city as a picture of a few kilobytes: the municipality and its big streets.
 // It says where everybody drives, on the front page and in /admin. Run after tools/build-map.mjs.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { BOX } from '../src/ui/cabs.js';
+import { CITY } from './cities.mjs';
 
-const { nodes, edges, boundary } = JSON.parse(readFileSync('public/map/graph.json', 'utf8'));
+const { picture: BOX, id } = CITY;
+
+const { nodes, edges, boundary } = JSON.parse(readFileSync(`public/${CITY.map}/graph.json`, 'utf8'));
 const LINE = 9; // where a street keeps its points
 const STEP = 10; // metres to a unit of the picture
 const at = (x, z) => [Math.round((x - BOX.x) / STEP), Math.round((z - BOX.z) / STEP)];
@@ -51,5 +53,5 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side
 </g>
 </svg>
 `;
-writeFileSync('public/icons/athens.svg', svg);
-console.log(`athens.svg, ${Math.round(svg.length / 1024)} KB`, nodes.length, 'crossings');
+writeFileSync(`public/icons/${id}.svg`, svg);
+console.log(`${id}.svg, ${Math.round(svg.length / 1024)} KB`, nodes.length, 'crossings');

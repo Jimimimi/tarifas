@@ -1,6 +1,6 @@
 # Ταρίφας
 
-A game about driving a cab in Athens, on the real map of the city. Half of it is driving, half is telling passengers stories that never happened.
+A game about driving a cab in Athens or Thessaloniki, on the real map of the city. Half of it is driving, half is telling passengers stories that never happened.
 
     npm install
     npm run dev        # http://localhost:5180, and http://localhost:5180/admin
@@ -22,7 +22,8 @@ The city (`server/`, `docs/multiplayer.md`) gives out the licences and tells eve
 - `app/talk` speech, replies and verdicts. `app/play` what is written down about a shift. `app/prompts` what passengers may bring up, `app/spoken` the recordings of the new ones. `app/posters` which adverts hang, and the uploaded pictures.
 - `lib/` the server's side of all that: `play.ts` the record, `guard.ts` cookies and limits, `friends.ts` the keys for friends, `ads.ts` the adverts, `pay.ts` buying a code for 24 hours, `talk/` the voices and Claude, `news.ts` what passengers say about today's news, `spoken.ts` the recordings of that and of the questions from `/admin`, `stats.ts` the numbers in `/admin`, `live.ts` who is driving now and where in the game (the front page shows it from three players up), `log.ts` notes on how the game goes for people, and the file with everything that `/admin` offers for download.
 - `db/schema.ts` the tables. After changing it: `npx drizzle-kit generate`, then `npm run db`.
-- `public/map`, `public/photo`, `public/voices` and `public/icons/athens.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
+- `tools/cities.mjs` says which cities there are. What differs from one to the other stands where it is used, as `here({ athens: ..., thessaloniki: ... })`. `docs/cities.md` says how a city is made. The menu switches between them, and so does `?city=thessaloniki`.
+- `public/map` (Athens), `public/map-thessaloniki`, `public/photo`, `public/voices` and `public/icons/{athens,thessaloniki}.svg` are made by the scripts in `tools/` and are part of the project: the site cannot be built without them.
 - The bus stops are the ones of OpenStreetMap (`data/raw/stops.json`, from `npm run fetch`). `tools/stops.mjs` finds each its place on the pavement, `src/world/stops.js` draws it, `src/world/posters.js` has the game's adverts and the rules for which hangs where.
 
 ## What it costs

@@ -1,9 +1,10 @@
-// Downloads raw OpenStreetMap data for the Municipality of Athens (relation 1370736)
-// into data/raw/. Responses are cached on disk: delete a file to refetch it.
+// Downloads raw OpenStreetMap data for the municipality of a city (tools/cities.mjs): `npm run fetch`, or `CITY=thessaloniki npm run fetch`.
+// Responses are cached on disk: delete a file to refetch it.
 import fs from 'node:fs';
 import path from 'node:path';
+import { CITY } from './cities.mjs';
 
-const RAW = path.resolve('data/raw');
+const RAW = path.resolve(CITY.raw);
 fs.mkdirSync(RAW, { recursive: true });
 
 // Tried in order. The last endpoint that answered is reused for the following tiles.
@@ -14,9 +15,7 @@ const ENDPOINTS = [
 ];
 let preferred = 0;
 const UA = 'map-fetch/1.0';
-const RELATION = 1370736;
-// Bounding box of the municipality, padded by ~150 m.
-const BBOX = { s: 37.9475, w: 23.6855, n: 38.0342, e: 23.7920 };
+const { relation: RELATION, box: BBOX } = CITY;
 const GRID = 4;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -98,9 +97,12 @@ for (let gy = 0; gy < GRID; gy++) {
   node["traffic_sign"="maxspeed"];
   way["leisure"~"^(park|garden|pitch|playground|stadium|sports_centre)$"];
   way["landuse"~"^(grass|forest|cemetery|recreation_ground|meadow|village_green)$"];
-  way["natural"~"^(wood|scrub|water|bare_rock|grassland)$"];
+  way["natural"~"^(wood|scrub|water|bare_rock|grassland|coastline)$"];
+  way["man_made"~"^(pier|breakwater|quay)$"];
+  way["barrier"~"^(wall|city_wall|retaining_wall)$"];
+  way["historic"];
   relation["leisure"~"^(park|garden)$"];
-  relation["natural"~"^(wood|scrub)$"];
+  relation["natural"~"^(wood|scrub|water)$"];
   relation["landuse"~"^(forest|grass|cemetery)$"];
   way["railway"~"^(tram|rail|light_rail)$"];
   node["amenity"]["name"];

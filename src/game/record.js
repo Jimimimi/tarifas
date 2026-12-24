@@ -1,5 +1,6 @@
 // Tells our own server how a shift goes: how long, which rides, what was said. See app/play. The game never waits for it, except
 // that nobody can talk before the shift has been written down (`ready`), and nothing goes wrong here if it fails.
+import { CITY } from '../../tools/cities.mjs';
 import { APP } from '../ui/where.js';
 
 const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
@@ -90,7 +91,7 @@ export class Record {
     this.note('start', { hour: data.hour, weather: data.weather });
     for (const pause of [1000, 3000, 0]) {
       try {
-        this.session = (await send('start', { ...data, ...this.place, visit: this.visit })).session;
+        this.session = (await send('start', { ...data, ...this.place, town: CITY.id, visit: this.visit })).session;
         break;
       } catch (e) {
         console.warn('[record]', e.message);

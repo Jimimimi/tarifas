@@ -7,15 +7,19 @@ import { City } from './world/city.js';
 import { Weather } from './world/weather.js';
 import { Signals } from './world/signals.js';
 import { addLandmarks } from './world/landmarks.js';
-import { addMonuments } from './world/monuments.js';
+import { addMonuments, addSolid } from './world/monuments.js';
 import { dressSyntagma } from './world/syntagma.js';
 import { dressOmonoia } from './world/omonoia.js';
+import { addRamparts } from './world/ramparts.js';
+import { addSea } from './world/sea.js';
+import { dressSalonica } from './world/salonica.js';
 import { addMetro } from './world/metro.js';
 import { Trams } from './actors/trams.js';
 import { View } from './view.js';
 import { Cabin, EYE } from './cab/cabin.js';
 import { Car } from './cab/drive.js';
 import { X0, Z0, NCX, NCZ, CHUNK } from '../tools/geo.mjs';
+import { CITY, here } from '../tools/cities.mjs';
 import { Nav } from './game/nav.js';
 import { Fares } from './game/fares.js';
 import { status } from './game/talk.js';
@@ -128,12 +132,19 @@ traffic.people = people; // ... and drivers stop for them
 people.seat(cabin.scene);
 people.setRider(null);
 const landmarks = (city.landmarks = await got(addLandmarks(scene, mats)));
-addMonuments(scene, city, mats, landmarks);
-city.dressing = dressSyntagma(scene, city, mats);
-city.dressing.glows.push(...dressOmonoia(scene, city, mats));
+addSolid(city, landmarks);
+city.dressing = await got(here({
+  athens: async () => {
+    addMonuments(scene, city, mats, landmarks);
+    const square = dressSyntagma(scene, city, mats);
+    square.glows.push(...dressOmonoia(scene, city, mats));
+    return square;
+  },
+  thessaloniki: async () => (await Promise.all([addSea(scene, city, mats), addRamparts(scene, city, mats)]), dressSalonica(scene, city, mats)),
+})());
 const metro = await got(addMetro(scene, city, mats, nav));
 city.lods.push(metro);
-const trams = new Trams(scene, city, mats, nav);
+const trams = nav.trams ? new Trams(scene, city, mats, nav) : { solid: [], update() {} };
 const signals = new Signals(scene, city, mats);
 const weather = new Weather(scene, city, nav, clock);
 const car = RIDER_MODE ? new Bike(city, nav) : new Car(city, nav);
@@ -200,9 +211,10 @@ function onRoad({ e, s }) {
   const [x, z, dx, dz] = nav.at(e, s, 1), off = e.fwd.at(-1); // the lane by the kerb
   car.place(x - dz * off, z + dx * off, Math.atan2(dz, dx));
 }
-/** A new shift starts in Syntagma: on Amalias, the square to the left and Parliament to the right. */
-function atSyntagma() {
-  onRoad(nav.nearest(73, 40, 60, (q) => q.main && /Αμαλίας/.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main));
+/** Where a new shift starts: tools/cities.mjs says on which street. */
+function atStart() {
+  const [x, z, street] = CITY.start;
+  onRoad(nav.nearest(x, z, 60, (q) => q.main && street.test(nav.names[q.name]?.[0])) || nav.nearest(0, 0, 200, (q) => q.main));
 }
 /** Nothing stops a cab where the map ends, and out there no street would ever load: such a shift goes on from the last streets, on the way back into town. */
 function backInTown(x, z) {
@@ -223,7 +235,7 @@ function asItWas({ x, z, h }) {
 /** One of the city's starting points, on the main road there. */
 const startAt = ([, x, z]) => onRoad(nav.nearest(x, z, 60, (q) => q.main && q.name) || nav.nearest(x, z, 300, (q) => q.main));
 if (was?.spot) asItWas(was.spot);
-else atSyntagma();
+else atStart();
 
 // ---- controls
 const keys = new Set();
@@ -393,7 +405,7 @@ function goOn() {
 }
 /** The other choice in the menu. */
 hud.onAgain = (again) => {
-  if (!again || !was.spot) atSyntagma();
+  if (!again || !was.spot) atStart();
   else asItWas(was.spot);
   load();
 };

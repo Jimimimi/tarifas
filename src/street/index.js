@@ -1,4 +1,4 @@
-// Street life: what an Athenian expects to pass on the way, and what the city does once it has heard your stories.
+// Street life: what one expects to pass on the way, and what the city does once it has heard your stories.
 import { U } from '../world/materials.js';
 import { CAB, Puffs, printSheet, streetMaterial, Things } from './kit.js';
 import { models } from './models.js';
@@ -16,10 +16,14 @@ import { Xmas } from './xmas.js';
 import { Kalanta } from './kalanta.js';
 import { Fireworks } from './fireworks.js';
 import { fir } from './fir.js';
+import { here } from '../../tools/cities.mjs';
 export { STREET_LINES } from './lines.js';
 
 const SHARE = { high: 1, medium: 0.75, low: 0.45, phone: 0.4, light: 0.25 };
-const BELLS = [[-330, -110], [-190, 40], [560, -420], [-900, -330], [-60, -1050], [820, 1180], [1000, -500], [-450, -1900]]; // parish churches, near enough to hear one from anywhere in the centre
+const BELLS = here({ // parish churches, near enough to hear one from anywhere in the centre
+  athens: [[-330, -110], [-190, 40], [560, -420], [-900, -330], [-60, -1050], [820, 1180], [1000, -500], [-450, -1900]],
+  thessaloniki: [[610, -714], [538, -56], [282, 150], [-90, -374], [823, 330], [-1057, -2160], [1057, -590], [1344, 1588], [1953, 3854], [1055, 3024], [2246, 96], [2703, 2540]],
+});
 
 export class Street {
   /** g: { scene, camera, mats, city, nav, traffic, people, vehicles, sky, car, sound, weather, clock } */

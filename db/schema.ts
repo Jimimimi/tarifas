@@ -26,7 +26,8 @@ export const sessions = pgTable('sessions', {
   loadMs: integer('load_ms'),
   hour: real(), // in the game
   weather: text(),
-  x: integer(), // where the cab is in the game's Athens, in metres east and south of Syntagma
+  town: text().notNull().default('athens'), // which city of the game, a key of CITIES in tools/cities.mjs
+  x: integer(), // where the cab is in it, in metres east and south of its middle
   z: integer(),
   visit: uuid(), // finds its notes in `logs`
 }, (t) => [index('sessions_player').on(t.playerId), index('sessions_started').on(t.startedAt), index('sessions_seen').on(t.seenAt), index('sessions_visit').on(t.visit)]);

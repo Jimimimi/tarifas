@@ -1,4 +1,5 @@
 // What the lit panels of the bus shelters advertise, unless /admin says otherwise. None of it exists. Each is drawn 512 wide and 789 high, the shape of the panel.
+import { CITY, here } from '../../tools/cities.mjs';
 export const W = 512, H = 789;
 const SANS = '"Avenir Next", "Helvetica Neue", Roboto, Arial, sans-serif', COND = '"Avenir Next Condensed", "Helvetica Neue", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
 
@@ -245,7 +246,7 @@ function university(g) {
   box(g, 184, 204, 144, 62, '#f2b008', 13);
   put(g, 'ΤΑΞΙ', 256, 253, 52, '#1b1a17', { font: COND, weight: 800 });
   put(g, 'ΠΑΝΕΠΙΣΤΗΜΙΟ', 256, 440, 72, '#ffffff', { font: COND, weight: 800 });
-  put(g, 'ΤΑΡΙΦΩΝ ΑΘΗΝΩΝ', 256, 502, 57, '#e7b93c', { font: COND, weight: 800 });
+  put(g, here({ athens: 'ΤΑΡΙΦΩΝ ΑΘΗΝΩΝ', thessaloniki: 'ΤΑΡΙΦΩΝ ΘΕΣ/ΝΙΚΗΣ' }), 256, 502, 57, '#e7b93c', { font: COND, weight: 800 });
   put(g, 'Γεωπολιτική. Σεισμοί. Διαιτησία.', 256, 566, 29, '#ffffff', { weight: 600 });
   put(g, 'Πτυχίο σε δύο κούρσες', 256, 656, 38, '#ffffff');
   put(g, 'Χωρίς πανελλήνιες. Με απόδειξη, αν επιμένετε.', 256, 714, 22, '#e3c9a0', { weight: 500 });
@@ -377,8 +378,8 @@ export function hang(on, parts = {}) {
   const cut = layers.map((id) => (some.includes(id) ? Math.round(((n += parts[id]) * SHELTERS) / full) : 0));
   return { layers: layers.length ? layers : [''], turns: rest.length || free.length || 1, cut, syntagma: free.includes('tzogo') ? layers.indexOf('tzogo') : -1, exarchia: free.includes('exarchiada') ? layers.indexOf('exarchiada') : -1 };
 }
-/** The quarter of a panel: 1 Syntagma, 2 round Exarchia, 0 anywhere else. Every shelter has two panels, sides 0 and 1. */
-export const quarter = (x, z, side) => (Math.hypot(x - 76, z) < 300 ? 1 : Math.hypot(x - 60, z + 1160) < (side ? 350 : 650) ? 2 : 0);
+/** The quarter of a panel: 1 Syntagma, 2 round Exarchia, 0 anywhere else and in the other cities. Every shelter has two panels, sides 0 and 1. */
+export const quarter = (x, z, side) => (CITY.id !== 'athens' ? 0 : Math.hypot(x - 76, z) < 300 ? 1 : Math.hypot(x - 60, z + 1160) < (side ? 350 : 650) ? 2 : 0);
 /** The layer that side `side` of shelter number `n` shows. The percentages are cut from the places. For the rest: drivers see little but side 0, so each side has all of them in turn. The shader in materials.js does the same. */
 export function shown(n, side, where, h) {
   const place = (n * STEP) % SHELTERS, some = h.cut.findIndex((c) => place < c), own = [-1, h.syntagma, h.exarchia][where];

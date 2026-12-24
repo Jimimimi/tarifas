@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import type { Headcount } from '@/lib/city';
 import type { Live } from '@/lib/live';
 import { dots } from '@/src/ui/cabs.js';
+import { CITIES } from '@/tools/cities.mjs';
 
 const EVERY = 15_000;
 
@@ -16,7 +17,7 @@ function away(n: number, others: boolean): string {
   return (n === 1 ? `Ένας${more} λείπει από το τιμόνι: έχει` : `${n}${more} λείπουν από το τιμόνι: έχουν`) + ' αφήσει το παιχνίδι ανοιχτό. Στον χάρτη είναι γκρι, και μετράνε στις άδειες.';
 }
 
-/** Who is driving now and where in the game's Athens, kept fresh while the page is being looked at. */
+/** Who is driving now and where in the game's cities, kept fresh while the page is being looked at. */
 export function LiveMap({ first }: { first: Live & { city: Headcount | null } }) {
   const [now, setNow] = useState(first);
   useEffect(() => {
@@ -33,7 +34,7 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
     };
   }, []);
   // the city knows where every cab is. When it does not answer we go by what the shifts report
-  const { city } = now, left = city?.left || 0, n = city ? city.free + city.paid - left : now.n, cabs = city?.cabs || now.cabs, starting = n - cabs.length;
+  const { city } = now, left = city?.left || 0, n = city ? city.free + city.paid - left : now.n, cabs = city?.cabs || now.cabs, starting = n - Object.values(cabs).flat().length;
   return (
     <figure className="where">
       <figcaption>
@@ -46,14 +47,14 @@ export function LiveMap({ first }: { first: Live & { city: Headcount | null } })
             <div><dt>Μπαίνουν τώρα</dt><dd>{city.offered}</dd></div>
           </dl>
         ) : <p className="note bad">Ο διακομιστής της πόλης δεν απαντάει, οπότε δεν ξέρουμε πόσοι περιμένουν.</p>}
-        <p className="soft">Πού είναι τα ταξί τους μέσα στην Αθήνα του παιχνιδιού, όχι πού βρίσκονται οι ίδιοι. Ανανεώνεται μόνο του.</p>
+        <p className="soft">Πού είναι τα ταξί τους μέσα στις πόλεις του παιχνιδιού, όχι πού βρίσκονται οι ίδιοι. Ανανεώνεται μόνο του.</p>
         {left > 0 && <p>{away(left, n > 0)}</p>}
         {starting > 0 && <p className="soft">{starting === 1 ? 'Ένας μόλις ξεκινάει' : `${starting} μόλις ξεκινάνε`} και δεν είναι ακόμα στον χάρτη.</p>}
       </figcaption>
-      <div className="athens">
-        {[city?.parked || [], cabs].map((some, k) => dots(some).map((d, i) => <i key={`${k} ${i}`} className={k ? undefined : 'parked'} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>))}
+      {Object.values(CITIES).map((town) => <div className="town" key={town.id} title={town.el} style={{ '--town': `url(/icons/${town.id}.svg)` } as CSSProperties}>
+        {[city?.parked, cabs].map((some, k) => dots(some?.[town.id] || [], town).map((d, i) => <i key={`${k} ${i}`} className={k ? undefined : 'parked'} style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.n > 1 && d.n}</i>))}
         <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></small>
-      </div>
+      </div>)}
     </figure>
   );
 }

@@ -5,13 +5,18 @@ import { MOMENTS } from './moments.js';
 import { Ears } from '../ui/ears.js';
 import { fetchPass } from '../ui/pay.js';
 import { APP, refused } from '../ui/where.js';
-import { ADVICE, ASK, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } from './tales.js';
+import { ADVICE, ASK, LOCAL, local, NODS, OPENERS, OPENERS_EN, PARDON, PEOPLE, REACT, worth } from './tales.js';
+import { CITY, here } from '../../tools/cities.mjs';
 
 const RATE = 24000; // of the live voice, as in lib/talk/voices.ts
 const LONGEST = 45; // seconds of holding the key
 const SHY = 2, SEEN = 2; // questions left without an answer before a passenger leaves the driver in peace, until spoken to, and odd sights they remark on in one ride
 const NEWS = 1 / 3, FRESH = 600e3, KEEP = 60; // how many questions are about today's news, milliseconds until we ask for new ones, and how many we remember
-const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'Ακρόπολη', 'περίπτερο', 'κεραίες', 'Λιακόπουλος'];
+const TERMS = ['υποκλοπές', 'Predator', 'ΕΥΠ', 'ΔΕΗ', 'ταρίφας', 'μουστακαλής', 'πράκτορες', 'Μασόνοι', 'ψεκάζουν', 'εξωγήινοι', 'περίπτερο', 'κεραίες', 'Λιακόπουλος',
+  ...here({
+    athens: ['Κολωνάκι', 'Σύνταγμα', 'Ομόνοια', 'Συγγρού', 'Πεντέλη', 'Νταβέλης', 'Ακρόπολη'],
+    thessaloniki: ['Αριστοτέλους', 'Τσιμισκή', 'Λευκός Πύργος', 'Καμάρα', 'Λαδάδικα', 'Τούμπα', 'Επταπύργιο', 'μπουγάτσα', 'Θερμαϊκός'],
+  })];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const all = (o) => Object.values(o).flat();
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -447,8 +452,8 @@ export class Talk {
   /** What this passenger could bring up now, or undefined. can: whether it could be this one at all. */
   choose(R, can = () => true) {
     if (performance.now() - this.learnt > FRESH) this.learn(); // for the next one
-    const c = this.f.scene(), all = this.openers[R.tourist ? 'tourist' : 'greek'].filter(can), lately = this.opened.filter((id) => all.some((o) => o.id === id)).slice(-Math.max(1, Math.min(26, all.length - 2)));
-    const news = !R.tourist && Math.random() < NEWS ? this.openers.news.filter((o) => can(o) && !this.opened.includes(o.id) && (!o.old || c.old)) : [], pool = news.length ? news : all, suits = (o) => MOMENTS[o.when]?.ok;
+    const c = this.f.scene(), kind = R.tourist ? 'tourist' : 'greek', all = [...this.openers[kind].filter(local), ...LOCAL[kind]].filter(can), lately = this.opened.filter((id) => all.some((o) => o.id === id)).slice(-Math.max(1, Math.min(26, all.length - 2)));
+    const news = !R.tourist && Math.random() < NEWS ? this.openers.news.filter((o) => can(o) && local(o) && !this.opened.includes(o.id) && (!o.old || c.old)) : [], pool = news.length ? news : all, suits = (o) => MOMENTS[o.when]?.ok;
     // the shift always starts at the same place, next to Parliament: the first question does not go by the place
     const fits = pool.filter((o) => !lately.includes(o.id) && (this.begun || o.when !== 'parliament') && (!o.old || c.old) && (!suits(o) || suits(o)(c)));
     const now = this.begun ? fits.filter(suits) : [], o = pick(now.length && Math.random() < 0.4 ? now : fits.length ? fits : pool);
@@ -670,7 +675,7 @@ export class Talk {
   }
   ride(R) {
     const { clock, weather, car } = this.g, h = Math.floor(clock.hour), m = Math.floor((clock.hour % 1) * 60), [k] = this.f.closest(car.x, car.z);
-    return `${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.1 ? 'raining' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}`;
+    return `${CITY.en}, ${h}:${String(m).padStart(2, '0')}, ${weather.rain > 0.1 ? 'raining' : 'dry'}, minute ${Math.ceil(R.t / 60)} of the ride to ${R.dest.en}, ${Math.abs(car.v) < 1 ? 'standing still' : 'driving'} near ${k[1]}.${R.hits ? ' The driver has already hit something.' : ''}${R.lost ? ' The driver seems lost.' : ''}`;
   }
 
   /** Lines with street names in them, which nobody could record beforehand, in the passenger's voice. False if there is no such voice. */

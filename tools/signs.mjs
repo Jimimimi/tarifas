@@ -1,27 +1,38 @@
 // Traffic signs, after the Greek highway code. Where the map has a sign it is that one; elsewhere the streets say what must stand there.
 import * as G from './geo.mjs';
+import { here } from './cities.mjs';
 
 /** Kinds of sign. SPEED and BOARD say more: a number, or lines of [arrow, Greek, Latin]. */
 export const STOP = 1, YIELD = 2, NO_ENTRY = 3, ONE_WAY = 4, NO_PARKING = 5, NO_STOPPING = 6, SPEED = 7, CROSSING = 8, KEEP_RIGHT = 9, BOARD = 10;
 
 // What the boards point to: Greek, Latin, longitude, latitude, how it may be misspelt in the map
-const PLACES = {
+const PLACES = here({ athens: {
   centre: ['Κέντρο', 'Centre', 23.7348, 37.9757, /^(Αθήνα|Κέντρο|Σύνταγμα|Ομόνοια)$/], piraeus: ['Πειραιάς', 'Pireas', 23.6465, 37.9430, /^Πειραι[άα]ς/], lamia: ['Λαμία', 'Lamia', 23.76, 38.16, /^Λαμ[ίι]α/],
   corinth: ['Κόρινθος', 'Korinthos', 23.55, 38.03, /^Κ[όο]ρινθο/], glyfada: ['Γλυφάδα', 'Glyfada', 23.7530, 37.8650, /^(Γλυφάδα|Άλιμος)/], kifisia: ['Κηφισιά', 'Kifisia', 23.8110, 38.0740, /^Κηφισι[άα]/],
   lavrio: ['Λαύριο', 'Lavrio', 23.90, 37.99, /^Λα[ύυ]ριο/], airport: ['Αεροδρόμιο', 'Airport', 23.9440, 37.9360, /Αεροδρ|Βενιζ[έε]λος/], aigaleo: ['Αιγάλεω', 'Egaleo', 23.6810, 37.9920, /^Αιγάλ/],
   peristeri: ['Περιστέρι', 'Peristeri', 23.6910, 38.0150, /^Περιστέρι/], patisia: ['Πατήσια', 'Patissia', 23.7370, 38.0280, /^Πατήσια/], ionia: ['Ν. Ιωνία', 'N. Ionia', 23.7550, 38.0400, /Ιων[ίι]α/],
   kallithea: ['Καλλιθέα', 'Kallithea', 23.7020, 37.9560, /^Καλλιθέα/], galatsi: ['Γαλάτσι', 'Galatsi', 23.7560, 38.0160, /^Γαλάτσι/], kesariani: ['Καισαριανή', 'Kesariani', 23.7680, 37.9680, /^Καισαριανή/],
   chalandri: ['Χαλάνδρι', 'Chalandri', 23.7990, 38.0210, /^Χαλάνδρι/], rafina: ['Ραφήνα', 'Rafina', 24.0060, 38.0220, /^Ραφήνα/],
-};
+}, thessaloniki: {
+  centre: ['Κέντρο', 'Centre', 22.9420, 40.6350, /^(Θεσσαλονίκη|Κέντρο)$/], athens: ['Αθήνα', 'Athina', 22.70, 40.62, /^Αθήνα/], airport: ['Αεροδρόμιο', 'Airport', 22.9720, 40.5200, /Αεροδρ/], chalkidiki: ['Ν. Μουδανιά', 'N. Moudania', 23.2800, 40.2400, /Μουδαν|Χαλκιδικ/],
+  kavala: ['Καβάλα', 'Kavala', 23.40, 40.72, /^Καβάλα/], harbour: ['Λιμάνι', 'Port', 22.9270, 40.6360, /^Λιμ[άε]/], station: ['Σιδ. Σταθμός', 'Railway Station', 22.9292, 40.6451, /Σταθμός/], kalamaria: ['Καλαμαριά', 'Kalamaria', 22.9530, 40.5820, /^Καλαμαριά/],
+  thermi: ['Θέρμη', 'Thermi', 23.0200, 40.5470, /^Θέρμη/], panorama: ['Πανόραμα', 'Panorama', 23.0310, 40.5880, /^Πανόραμα/], toumba: ['Τούμπα', 'Toumba', 22.9750, 40.6150, /Τούμπα/], sykies: ['Συκιές', 'Sykies', 22.9500, 40.6480, /^Συκιές/],
+  evosmos: ['Εύοσμος', 'Evosmos', 22.9080, 40.6690, /^Εύοσμος/], stavroupoli: ['Σταυρούπολη', 'Stavroupoli', 22.9330, 40.6680, /^Σταυρούπ/], anopoli: ['Άνω Πόλη', 'Ano Poli', 22.9560, 40.6410, /^(Άνω Πόλη|Κάστρα)/], fair: ['ΔΕΘ', 'Int. Fair', 22.9560, 40.6280, /^ΔΕΘ/],
+} });
 for (const p of Object.values(PLACES)) p.at = [G.toX(p[2]), G.toZ(p[3])];
 
 // The avenues that have boards, and where one gets on them
-const AVENUES = [
+const AVENUES = here({ athens: [
   [/Συγγρού$/, 'piraeus glyfada centre'], [/^(Λεωφόρος )?Κηφισίας$/, 'kifisia lamia centre'], [/Μεσογείων$/, 'lavrio airport centre'], [/^Πειραιώς/, 'piraeus centre'], [/^(28ης Οκτωβρίου|Πατησίων)/, 'patisia centre'],
   [/Βασιλίσσης Σοφίας$/, 'kifisia lavrio centre'], [/^Λεωφόρος Αθηνών$/, 'corinth centre'], [/Κηφισού$/, 'lamia piraeus'], [/Βουλιαγμένης$/, 'glyfada centre'], [/Αλεξάνδρας$/, 'kifisia lavrio patisia centre'], [/^Αχαρνών$/, 'lamia centre'],
   [/^Λιοσίων$/, 'lamia centre'], [/^Ιερά Οδός$/, 'aigaleo corinth centre'], [/^Λένορμαν$/, 'peristeri centre'], [/Βασιλέως Κωνσταντίνου$/, 'kifisia piraeus glyfada'], [/Αμαλίας$/, 'piraeus glyfada centre'], [/Γαλατσίου$/, 'galatsi patisia'],
   [/^Αθήνα - Θεσσαλονίκη/, 'lamia piraeus'], [/Ηρακλείου$/, 'ionia centre'], [/Καλλιρρόης$/, 'piraeus kallithea'], [/Θησέως$/, 'kallithea centre'],
-];
+], thessaloniki: [
+  [/^Εγνατία$/, 'station kalamaria centre'], [/Τσιμισκή$/, 'fair kalamaria airport'], [/^Νίκης$/, 'harbour station'], [/^Μεγάλου Αλεξάνδρου$/, 'kalamaria airport centre'], [/^Βασιλίσσης Όλγας$/, 'kalamaria centre'], [/^Βασιλέως Γεωργίου$/, 'centre kalamaria'],
+  [/^Αγίου Δημητρίου$/, 'anopoli station centre'], [/^Μοναστηρίου$/, 'athens evosmos station'], [/^26ης Οκτωβρίου$/, 'athens harbour centre'], [/^Λαγκαδά$|^Μίκη Θεοδωράκη$/, 'stavroupoli kavala centre'], [/Περιφερειακή/, 'kavala airport chalkidiki athens'], [/Καραμανλή$/, 'airport thermi centre'],
+  [/^Παπαναστασίου$|Παπαναστασίου$/, 'airport thermi centre'], [/^Γρηγορίου Λαμπράκη$/, 'toumba fair'], [/^(Παπάφη|Κατσιμίδη)$/, 'toumba centre'], [/Νέα Μουδανιά$/, 'airport chalkidiki centre'], [/^Εθνικής Αντιστάσεως$/, 'airport kalamaria centre'], [/^(Θεμιστοκλή Σοφούλη|Πόντου)$/, 'kalamaria centre'],
+  [/^Επταπυργίου$/, 'anopoli sykies centre'], [/^Γ' Σεπτεμβρίου$/, 'fair toumba'], [/^Παλαιού Σταθμού$/, 'athens centre'], [/^Βούλγαρη$/, 'airport kalamaria toumba'], [/^Ανδρέα Παπανδρέου$/, 'stavroupoli sykies centre'], [/^Γιαννιτσών$/, 'athens centre'],
+] });
 
 const along = (pts, d) => {
   for (let k = 1; ; k++) {
