@@ -6,9 +6,10 @@ export const LEVELS = {
   // fine: the street is drawn at this share of the picture's width and put together from many pictures (picture/rebuild.js). blur: of movement
   // squares: a block's awnings, bins and shop windows are drawn in so many by so many parts. More of them: less is drawn for nothing, but more has to be said
   // mirror: size of the picture in the one inside
+  // sharp: a machine that has time to spare climbs up to this many pixels, which is every one of a 4K screen (picture/pace.js)
   // most: pixels of the street, and screen: of the whole page, no more than this. A tablet has three times a phone's, and no more memory for them
   // contact: steps of the finest shadows. round: polished things mirror the houses round them. beams: steps of sunlight through the air
-  high: { squares: 2, fine: 0.8, blur: 1, contact: 8, round: 1, beams: 12, pixelRatio: 1.5, pixels: 3.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 90, cars: 170, people: 60 },
+  high: { squares: 2, fine: 0.8, blur: 1, contact: 8, round: 1, beams: 12, pixelRatio: 1.5, pixels: 3.3e6, sharp: 8.3e6, msaa: 4, shadow: 2048, radius: 900, detail: 330, traffic: 90, cars: 170, people: 60 },
   medium: { squares: 3, fine: 0.82, blur: 1, contact: 6, round: 1, beams: 8, pixelRatio: 1.0, msaa: 4, shadow: 2048, radius: 700, detail: 250, traffic: 70, cars: 130, people: 44 },
   low: { squares: 5, mirror: [512, 155], pixelRatio: 0.8, msaa: 2, shadow: 1024, radius: 520, detail: 180, traffic: 46, cars: 84, people: 26, near: 32, close: 46, skyline: 1500 },
   phone: { squares: 5, mirror: [448, 135], pixelRatio: 1.25, most: 0.95e6, screen: 2.2e6, msaa: 2, shadow: 1024, radius: 440, detail: 150, traffic: 34, cars: 48, people: 18, near: 24, close: 36, skyline: 900, slow: 34, tile: 512, sheet: 1024 },

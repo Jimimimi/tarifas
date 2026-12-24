@@ -1,0 +1,100 @@
+// The controller on machines that do not exist: a page, a graphics card and a screen, each with its own speed.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Pace, even, rhythm } from './pace.js';
+
+const HIGH = { sharp: 8.3e6 }, MEDIUM = {};
+/** What the card needs for one picture: a part that is always the same, the street's own pixels, and what is done to every pixel of the whole. */
+const card = (always, street, all) => (scale) => always + street * scale ** 0.8 + all * scale * scale;
+const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/** beat: ms between two pictures that the screen can show. page: ms that the page needs for one. shake: how wrong the times are that it is told. Gives the last minute of three. */
+function drive({ q = HIGH, scale = 1, most = 1.333, beat, page = 4, needs, shake = 0 }) {
+  const kept = [], pace = new Pace(q, scale, { rescale: () => (extra = 60), keep: (k) => kept.push(k), lower: () => (lowered = true) }), rnd = dice(1), done = [0, 0], log = [];
+  let t = 0, free = 0, ready = 0, then = 0, extra = 0, lowered = false;
+  pace.upTo(most);
+  while (t < 18e4) {
+    // the page is ready for the next one, and the card is not more than two behind
+    t = Math.ceil(Math.max(t + beat / 2, free, done[0]) / beat - 1e-6) * beat;
+    const now = t + (rnd() + rnd() - 1) * shake;
+    if (!pace.due(now)) { free = t + 0.1; continue; }
+    if (then) pace.adapt(now - then), log.push({ t, ms: now - then, scale: pace.scale });
+    then = now;
+    const p = page * (0.9 + 0.2 * rnd()) + extra;
+    extra = 0;
+    free = t + p;
+    ready = Math.max(t + p * 0.4, ready) + needs(pace.scale) * (0.95 + 0.1 * rnd());
+    done.push(ready), done.shift();
+  }
+  const last = log.filter((l) => l.t > 12e4), typical = pace.screen * pace.every;
+  return {
+    scale: last.reduce((a, l) => a + l.scale, 0) / last.length, fps: (last.length * 1000) / last.reduce((a, l) => a + l.ms, 0),
+    late: last.filter((l) => l.ms > typical * 1.4).length / last.length, every: pace.every, highest: Math.max(...log.map((l) => l.scale)), kept, lowered,
+  };
+}
+const between = (x, a, b, what) => assert.ok(x >= a && x <= b, `${what}: ${x}, not from ${a} to ${b}`);
+
+test('a card with time to spare draws every pixel of the screen, also where the browser shakes the times', () => {
+  for (const shake of [0, 4]) {
+    const r = drive({ beat: 16.67, needs: card(3, 2, 3), shake });
+    between(r.scale, 1.33, 1.34, 'scale'), between(r.fps, 59, 61, 'fps'), between(r.late, 0, 0.01, 'late');
+    assert.ok(r.kept.at(-1) > 1.3, 'and the next visit begins there');
+  }
+});
+
+test('one that is just quick enough stays near what the level says, and smooth', () => {
+  const r = drive({ beat: 16.67, needs: card(6, 4.5, 5) });
+  between(r.scale, 1, 1.17, 'scale'), between(r.fps, 59, 61, 'fps'), between(r.late, 0, 0.03, 'late');
+});
+
+test('one that is too slow gives up pixels, as far down as the level allows', () => {
+  const r = drive({ q: MEDIUM, most: 1, beat: 16.67, needs: card(10, 8, 6) }), worse = drive({ q: { least: 0.4 }, most: 1, beat: 16.67, needs: card(20, 40, 40) });
+  between(r.scale, 0.67, 0.8, 'scale'), between(r.fps, 50, 61, 'fps');
+  between(worse.scale, 0.4, 0.45, 'scale');
+  assert.equal(drive({ q: MEDIUM, beat: 16.67, most: 1, needs: card(80, 40, 10) }).lowered, true, 'and next time there is less to draw');
+});
+
+test('a fast screen gets all its pictures if the card can, and else every second one: now and then two in a row looks worse', () => {
+  const all = drive({ beat: 8.33, page: 3, needs: card(2, 1.5, 1.5) }), half = drive({ beat: 8.33, needs: card(4, 3, 3) }), third = drive({ beat: 6.94, page: 3, needs: card(4, 3, 3) });
+  assert.deepEqual([all.every, half.every, third.every], [1, 2, 2]);
+  between(all.fps, 118, 121, 'all'), between(half.fps, 59, 61, 'every second of 120'), between(third.fps, 71, 73, 'every second of 144');
+  for (const r of [all, half, third]) between(r.scale, 1.3, 1.34, 'scale'), between(r.late, 0, 0.02, 'late');
+});
+
+test('a step up that makes pictures late is taken back', () => {
+  const r = drive({ beat: 8.33, page: 5, needs: card(6, 5, 7), scale: 0.8 });
+  between(r.scale, 0.9, 1, 'scale'), between(r.fps, 58, 61, 'fps'), between(r.late, 0, 0.05, 'late');
+});
+
+test('where the page is what takes long, or the screen shows only 30 a second, no pixels are given up for nothing', () => {
+  for (const how of [{ beat: 16.67, page: 26 }, { beat: 33.3 }]) {
+    const r = drive({ q: MEDIUM, most: 1, needs: card(3, 2, 3), ...how }), sharp = drive({ needs: card(3, 2, 3), ...how });
+    between(r.scale, 0.99, 1, 'scale'), between(r.fps, 29.5, 31, 'fps');
+    between(sharp.scale, 1.3, 1.34, 'and a card that waits anyway draws them all'), between(sharp.fps, 29.5, 31, 'fps');
+  }
+});
+
+test('a slow card is not taken for a slow screen', () => {
+  const r = drive({ q: { least: 0.5 }, most: 1, beat: 16.67, needs: card(6, 12, 15) }); // 33 ms each to begin with, always
+  between(r.scale, 0.5, 0.75, 'scale'), between(r.fps, 48, 61, 'fps');
+});
+
+test('a level that does not ask for more never gets it', () => {
+  const r = drive({ q: MEDIUM, most: 1.6, beat: 16.67, needs: card(1, 1, 1) });
+  assert.equal(drive({ q: MEDIUM, most: 1, beat: 8.33, needs: card(4, 4, 4) }).every, 1);
+  between(r.highest, 1, 1.6, 'only what upTo allows: view.js says 1 there');
+});
+
+test('a smaller window has no use for more than its own pixels', () => {
+  const pace = new Pace(HIGH, 1, { rescale() {}, keep() {}, lower() {} });
+  pace.upTo(1.5), (pace.scale = 1.4), pace.upTo(1.2);
+  assert.equal(pace.scale, 1.2);
+  pace.upTo(0.7);
+  assert.equal(pace.scale, 1, 'but all that the level says');
+});
+
+test('how often the screen takes a picture is read off the times between two', () => {
+  const rnd = dice(7), gaps = (beat, late, shake) => Array.from({ length: 300 }, () => beat * (rnd() < late ? 2 : 1) + (rnd() - 0.5) * shake);
+  between(rhythm(gaps(16.67, 0.1, 1)), 16.3, 17, '60 Hz'), between(rhythm(gaps(8.33, 0.4, 0.5)), 8.1, 8.6, '120 Hz, many late'), between(rhythm(gaps(16.67, 0, 6)), 15.7, 17.7, 'shaken');
+  assert.deepEqual([16.67, 11.1, 10, 8.33, 6.94, 6.06, 4.17].map(even), [1, 1, 1, 2, 2, 3, 4]);
+});

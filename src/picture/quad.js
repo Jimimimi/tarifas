@@ -6,6 +6,9 @@ export const FS = 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(posit
 /** Metres from the lens, from what the depth buffer holds. */
 export const LIN = 'float lin(float d){ return clip.x * clip.y / (clip.y - d * (clip.y - clip.x)); }';
 
+/** How far the driver's eyes are open: to the street, and to the cabin. Where nothing is known yet: as they are by nature. */
+export const EYES = 'uniform sampler2D tEyes; vec2 eyes(){ vec2 e = texelFetch(tEyes, ivec2(0), 0).xy; return e.x > .1 && e.x < 10. ? e : vec2(1.); }';
+
 /** A shader over the whole picture. draw(renderer, target) runs it; `u` holds its uniforms. */
 export function pass(uniforms, fragmentShader, more) {
   const quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: FS, fragmentShader, ...more }));
