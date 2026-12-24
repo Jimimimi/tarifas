@@ -148,7 +148,7 @@ function market(S) {
     F.box(m - 2.6, m + 2.6, 0, 1.04, 0, 4.2, 0x2a221c, { lit: 0 }), pane(F, m, 5.2, 0.1, 9.2, ARCADE, wall, { v: 1.06, lit: 0.8 });
     for (const u of [-g + 0.5, -3.3, 3.3, g - 0.5]) F.box(m + u - 0.45, m + u + 0.45, 0.9, 1.3, 0, 11, trim), F.box(m + u - 0.6, m + u + 0.6, 0.9, 1.45, 0, 1.2, stone);
     F.box(m - 3.4, m + 3.4, 0, 1.2, 9.6, 9.9, trim), F.steps(m - 3.4, m + 3.4, 1, 3, 0xd9d2c2);
-    if (!k) F.sign('ΔΗΜΟΤΙΚΗ ΑΓΟΡΑ', m, 1.1, 10.4, 0.62, 0x5a4326, { glow: 0.8, serif: 1 });
+    if (!k) F.sign('ΔΗΜΟΤΙΚΗ ΑΓΟΡΑ', m, 1.1, 10.4, 0.46, 0x5a4326, { glow: 0.8, serif: 1 });
   });
   const X = arms[0], y = 14, [x, z] = [-20, -56];
   S.prism(X.quad(X.L / 2 - 7.8, X.L / 2 + 7.8, -53, -37), 11.6, y + 1, wall, { pat: [ARCHED, 2.5, 2.4], from: 12, ...o }), S.prism(X.quad(X.L / 2 - 8.3, X.L / 2 + 8.3, -53.5, -36.5), y + 1, y + 4, 0x6a5844, { shape: 2, rh: 2.8, roof: TILES }), S.prism(circle(x, z, 0.08, 6), y + 3.6, y + 6, 0x55544f);
