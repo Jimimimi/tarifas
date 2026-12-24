@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Volos after 1955: white, cream and pale grey, the older houses in ochre and brick rose, and the stone of Pelion
+  volos: [
+    0xf3efe6, 0xefe8d9, 0xe9e3d6, 0xf5f2ea, 0xe6e0d2, 0xf0e6cd, 0xe3e1da, 0xeadfc8, 0xdedad0, 0xf1ebe0, 0xe7dcc6, 0xe0dfda,
+    0xe6c98c, 0xcf9d84, 0xf0eadb, 0xe2bf97, 0xc3b8a4, 0xe9ddc0, // old houses: ochre, brick rose, whitewash, apricot, grey stone, cream
+    0xe3d8c0, 0xd8cdb6, 0xe8dfca, 0xd5cbb8, // stone and its imitation
+    0xe0c79c, 0xcfc4b2, 0xdcb999, 0xc9d0d0, 0xc4bfb5, 0xe8d39f, 0xd6ab8e, 0xd3cabd, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

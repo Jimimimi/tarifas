@@ -23,6 +23,8 @@ Coordinates are metres from the middle of each city, x to the east and z to the 
 
 `CITY=thessaloniki npm run map -- --famous` makes only the modelled buildings again, in a few seconds.
 
+Where OpenStreetMap has few houses, one more step goes before the map: `CITY=volos node tools/more-houses.mjs` reads `data/volos/overture.ndjson`, the footprints of [Overture Maps](https://overturemaps.org) in that box, and writes them as one more tile. It cuts them back from the streets, shares long rows out among houses, fills the gaps along the streets of the centre (`dense` in `tools/towns.mjs`) with guesses and lays grass where nobody built. Such a city names its source as `credit` in `tools/cities.mjs`.
+
 The map is part of the project: the site cannot be built without it. The first data of Thessaloniki came from an OpenStreetMap planet file of December 2026, in the same form that `npm run fetch` leaves behind.
 
 ## Adding one
@@ -37,7 +39,7 @@ The map is part of the project: the site cannot be built without it. The first d
 
 ## Where the shapes come from
 
-Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
+Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. In Volos about 1,300 houses are from there and 25,000 from Overture Maps, most of them found by Microsoft on aerial pictures, under the ODbL too; about 600 in the centre are guesses. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
 
 ## What Thessaloniki and Volos do not have yet
 

@@ -535,7 +535,7 @@ function build(c) {
         const p = parks.find((p) => G.pointInRing(x, z, p.ring));
         if (!p) continue;
         const r = G.rnd(gx, gz, 3);
-        if (r > (p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
+        if (r > (p.few ? 0.12 : p.kind === 2 ? 0.8 : p.area > 20000 ? 0.62 : 0.42)) continue;
         if (inB(x, z) || bare(x, z) || atRest(x, z) || roadDist(x, z) < 1.2 || !plant(x, z, 2.6)) continue;
         let onPath = false;
         for (const f of c.peds) {

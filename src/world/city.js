@@ -14,7 +14,8 @@ import { fit } from './photo.js';
 import { mirrored } from './round.js';
 
 /** What towers over the houses is there however far away. */
-const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/ });
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, volos: /^(Πανθεσσαλικό Στάδιο|Άγιος Νικόλαος)$/ });
+const FAR = CITY.far || [0x9a9384, 0x7d7b5c, 0x77705f]; // the land around by its height: plain, foothills, mountains
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
@@ -171,7 +172,7 @@ export class City {
         const inside = x > X0 - 200 && x < x1 + 200 && z > Z0 - 200 && z < z1 + 200;
         const y = inside ? this.H(x, z) - 45 : h[k];
         pos.set([x, h[k] <= 0 && !inside ? -2 : y, z], k * 3);
-        c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? 0x9a9384 : h[k] < 420 ? 0x7d7b5c : 0x77705f).toArray(col, k * 3);
+        c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? FAR[0] : h[k] < 420 ? FAR[1] : FAR[2]).toArray(col, k * 3);
       }
     const idx = [];
     for (let j = 0; j < n - 1; j++)
