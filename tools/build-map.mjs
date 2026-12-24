@@ -129,6 +129,17 @@ function blur(src, sigma) {
 // The source is a surface model, so rooftops make flat districts lumpy. Smooth hard
 // where the land is flat and lightly on real hills (Lycabettus, Acropolis).
 const sea = shore({ els, P, log }), smooth = sea ? sea.blur(blur) : blur;
+if (TOWN.roofs) {
+  // and blocks of seven floors lift a whole district. What stands there goes off again, in the share that the data has of it
+  const built = new Float32Array(N);
+  for (const e of els.values()) {
+    const t = e.tags || {}, ring = e.type === 'way' && t.building && e.geometry?.length > 3 && e.geometry.map(P);
+    if (!ring) continue;
+    const x = ring.reduce((s, p) => s + p[0], 0) / ring.length, z = ring.reduce((s, p) => s + p[1], 0) / ring.length, i = Math.round((x - G.X0) / G.CELL), j = Math.round((z - G.Z0) / G.CELL), high = parseFloat(t.height) || 3.2 * (parseFloat(t['building:levels']) || TOWN.floors(x, z, 0.5, 0.5)[0]);
+    if (i >= 0 && j >= 0 && i < G.HNX && j < G.HNZ) built[j * G.HNX + i] += (Math.abs(G.ringArea(ring)) * Math.min(high, 40)) / G.CELL ** 2;
+  }
+  blur(built, 1.3).forEach((h, k) => (raw[k] -= TOWN.roofs * h));
+}
 const soft = smooth(raw, 3.2);
 const fine = smooth(raw, 0.55);
 const heights = new Float32Array(N);

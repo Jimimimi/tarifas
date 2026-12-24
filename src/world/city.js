@@ -1,7 +1,8 @@
-// Streams 250 m chunks of Athens around the player.
+// Streams 250 m chunks of the city around the player.
 import * as THREE from 'three';
 import { casts, CLOSE, MIDDLE, WIDE } from './rings.js';
 import { X0, Z0, CHUNK, CELL, HNX, HNZ, NCX, NCZ, makeHeight, Hash, TINTS } from '../../tools/geo.mjs';
+import { CITY, here } from '../../tools/cities.mjs';
 import { treeKinds, lampGeometry, bracketGeometry, signalGeometry, scooterGeometry, distantScooter, tombGeometry } from './props.js';
 import { U, lamplight } from './materials.js';
 import { LampLight } from './lamplight.js';
@@ -12,9 +13,13 @@ import { load } from '../files.js';
 import { fit } from './photo.js';
 import { mirrored } from './round.js';
 
+/** What towers over the houses is there however far away. */
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/ });
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
+
+const SEABED = -3; // under the water of src/world/sea.js
 
 export class City {
   constructor(scene, mats, quality) {
@@ -63,7 +68,7 @@ export class City {
     const w = { asked: new Map(), most: 3 };
     this.workers.push(w);
     try {
-      const W = (w.W = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module' }));
+      const W = (w.W = new Worker(new URL('./chunk.worker.js', import.meta.url), { type: 'module', name: CITY.id }));
       W.onmessage = (e) => this.hear(w, e.data);
       W.onerror = (e) => (w.up ? this.onMissed?.(`worker: ${e.message}`) : this.fire(w, e.message || 'did not load'));
       w.say = (m) => W.postMessage(m);
@@ -109,11 +114,12 @@ export class City {
   addTerrain(cover) {
     const n = HNX * HNZ;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55 };
-    const c = new THREE.Color();
+    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 7: 0x16353f };
+    const c = new THREE.Color(), shore = (k, i, j) => (i && cover[k - 1] === 7) || (i < HNX - 1 && cover[k + 1] === 7) || (j && cover[k - HNX] === 7) || (j < HNZ - 1 && cover[k + HNX] === 7);
     for (let j = 0, k = 0; j < HNZ; j++)
       for (let i = 0; i < HNX; i++, k++) {
-        pos.set([X0 + i * CELL, this.grid[k] - 0.55, Z0 + j * CELL], k * 3);
+        // next to the water it stays below, so that no corner of it looks out in front of the quay
+        pos.set([X0 + i * CELL, cover[k] === 7 ? SEABED : shore(k, i, j) ? -0.3 : this.grid[k] - 0.55, Z0 + j * CELL], k * 3);
         c.set(pal[cover[k]] ?? pal[0]).toArray(col, k * 3);
       }
     // in blocks, so that only what lies ahead is drawn
@@ -269,7 +275,7 @@ export class City {
       const full = this.q.skyline || 2200;
       for (const s of this.skyline) s.g.instanceCount = Math.ceil(s.count * Math.min(1, Math.max(0.18, full / Math.max(1, Math.hypot(s.x - x, s.z - z) - s.r))));
       // a palace goes with the houses round it; a tower, or what stands on a hill, is seen from everywhere
-      for (const m of this.landmarks || []) m.visible = m.position.y > 140 || m.name === 'Χίλτον' || Math.hypot(m.position.x - x, m.position.z - z) < full;
+      for (const m of this.landmarks || []) m.visible = m.position.y > 140 || HIGH.test(m.name) || Math.hypot(m.position.x - x, m.position.z - z) < full;
     }
     const dist = (i, j) => {
       const dx = Math.max(X0 + i * CHUNK - x, 0, x - X0 - (i + 1) * CHUNK), dz = Math.max(Z0 + j * CHUNK - z, 0, z - Z0 - (j + 1) * CHUNK);

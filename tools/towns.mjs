@@ -90,6 +90,7 @@ const REBUILT = [[-330, -560], [130, -560], [480, -330], [900, 60], [980, 330], 
 const thessaloniki = {
   sea: [[-337, 9500], [-7500, 9500], [-7500, -1066]], // out in the gulf: they close the line of the coast, which runs from west to east to south
   ground() {},
+  roofs: 0.6, // the height data has the roofs in it: this share of them
   peaks: { Aristotelous: [22.9408, 40.6322], 'White Tower': [22.9485, 40.6264], Eptapyrgio: [22.9622, 40.6442], Kalamaria: [22.953, 40.585] },
   skip: null,
   old: (x, z) => G.pointInRing(x, z, UPPER) || G.pointInRing(x, z, HARBOUR),

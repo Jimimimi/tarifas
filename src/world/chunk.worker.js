@@ -1274,7 +1274,7 @@ function detail(c, i, j) {
   const F = c.s.fences || NONE;
   for (let k = 0; k < F.length; k += 6) {
     // a gate between two posts: iron bars, shut
-    if (!F[k + 5]) continue;
+    if (F[k + 5] !== 1) continue; // 2 is a quay and 3 an old city wall: those draw themselves
     const [ax, az, bx, bz] = [F[k], F[k + 1], F[k + 2], F[k + 3]].map((v) => v * Q), l = Math.hypot(bx - ax, bz - az), r = [(bx - ax) / l, (bz - az) / l], n = [-r[1], r[0]];
     for (const [x, z] of [[ax, az], [bx, bz]]) P.box([x, H(ox + x, oz + z) + KERB - 0.3, z], r, n, 0.3, 0.3, 3.4, L.plain, 0xe6d9c0), P.box([x, H(ox + x, oz + z) + KERB + 3.1, z], r, n, 0.38, 0.38, 0.18, L.plain, 0xf2eee4);
     const y = Math.max(H(ox + ax, oz + az), H(ox + bx, oz + bz)) + KERB + 0.1;

@@ -2,8 +2,9 @@ import type { NextConfig } from 'next';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
+import { CITIES } from './tools/cities.mjs';
 
-const FOLDERS = ['map', 'photo', 'voices'];
+const FOLDERS = [...Object.values(CITIES).map((c) => c.map), 'photo', 'voices'];
 /** Changes whenever anything in one of the big folders of public/ does. */
 function version(folder: string) {
   const hash = createHash('sha1'), dir = `${import.meta.dirname}/public/${folder}`;

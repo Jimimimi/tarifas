@@ -34,17 +34,20 @@ export function shore({ els, P, log }) {
   for (let k; (k = lines.findIndex((l) => same(l[0], coast.at(-1)))) >= 0; ) coast.push(...lines.splice(k, 1)[0].slice(1));
   if (lines.length) log('coast: pieces left over', lines.length);
 
+  // most of a city is nowhere near its sea
+  const near = new G.Hash(60), world = turned(toC([...coast, ...TOWN.sea]));
+  for (let k = 1; k < coast.length; k++) { const [a, b] = [coast[k - 1], coast[k]]; near.insert(Math.min(a[0], b[0]) - 40, Math.min(a[1], b[1]) - 40, Math.max(a[0], b[0]) + 40, Math.max(a[1], b[1]) + 40, k); }
+  const matters = (pts) => pts.some(([x, z]) => near.query(x, z, x, z).size || ClipperLib.Clipper.PointInPolygon({ X: Math.round(x * SC), Y: Math.round(z * SC) }, world));
   const land = [];
   for (const e of els.values()) {
-    const t = e.tags || {}, pts = e.type === 'way' && e.geometry?.map(P);
-    if (!pts || pts.length < 2) continue;
+    const t = e.tags || {}, pts = e.type === 'way' && e.geometry && (t.building || t.highway || t.man_made) && e.geometry.map(P);
+    if (!pts || pts.length < 2 || !matters(pts)) continue;
     const ring = same(pts[0], pts.at(-1)) && pts.length > 3 ? turned(toC(pts.slice(0, -1))) : null;
     if (/^(pier|quay)$/.test(t.man_made)) land.push(...(ring ? [ring] : offset([toC(pts)], 2.2, etOpenRound)));
     else if (/^(breakwater|groyne)$/.test(t.man_made)) land.push(...(ring ? [ring] : offset([toC(pts)], 5, etOpenRound)));
     else if (t.building && ring) land.push(...offset([ring], 1.5, etClosedPolygon));
     else if (t.highway && !t.tunnel && !(t.layer < 0)) land.push(...(t.area === 'yes' && ring ? [ring] : offset([toC(pts)], /^(footway|path|steps|cycleway)$/.test(t.highway) ? 2 : 6, etOpenRound)));
   }
-  const world = turned(toC([...coast, ...TOWN.sea]));
   // slivers between a line and its pier go, and so do puddles
   const all = offset(offset(op('ctDifference', [world], land), -0.8, etClosedPolygon), 0.8, etClosedPolygon);
   const water = ClipperLib.Clipper.CleanPolygons(all, 12).filter((r) => r.length > 2 && Math.abs(ClipperLib.Clipper.Area(r)) > 500 * SC * SC), rings = water.map((r) => r.map((p) => [p.X / SC, p.Y / SC]));
@@ -65,13 +68,21 @@ export function shore({ els, P, log }) {
     part: (x0, z0, x1, z1) => op('ctIntersection', water, [turned(toC([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]))]),
     /** Blurs heights without letting the sea pull the shore down. */
     blur: (blur) => (src, sigma) => { const a = blur(src.map((v, k) => v * dry[k]), sigma), b = blur(dry, sigma); return a.map((v, k) => (b[k] > 1e-4 ? v / b[k] : 0)); },
+    /** The bottom of the sea, and a shore that rises from the quay no faster than a front does: trees and towers along it lift the data. */
     settle(heights) {
-      const R = Math.ceil(NEAR / G.CELL);
-      for (let j = 0, k = 0; j < G.HNZ; j++) for (let i = 0; i < G.HNX; i++, k++) {
-        let near = !wet[k];
-        for (let v = Math.max(0, j - R); v <= Math.min(G.HNZ - 1, j + R) && !near; v++) for (let u = Math.max(0, i - R); u <= Math.min(G.HNX - 1, i + R) && !near; u++) near = !wet[v * G.HNX + u] && Math.hypot(u - i, v - j) * G.CELL <= NEAR;
-        heights[k] = near ? Math.max(QUAY, heights[k]) : DEEP;
-      }
+      // metres to the nearest point that is on the other side of the coast
+      const far = new Float32Array(heights.length).fill(1e9), D = Math.SQRT2 * G.CELL, S = G.CELL;
+      const look = (i, j, u, v, d) => {
+        if (i + u < 0 || i + u >= G.HNX || j + v < 0 || j + v >= G.HNZ) return;
+        const k = j * G.HNX + i, q = (j + v) * G.HNX + i + u;
+        far[k] = Math.min(far[k], wet[q] !== wet[k] ? d : far[q] + d);
+      };
+      for (let j = 0; j < G.HNZ; j++) for (let i = 0; i < G.HNX; i++) look(i, j, -1, 0, S), look(i, j, 0, -1, S), look(i, j, -1, -1, D), look(i, j, 1, -1, D);
+      for (let j = G.HNZ - 1; j >= 0; j--) for (let i = G.HNX - 1; i >= 0; i--) look(i, j, 1, 0, S), look(i, j, 0, 1, S), look(i, j, 1, 1, D), look(i, j, -1, 1, D);
+      heights.forEach((h, k) => {
+        const d = far[k];
+        heights[k] = wet[k] ? (d <= NEAR ? QUAY : DEEP) : Math.max(QUAY, Math.min(h, QUAY + 0.2 + Math.max(0, d - 40) * 0.04 + Math.max(0, d - 250) * 0.06));
+      });
     },
   };
 }
