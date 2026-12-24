@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Rhodes is white and cream outside the walls and the colour of honey within them: its sandstone is in everything that the knights and the Italians built
+  rhodes: [
+    0xf7f5ef, 0xf5f1e6, 0xf2ecdd, 0xf8f7f3, 0xefe8d8, 0xf6f2e8, 0xf1efe9, 0xf4ead5, 0xece5d6, 0xf5efe2, 0xeee3cc, 0xeae7e0,
+    0xdcc194, 0xd2b283, 0xe3cda3, 0xd8ba8c, 0xe8d6b2, 0xcdae80, // old houses: sandstone, bare or washed over
+    0xe0c594, 0xd8b981, 0xe6cfa3, 0xd3b47f, // cut stone and its imitation
+    0xe8d0a0, 0xe4bfa0, 0xd9dcd8, 0xefdcb4, 0xdcd3c2, 0xe9c99a, 0xc9d6dc, 0xe6d5bd, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

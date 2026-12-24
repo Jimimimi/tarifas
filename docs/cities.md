@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has Athens (`athens`), Thessaloniki (`thessaloniki`) and Rhodes (`rhodes`, the city and not the island). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -30,7 +30,7 @@ The map is part of the project: the site cannot be built without it. The first d
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
 2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/rhodes.mjs` for Rhodes, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `rhodes.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
@@ -39,8 +39,22 @@ The map is part of the project: the site cannot be built without it. The first d
 
 Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contributors, under the ODbL; the game says so on the map. Famous buildings are modelled by hand from published measurements. Photographs and Street View may be looked at, but nothing is taken out of them.
 
-## What Thessaloniki does not have yet
+In the south of Rhodes OpenStreetMap lacks some 400 houses. Their outlines are Microsoft's, traced by machine from aerial pictures (Global ML Building Footprints, ODbL), as Overture Maps hands them out. They were added to the raw data with `source=Microsoft ML Buildings`, and the map names Microsoft next to OpenStreetMap.
 
-- Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
-- Its local radio stations: only the ones heard in the whole country play.
+## An old town within walls
+
+What Rhodes needed, for whoever makes the next one. In `tools/towns.mjs`:
+
+- `alike`: where every house is an old one of three floors at most, whatever the map says of its size
+- `walls`: how high the city walls stand, in metres, where the map does not say. `tools/ramparts.mjs` finds them, `src/world/ramparts.js` says what they are built of
+- `walkers`: streets that the map opens to residents for a few hours, and that are full of people the rest of the day. Nobody drives there
+- `gone`: outlines to leave out because a street runs through them; whoever drives there would hit a wall
+- `cliffs`: where the land may rise steeply from the sea. Everywhere else it is held low along the shore, because the heights are blurred there
+
+In `src/world/blocks.js`, `WALLED` is the ring inside which old houses are of cut stone with flat roofs (`STONE`) and the lanes are paved. The gates in `tools/rhodes.mjs` (`gate`) are real openings: the traffic goes through them.
+
+## What Thessaloniki and Rhodes do not have yet
+
+- Recorded voices for their own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
+- Their local radio stations: only the ones heard in the whole country play.
 - Closed streets: the street markets and the marches (`src/game/shut.js`) are only in Athens.

@@ -1,23 +1,26 @@
 // The old walls of a city as far as they still stand: rubble with bands of brick, merlons along the top. tools/ramparts.mjs says where.
 import * as THREE from 'three';
 import { rnd } from '../../tools/geo.mjs';
+import { here } from '../../tools/cities.mjs';
 import { load } from '../files.js';
 import { STONE } from './grain.js';
 import { mirrored } from './round.js';
 
 const THICK = 1.05, FOOT = 1.2, CELL = 600, MERLON = 2.4; // half of the wall, how deep it goes into the ground, what is drawn at a time, from one merlon to the next (metres)
 
+// what they are built of: [darkest stone, palest, how much brick runs through it, how high a course is, how uneven]. Rhodes has cut sandstone, the colour of honey
+const [DARK, PALE, BRICK, COURSE, UNEVEN] = here({ athens: ['.50, .43, .33', '.70, .63, .50', '1.', '.34', '.16'], thessaloniki: ['.50, .43, .33', '.70, .63, .50', '1.', '.34', '.16'], rhodes: ['.50, .37, .22', '.77, .60, .39', '0.', '.42', '.03'] });
 const MASONRY = /* glsl */ `
   // stones in uneven courses, and every two and a half metres four courses of thin brick
-  vec2 q = vWall + (texture2D(tNoise, vWall * .13).rg - .5) * .16;
+  vec2 q = vWall + (texture2D(tNoise, vWall * .13).rg - .5) * ${UNEVEN};
   float band = smoothstep(.0, .05, .52 - abs(mod(q.y, 2.5) - 2.1));
-  float course = floor(q.y / .34), across = q.x / .52 + fract(sin(course * 12.99) * 437.5) * 7.;
-  vec2 st = vec2(fract(across), fract(q.y / .34)), br = vec2(fract(q.x / .34 + .5 * mod(floor(q.y / .085), 2.)), fract(q.y / .085));
+  float course = floor(q.y / ${COURSE}), across = q.x / .52 + fract(sin(course * 12.99) * 437.5) * 7.;
+  vec2 st = vec2(fract(across), fract(q.y / ${COURSE})), br = vec2(fract(q.x / .34 + .5 * mod(floor(q.y / .085), 2.)), fract(q.y / .085));
   float near = 1. - smoothstep(.04, .3, fwidth(q.y)), own = fract(sin(dot(vec2(floor(across), course), vec2(12.9898, 78.233))) * 43758.5);
   float gapS = smoothstep(.0, .11, min(st.x, 1. - st.x)) * smoothstep(.0, .15, min(st.y, 1. - st.y)), gapB = smoothstep(.0, .22, min(br.y, 1. - br.y));
   vec3 n1 = texture2D(tNoise, vWall * .031).rgb;
-  vec3 stone = mix(vec3(.50, .43, .33), vec3(.70, .63, .50), mix(.5, own, near)), brick = mix(vec3(.38, .25, .18), vec3(.50, .35, .26), fract(own * 7.3));
-  vec3 wall = mix(stone * mix(1., mix(.62, 1., gapS), near), brick * mix(1., mix(.75, 1., gapB), near), band * smoothstep(.3, .45, n1.r) * vKind);
+  vec3 stone = mix(vec3(${DARK}), vec3(${PALE}), mix(.5, own, near)), brick = mix(vec3(.38, .25, .18), vec3(.50, .35, .26), fract(own * 7.3));
+  vec3 wall = mix(stone * mix(1., mix(.62, 1., gapS), near), brick * mix(1., mix(.75, 1., gapB), near), band * smoothstep(.3, .45, n1.r) * vKind * ${BRICK});
   // weather: dark streaks from above, grass and damp at the foot
   wall *= mix(.72, 1.12, n1.g) * mix(.8, 1., smoothstep(0., 1.4, vWall.y));
   diffuseColor.rgb = wall;`;
