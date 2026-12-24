@@ -40,6 +40,7 @@ export const until = (ms) => (midnight(ms) - ms) / 1000;
 export const HILLS = here({ // x, z, and how high the top is
   athens: [[-690, 440, 134], [740, -740, 272]], // the Acropolis and Lycabettus
   thessaloniki: [[330, 560, 4], [1800, -1336, 186]], // a barge off the White Tower and the Eptapyrgio
+  katerini: [[-40, 0, 42], [-770, 30, 46]], // the roofs round the square and the Municipal Park: there is no hill
 });
 const FIRST = 40, DARK = 20.25; // seconds of the first salvo; the hour in the city when the show begins. It ends at the city's midnight
 /** When there is something in the sky, in seconds after midnight: [from, to] twice. */

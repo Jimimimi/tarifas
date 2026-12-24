@@ -143,4 +143,48 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// Evangelika, the quarter of the refugees of 1923: a chequerboard of small houses, each in its garden
+const EVANGELIKA = [[-930, -900], [-420, -760], [-330, -420], [-480, -240], [-900, -330]];
+const katerini = {
+  // what is built up inside the ring road: the municipality goes on for thirty kilometres, up into the mountains
+  outline: [[-2990, -970], [-2990, 300], [-2850, 480], [-2960, 710], [-2900, 1180], [-2710, 1400], [-2830, 1630], [-2800, 1950], [-2390, 2220], [-1840, 2240], [-1650, 2140], [-1490, 2240], [-760, 2240], [-420, 2100], [-230, 2240], [670, 2150], [1360, 2240], [1580, 2040], [1850, 2240], [2490, 2240], [2390, 1810], [2490, 1630], [2430, -2490], [930, -2480], [680, -2300], [200, -2490], [-150, -2320], [-420, -2490], [-1150, -2490], [-1360, -2320], [-1700, -2340], [-1850, -2490], [-2990, -2490]],
+  ground() {},
+  roofs: 0.4,
+  peaks: { Eleftherias: [22.5090, 40.2714], Station: [22.5315, 40.2685], Park: [22.4999, 40.2711] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, EVANGELIKA) && G.rnd(Math.round(x), Math.round(z), 21) < 0.3,
+  low: () => false,
+  grand: () => false,
+  rich: /Εθνική Τράπεζα|Τράπεζα της Ελλάδος/,
+  // five to seven floors round the square, four a few streets on, and one or two in a garden at the edge
+  floors(x, z, n, r) {
+    const d = Math.hypot(x + 20, (z - 60) * 1.15);
+    if (G.pointInRing(x, z, EVANGELIKA)) return [1.7 + 1.5 * n + (r - 0.5) * 2, 5];
+    return [0.9 + 3.5 * Math.exp(-((d / 600) ** 2)) + 1.5 * Math.exp(-((d / 1500) ** 2)) + 1.1 * n + (r - 0.5) * 2, 7];
+  },
+  famous: [
+    ['Άγαλμα της Ελευθερίας', '', 'στην πλατεία Ελευθερίας', 'Eleftherias Square'],
+    ['Δημοτικός Κήπος Κατερίνης', 'park', 'στο Δημοτικό Πάρκο', 'the Municipal Park'],
+    ['Κατερίνη', 'station', 'στον Σιδηροδρομικό Σταθμό', 'the railway station'],
+    ['Θεία Ανάληψη', '', 'στη Θεία Ανάληψη, στη Μητρόπολη', 'the church of the Ascension'],
+    ['Πλατεία Ιωνίας', '', 'στην πλατεία Ιωνίας', 'Ionias Square'],
+    ['Πλατεία Ηρώων', '', 'στην πλατεία Ηρώων', 'Heroes Square', [40.2693, 22.5147]],
+    ['Δημαρχείο Κατερίνης', '', 'στο Δημαρχείο', 'the Town Hall'],
+    ['Δημοτική Αγορά', '', 'στη Δημοτική Αγορά', 'the Municipal Market', [40.2722, 22.5073]],
+    ['Δικαστικό Μέγαρο Κατερίνης', '', 'στα δικαστήρια', 'the law courts'],
+    ['Ελληνική Ευαγγελική Εκκλησία', '', 'στα Ευαγγελικά, στην εκκλησία', 'the Evangelical church, in Evangelika'],
+    ['Αγία Τριάδα', '', 'στην Αγία Τριάδα, στο πάρκο', 'Agia Triada church, by the park', [40.2704, 22.5018]],
+    ['Αγία Παρασκευή', '', 'στην Αγία Παρασκευή', 'Agia Paraskevi church', [40.2677, 22.5065]],
+    ['Αγία Αικατερίνη', '', 'στην Αγία Αικατερίνη', 'Agia Aikaterini church', [40.2696, 22.5230]],
+    ['Τίμιος Σταυρός', '', 'στον Τίμιο Σταυρό', 'Timios Stavros church'],
+    ['Παντάνασσα', '', 'στην Παντάνασσα', 'Pantanassa church'],
+    ['Άγιος Χαράλαμπος', '', 'στον Άγιο Χαράλαμπο', 'Agios Charalampos church'],
+    ['Κολυμβητήριο', '', 'στο Κολυμβητήριο', 'the swimming pool'],
+    ['Πλατεία Γενοκτονίας Ποντιακού Ελληνισμού', '', 'στο Μνημείο Ποντιακού Ελληνισμού', 'the Pontic Greek memorial'],
+    ['Χατζόγλειο', '', 'στο Χατζόγλειο', 'the Chatzoglio, the old tobacco store'],
+    ['Κέντρο Τεχνών «9 Μούσες»', '', 'στις Εννέα Μούσες', 'the Nine Muses arts centre'],
+    ['«Φρούριο»', '', 'στο Φρούριο, στις γραμμές', 'the Fort, by the railway'],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, katerini });

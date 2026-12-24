@@ -252,7 +252,7 @@ function build(c) {
   layers.asphalt = tree(ctIntersection, asphalt, rect);
   layers.walk = tree(ctIntersection, op(ctDifference, walks, asphalt.concat(median)), rect);
   layers.ped = tree(ctIntersection, op(ctDifference, op(ctUnion, ped), road), rect);
-  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1]]]) {
+  for (const [name, kinds] of [['water', [4]], ['pitch', [3]], ['rock', [5]], ['forest', [2, 6]], ['grass', [1, 8]]]) {
     const ps = c.parks.filter((p) => kinds.includes(p.kind)).map((p) => orient(toC(p.ring, ox, oz)));
     if (!ps.length) continue;
     const shape = op(ctDifference, op(ctUnion, ps), used);
@@ -621,6 +621,16 @@ function build(c) {
             }
           }
         }
+        // and fronts along a street or round a square where only people walk: that is where the shops and cafes of a small town are
+        if (flag === 2 && l > 3)
+          for (const f of c.peds) {
+            if (f.kind !== 'pedestrian' || f.pts.length < 2) continue;
+            for (let k = f.area ? 0 : 1; k < f.pts.length && flag === 2; k++) {
+              const a = f.pts[(k || f.pts.length) - 1], z = f.pts[k], sx = z[0] - a[0], sz = z[1] - a[1], t = Math.min(Math.max(((mx - a[0]) * sx + (mz - a[1]) * sz) / (sx * sx + sz * sz || 1), 0), 1), ex = a[0] + sx * t - mx, ez = a[1] + sz * t - mz, d = Math.hypot(ex, ez);
+              if (d < 13 && d > 0.3 && (ex * nx + ez * nz) / d > 0.75 && !inB(mx + nx * 2.5, mz + nz * 2.5, b)) (flag = 1), (on = { cls: 4 });
+            }
+            if (flag === 1) break;
+          }
         // how busy the street is, from 0 to 3, by its class and by the shops the map knows nearby: that many shops get a sign
         let busy = 0;
         if (flag === 1) {

@@ -52,6 +52,12 @@ export const TALKS = [
     { id: 'bougatsa', say: [['Μπουγάτσα με κρέμα ή με τυρί; Προσέξτε τι θα πείτε.', 'Bougatsa with custard or with cheese? Careful what you answer.']], ask: [
       [['Με κρέμα, και μπόλικη κανέλα.', 'Custard, with plenty of cinnamon.'], [['Σωστός. Μπορείτε να συνεχίσετε.', 'Correct. You may drive on.']], 1],
       [['Με τυρί.', 'Cheese.'], [['Κι αυτό το δέχομαι. Με γάλα δίπλα.', 'I will allow that too. With a glass of milk.']], 1]] },
+  ], katerini: [
+    { id: 'grandma', old: true, say: [['Στα χρόνια μου, παιδί μου, στην Παραλία πηγαίναμε με το κάρο.', 'In my day, my child, we went to the beach by cart.'], ['Μιάμιση ώρα. Εσείς τώρα κάνετε δέκα λεπτά και γκρινιάζετε.', 'An hour and a half. Now it takes you ten minutes and you grumble.']] },
+    { id: 'olympus', say: [['Σήμερα φαίνεται ο Όλυμπος; Κοιτάξτε εσείς που βλέπετε μπροστά.', 'Can you see Olympus today? You look, you have the front window.']], ask: [
+      [['Φαίνεται, μέχρι πάνω.', 'You can, right to the top.'], [['Τότε αύριο θα βρέξει. Έτσι έλεγε ο παππούς μου.', 'Then it will rain tomorrow. That is what my grandfather said.']], 1],
+      [['Έχει σύννεφο.', 'There is a cloud.'], [['Τότε βρέχει ήδη κάπου. Έτσι έλεγε η γιαγιά μου.', 'Then it is already raining somewhere. That is what my grandmother said.']], 1]] },
+    { id: 'kiwi', say: [['Έχω ένα τελάρο ακτινίδια στο πορτμπαγκάζ. Του κουνιάδου μου.', "There's a crate of kiwis in the boot. My brother-in-law's."], ['Θα σας αφήσω δυο κιλά. Δεν έχετε επιλογή.', "I'll leave you two kilos. You have no choice."]] },
   ] }),
   { id: 'tax', say: [['Απόδειξη θα κόψετε, έτσι;', "You'll give me a receipt, won't you?"]], ask: [
     [['Εννοείται.', 'Of course.'], [['Πρώτη φορά το ακούω χωρίς αναστεναγμό.', "First time I've heard that without a sigh."]], 1],
@@ -105,6 +111,11 @@ export const TALKS = [
     { id: 'toumba', when: near(/PAOK stadium/, 450), say: [['Εδώ δεν λέμε ποια ομάδα είμαστε. Απλώς κουνάμε το κεφάλι.', "Around here we don't say which team we support. We just nod."]] },
     { id: 'charilaou', when: near(/stadium of Aris/, 450), say: [['Το γήπεδο του Άρη. Ο παππούς μου είχε διαρκείας πριν γίνει το γήπεδο.', 'The stadium of Aris. My grandfather had a season ticket before there was a stadium.']] },
     { id: 'gulf', when: near(/Concert Hall|White Tower|Umbrellas/, 500), say: [['Μυρίζετε τη θάλασσα; Κάποιοι λένε ότι είναι ο Θερμαϊκός. Εγώ λέω ότι είναι χαρακτήρας.', 'Can you smell the sea? Some say it is the gulf. I say it is character.']] },
+  ], katerini: [
+    { id: 'liberty', when: near(/Eleftherias/, 260), say: [['Έχουμε κι εμείς Άγαλμα της Ελευθερίας. Μικρότερο, αλλά δεν πληρώνεις καραβάκι.', "We have a Statue of Liberty too. Smaller, but you don't pay for the ferry."]] },
+    { id: 'ktpark', old: true, when: near(/Municipal Park/, 320), say: [['Μικρός είχα χαθεί μέσα σε αυτό το πάρκο. Με βρήκαν να ταΐζω τις πάπιες.', 'As a child I got lost in this park. They found me feeding the ducks.'], ['Κι ακόμα εκεί με ψάχνουν.', 'It is still where they look for me.']] },
+    { id: 'ktstation', when: near(/railway station/, 330), say: [['Ο σταθμός είναι από το χίλια εννιακόσια δεκαέξι. Και το τρένο που περιμένω, κάπου τότε έφυγε.', 'The station is from nineteen sixteen. And the train I am waiting for left at about that time.']] },
+    { id: 'ktascension', when: near(/Ascension/, 260), say: [['Στην Ανάληψη παντρεύτηκα. Έβρεχε τόσο, που ανέβηκα μόνος μου σχεδόν.', 'I was married at the Ascension. It rained so hard I nearly rose up myself.']] },
   ] }),
   // ---- how the ride is going
   { id: 'fast', when: (c) => c.speed > 17, say: [['Δεν βιάζομαι ΤΟΣΟ πολύ, ξέρετε.', "I'm not in THAT much of a hurry, you know."]] },
@@ -120,6 +131,10 @@ export const TOURIST = [
     { id: 't1', say: [['Συγγνώμη, αυτός ο λευκός πύργος… γιατί δεν είναι λευκός;', 'Excuse me, this White Tower… why is it not white?']], ask: [
       [['Ήταν. Ξεθώριασε από τις φωτογραφίες.', 'It was. All those photographs wore it off.'], [['Θα βγάλω μόνο μία, το υπόσχομαι.', "I'll only take one, I promise."]], 1],
       [['Θέλει ένα χέρι.', 'It needs a coat of paint.'], [['Στην πατρίδα μου θα τον είχαν κάνει ξενοδοχείο.', 'Back home they would have made it a hotel.']], 1]] },
+  ], katerini: [
+    { id: 't1', say: [['Συγγνώμη, αυτό το βουνό είναι ο Όλυμπος; Των θεών;', 'Excuse me, is that mountain Olympus? The one with the gods?']], ask: [
+      [['Αυτός είναι. Δύο χιλιάδες εννιακόσια μέτρα.', "That's the one. Two thousand nine hundred metres."], [['Και πώς ανέβαιναν τα ψώνια;', 'And how did they get their shopping up there?']], 1],
+      [['Ναι, αλλά τον χειμώνα κατεβαίνουν στην Παραλία.', 'Yes, but in winter they come down to the beach.'], [['Χαχα! Κι εγώ το ίδιο θα έκανα.', 'Haha! I would do the same.']], 1]] },
   ] }),
   { id: 't2', say: [['Γιατί κορνάρουν όλοι;', 'Why is everybody honking?']], ask: [
     [['Λένε καλημέρα.', "They're saying good morning."], [['Τι φιλικοί άνθρωποι!', 'Such friendly people!']], 1],

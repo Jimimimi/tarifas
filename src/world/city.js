@@ -11,10 +11,11 @@ import { NEW } from '../look.js';
 import { ambient } from './ambient.js';
 import { load } from '../files.js';
 import { fit } from './photo.js';
+import { finer } from './olympus.js';
 import { mirrored } from './round.js';
 
 /** What towers over the houses is there however far away. */
-const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/ });
+const HIGH = here({ athens: /^Χίλτον$/, thessaloniki: /^(Λευκός Πύργος|Πύργος ΟΤΕ|Ροτόντα)$/, katerini: /^Θεία Ανάληψη$/ });
 const attr = (a, n, norm = false) => new THREE.BufferAttribute(a, n, norm);
 /** The same, for what nobody reads again once the graphics card has it. */
 const gone = (...a) => attr(...a).onUpload(function () { this.array = null; });
@@ -114,7 +115,7 @@ export class City {
   addTerrain(cover) {
     const n = HNX * HNZ;
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 7: 0x16353f };
+    const pal = { 0: 0x8d8678, 1: 0x6d7348, 2: 0x59643a, 3: 0x6f7a55, 4: 0x3d5a63, 5: 0x948b7a, 6: 0x737a55, 7: 0x16353f, 8: 0x75784f };
     const c = new THREE.Color(), shore = (k, i, j) => (i && cover[k - 1] === 7) || (i < HNX - 1 && cover[k + 1] === 7) || (j && cover[k - HNX] === 7) || (j < HNZ - 1 && cover[k + HNX] === 7);
     for (let j = 0, k = 0; j < HNZ; j++)
       for (let i = 0; i < HNX; i++, k++) {
@@ -173,10 +174,11 @@ export class City {
         pos.set([x, h[k] <= 0 && !inside ? -2 : y, z], k * 3);
         c.set(h[k] <= 0 ? 0x2d5a76 : h[k] < 190 ? 0x9a9384 : h[k] < 420 ? 0x7d7b5c : 0x77705f).toArray(col, k * 3);
       }
-    const idx = [];
+    const idx = []; // where there is a finer grid this one has a hole
     for (let j = 0; j < n - 1; j++)
       for (let i = 0; i < n - 1; i++) {
         const a = j * n + i;
+        if (CITY.range && finer(i * step - half, j * step - half)) continue;
         idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
       }
     const g = new THREE.BufferGeometry();
