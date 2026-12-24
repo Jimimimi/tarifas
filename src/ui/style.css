@@ -397,9 +397,10 @@ a.go { display: inline-block; text-decoration: none; }
 .pedal.down { background: rgba(242,176,8,.8); }
 .pedal.gas { right: 18px; width: 82px; height: 124px; }
 .pedal.brake { right: 114px; width: 96px; height: 92px; }
-.extras { right: 14px; top: 12px; display: flex; gap: 8px; }
+.extras { right: 14px; top: 12px; display: grid; grid-template-columns: repeat(3, 44px); gap: 8px; }
 .extras button { width: 44px; height: 44px; border: 0; border-radius: 6px; background: rgba(10,14,22,.62); display: grid; place-items: center; }
 .extras svg { width: 23px; fill: #fff; }
+.extras [data-do=smoke] { grid-column: 3; }
 .touch .talkbar { left: auto; right: 18px; bottom: 154px; translate: 0 0; flex-direction: column-reverse; align-items: flex-end; gap: 9px; }
 .touch .hold { padding: 12px 18px; min-height: 52px; }
 .touch .sub { bottom: 16px !important; width: calc(100% - 470px); min-width: 250px; }
@@ -419,9 +420,9 @@ a.go { display: inline-block; text-decoration: none; }
 .touch .advice b { font-size: 14.5px; }
 .touch .advice b + p { margin-top: 8px; padding-top: 7px; }
 .touch .choices { bottom: 96px; width: calc(100% - 470px); min-width: 250px; }
-.touch .toast { bottom: auto; top: 66px; right: 14px; }
+.touch .toast { bottom: auto; top: 66px; right: 66px; }
 .touch .help { display: none; }
-.touch .keys { top: 66px; right: 14px; font-size: 13px; }
+.touch .keys { top: 66px; right: 66px; font-size: 13px; }
 .touch .hint span { max-width: 240px; }
 .touch .playing:has(.toast.on) .hint { opacity: 0; }
 .touch .credit { right: auto; left: 50%; bottom: 1px; translate: -50% 0; font-size: 9px; white-space: nowrap; }

@@ -141,7 +141,7 @@ const game = { record, city, nav, car, traffic, others, people, weather, cabin, 
 const fares = (game.fares = new Fares(game));
 record.look = () => fares.now;
 const street = (game.street = new Street({ scene, camera, mats, vehicles, sky, ...game }, LEVEL));
-const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one
+const smoke = (cabin.smoker = new Smoke(game)); // smoking: now and then the driver lights one, and on F
 const cross = (cabin.crosser = new Cross(game, smoke.fingers));
 const better = new Better(game, view); // the finer cab, for those with the pass
 hud.stats(fares);
@@ -222,7 +222,8 @@ const tune = (to) => sound.dial((st, state) => {
   hud.toast(!st ? 'Το ραδιόφωνο έκλεισε' : state === 'tuning' ? `${st.name} ${st.fm}…` : `♪ ${st.name} ${st.fm}`);
 }, to);
 const nextStation = () => tune();
-const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()) });
+const light = () => (tips.used('smoke'), smoke.ask() || hud.toast('Τσιγάρο, μόλις αδειάσει το χέρι σας'));
+const touch = TOUCH && new Touch(root, { horn: (on) => (tips.used('horn'), sound.horn(on)), map: () => (tips.used('map'), map.toggle()), radio: () => (tips.used('radio'), nextStation()), smoke: light });
 const first = (game.first = new First(game));
 const tips = (game.tips = new Tips(game, touch));
 const last = new Last(game);
@@ -248,6 +249,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') map.toggle();
   if (e.code === 'Escape') map.toggle(false), hud.help(false);
   if (e.code === 'KeyN') nextStation();
+  if (e.code === 'KeyF') light();
 });
 addEventListener('keyup', (e) => {
   keys.delete(e.code);
