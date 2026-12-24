@@ -180,16 +180,16 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
       .replace('#include <common>', `#include <common>
         attribute vec4 info; attribute vec4 bal; attribute vec4 tint;
         varying vec2 vB; varying vec3 vWP; varying vec3 vWN;
-        flat varying vec4 vInfo; flat varying vec4 vBal; flat varying vec3 vTint;`)
+        flat varying vec4 vInfo; flat varying vec4 vBal; flat varying vec3 vTint; flat varying float vKind;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vB = uv; vInfo = info; vBal = bal; vTint = pow(tint.rgb, vec3(2.2));
+        vB = uv; vInfo = info; vBal = bal; vTint = pow(tint.rgb, vec3(2.2)); vKind = floor(tint.a * 255. + .5); // see blocks.js
         vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
         uniform sampler2DArray tFacade, tFacadeMat; uniform sampler2D tNoise; uniform float uNight, uWet, uDay; uniform vec3 uSun;
         varying vec2 vB; varying vec3 vWP; varying vec3 vWN;
-        flat varying vec4 vInfo; flat varying vec4 vBal; flat varying vec3 vTint;
+        flat varying vec4 vInfo; flat varying vec4 vBal; flat varying vec3 vTint; flat varying float vKind;
         ${GLSL_HASH}
         vec3 fNormal; float fRough; vec3 fGlow; float fPane = 0., fCave = 1., fLit = 1., fId = 0.;
         #ifdef PHOTO
@@ -231,6 +231,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             #else
               if (style == 0 && abs(c.x - floor(bld * vBal.z)) < .5) return 9;
             #endif
+            if (style == 0 && mod(vKind, 2.) > .5) return cell > .88 ? 14 : 22; // flats, and now and then a garage
             if (style == 2 || style == 5) return bld < .5 || cell < .4 ? 21 : 7;
             if (bld < .76) return cell < .34 ? 7 : cell < .54 ? 15 : cell < .63 ? 8 : cell < .88 ? 14 : 21;
             return cell < .5 ? 20 : 0;
@@ -240,7 +241,8 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           if (c.x >= vBal.x && c.x < vBal.y && !ground) return cell < .58 ? 3 : 4;
           if (flag == 2 && col < .3) return 5;
           if (col > .9) return 0;
-          if (bld > .74) return 20;
+          float old = floor(vKind * .5); // the age of the house
+          if (old < .5 || old < 1.5 && bld > .5) return 20; // wooden louvres
           return cell < .42 ? 1 : 2;
         }
         /** What you see through a window: a box of a room, traced per pixel. */
@@ -362,11 +364,14 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             // every building has its own colour of shutters and blinds
             float w = h21(vec2(seed, 5.));
             if (layer == 10 || layer >= 19 && layer <= 20) t.rgb = (w < .35 ? vec3(.30, .42, .35) : w < .6 ? vec3(.44, .29, .19) : w < .8 ? vec3(.42, .48, .53) : vec3(.74, .70, .62)) * dot(t.rgb, vec3(.8));
-            else if (layer < 6) t.rgb *= w < .4 ? vec3(1.) : w < .6 ? vec3(.74, .6, .46) : w < .75 ? vec3(.66, .78, .70) : vec3(1.14, 1.15, 1.16);
+            else if (layer < 6 || layer == 22) t.rgb *= w < .3 ? vec3(1.) : w < .62 ? vec3(.46, .25, .17) : w < .7 ? vec3(.62, .74, .66) : vec3(1.2, 1.2, 1.18); // the blinds: often a reddish brown
           }
           vec3 tint = vTint;
           // street level is often clad in stone or painted darker
-          if (vB.y < 1. && flag == 1 && style != 1 && vInfo.w > 1.) tint *= mix(vec3(.62, .57, .52), vec3(.97), h21(vec2(seed, 21.)));
+          bool lived = style == 0 && mod(vKind, 2.) > .5, foot = lived && layer != 9 ? vB.y < .28 : vB.y < 1.;
+          if (foot && flag == 1 && style != 1 && vInfo.w > 1.) tint *= mix(vec3(.62, .59, .55), vec3(.97), h21(vec2(seed, 21.)));
+          // old houses: whatever stands out from the wall, surrounds, gables and string courses, is white
+          if (style == 1) tint = mix(tint, vec3(.86, .83, .76), smoothstep(.63, .67, m.a) * plaster);
           vec3 col = t.rgb * mix(vec3(1.), tint, plaster);
           #ifdef PHOTO
             // the wall itself: photographed render, concrete or stone, in the building's own colour
@@ -377,10 +382,10 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               if (plaster > .02) {
                 int face = style == 1 ? (pick < .6 ? 3 : 2) : style == 3 || style == 5 ? 6 : pick < .44 ? 0 : pick < .66 ? 1 : pick < .86 ? 2 : 3;
                 if (flag == 0 && style != 1 && h21(vec2(seed, 23.)) < .45) face = 6;
-                bool clad = style == 7 || vB.y < 1. && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && h21(vec2(seed, 22.)) < .66;
+                bool clad = style == 7 || foot && flag == 1 && style != 1 && style != 4 && vInfo.w > 1. && (lived || h21(vec2(seed, 22.)) < .66) || style == 1 && flag == 1 && vB.y < .2;
                 if (clad) {
                   // entrance floors in sawn stone, each slab turned its own way
-                  float c = h21(vec2(seed, 24.)); int l = style == 7 ? 7 : c < .36 ? 9 : c < .6 ? 8 : c < .8 ? 10 : 7;
+                  float c = h21(vec2(seed, 24.)); int l = style == 7 ? 7 : style == 1 ? 8 : c < .36 ? 9 : c < .6 ? 8 : c < .8 ? 10 : 7;
                   vec2 size = l == 7 ? vec2(1e4) : l == 10 ? vec2(.6, .4) : vec2(.62, .9), id = floor(q / size), e = (.5 - abs(fract(q / size) - .5)) * size;
                   float w = max(length(qx), length(qy)), joint = 1. - smoothstep(.0025, .0025 + max(w, .002), min(e.x, e.y)), h = h21(id + seed);
                   float sg = h < .5 ? 1. : -1.; vec2 o = q * sg + (l == 7 ? vec2(0.) : vec2(h21(id + 3.), h21(id + 7.)) * 5.);
@@ -389,14 +394,14 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
                   col = mix(col, ph * (1. - .6 * joint * (l == 7 ? 0. : 1.)), plaster); own = plaster;
                   wm.xy *= sg; wm.z = max(wm.z, .3) + .3 * joint;
                 } else {
-                  vec3 ph = shot(face, q, qx, qy, wm) * 2.;
+                  vec3 ph = shot(face, q, qx, qy, wm) * 2.; ph = mix(vec3(dot(ph, vec3(.33))), ph, .4); // its grain, not its colour
                   vec3 base = col * (.93 + .14 * big.b);
                   col = mix(col, base * mix(vec3(1.), ph, .92), plaster);
                   // old render: damp, bare patches, and brick showing on the ones nobody looks after
                   float n = texture2D(tNoise, q * .037 + seed * .31).g * .6 + texture2D(tNoise, q * .16 + seed).r * .4;
-                  float bad = plaster * smoothstep(.62 - .22 * age, .72 - .16 * age, n) * smoothstep(.25, .7, age);
+                  float bad = plaster * smoothstep(.62 - .16 * age, .74 - .12 * age, n) * smoothstep(.45, .95, age);
                   if (bad > .01) {
-                    vec4 m2; vec3 w2 = style == 1 && age > .7 ? shot(5, q, qx, qy, m2) : tint * shot(4, q, qx, qy, m2) / .44;
+                    vec4 m2; vec3 w2 = style == 1 && age > .84 ? shot(5, q, qx, qy, m2) : tint * shot(4, q, qx, qy, m2) / .44;
                     col = mix(col, w2, bad * .85); wm = mix(wm, m2, bad);
                   }
                 }
@@ -435,7 +440,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
           // rain streaks, soot near the street and blank party walls
           float streak = texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y * .06) * .11 + seed).g;
           float old = h21(vec2(seed, 31.));
-          float grime = .76 + .3 * big.r - (.14 + .22 * old) * smoothstep(.5, .8, streak) * plaster;
+          float grime = .95 + .2 * big.r - (.08 + .2 * old) * smoothstep(.5, .8, streak) * plaster;
           // peeling and patched render, worst on neglected buildings
           float scab = smoothstep(.60, .64, texture2D(tNoise, vec2(vWP.x + vWP.z, vWP.y) * .043 + seed * .37).g) * step(.62, old) * plaster;
           grime *= 1. - .2 * scab;
@@ -446,7 +451,7 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
               // what the rain washes down from every sill and slab, and the splashed foot of the wall
               float along = dot(vWP, T), run = texture2D(tNoise, vec2(along * .31, vWP.y * .011) + seed * .13).g * .65 + texture2D(tNoise, vec2(along * 1.1, vWP.y * .017) + seed * .7).r * .35;
               float stone = plaster * (.5 + .5 * old);
-              grime *= 1. - .34 * stone * smoothstep(.5, .72, run) * smoothstep(.0, .9, f.y);
+              grime *= 1. - .26 * stone * smoothstep(.5, .72, run) * smoothstep(.0, .9, f.y);
               if (vB.y < 1.) { float hy = vB.y * 4.1; grime *= 1. - .42 * (1. - .5 * inky) * smoothstep(.75, -.05, hy - .7 * texture2D(tNoise, vec2(along * .17, vWP.y * .1)).b); }
             }
           #endif
@@ -865,9 +870,9 @@ export async function makeMaterials(scene, camera, shadowMapSize) {
             // slabs and ledges are cast concrete, painted things only a little dirty
             vec3 fn = abs(cross(dFdx(vWP), dFdy(vWP))); vec2 q = fn.y > max(fn.x, fn.z) ? vWP.xz : fn.x > fn.z ? vWP.zy : vWP.xy;
             float grey = 1. - smoothstep(.1, .35, (max(vTint.r, vTint.b) - min(vTint.r, vTint.b)) / max(vTint.r, .02));
-            vec3 ph = texture(tWall, vec3(q * uWall[6], 6.)).rgb * 2., dirt = texture(tWall, vec3(q * uWall[4], 4.)).rgb / .44;
+            vec3 ph = texture(tWall, vec3(q * uWall[6], 6.)).rgb * 2., dirt = texture(tWall, vec3(q * uWall[4], 4.)).rgb / .44; ph = mix(vec3(dot(ph, vec3(.33))), ph, .3); dirt = mix(vec3(dot(dirt, vec3(.33))), dirt, .4);
             float run = smoothstep(.45, .75, texture2D(tNoise, vec2(q.x * .21, q.y * .05)).g);
-            diffuseColor.rgb *= mix(vec3(1.), ph * mix(vec3(1.), dirt, .5 * run), mix(.35, .95, grey));
+            diffuseColor.rgb *= mix(vec3(1.), ph * mix(vec3(1.), dirt, .5 * run), mix(.35, .95 - .5 * smoothstep(.45, .8, vTint.g), grey)); // whitewash hides most of it
           }
         #endif`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLayer == 5 || vLayer == 8 || vLayer == 10 || vLayer == 12 ? .12 : roughness;')
