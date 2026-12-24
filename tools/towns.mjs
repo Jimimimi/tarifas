@@ -2,6 +2,7 @@
 // places everybody knows by name, what the ground really looks like where the height data is wrong. tools/build-map.mjs asks, once, for CITY.
 import * as G from './geo.mjs';
 import { here } from './cities.mjs';
+import { PALM } from './streets.mjs';
 
 const near = (lon, lat, r) => { const x = G.toX(lon), z = G.toZ(lat); return (cx, cz) => Math.hypot(cx - x, cz - z) < r; };
 const round = (x, z, r) => (cx, cz) => Math.hypot(cx - x, cz - z) < r;
@@ -122,7 +123,7 @@ const thessaloniki = {
     ['Επταπύργιο', '', 'στο Επταπύργιο, στο Γεντί Κουλέ', 'Eptapyrgio, the Yedi Kule', [40.6440, 22.9617]],
     ['Μονή Βλατάδων', '', 'στη Μονή Βλατάδων', 'Vlatadon Monastery', [40.6417, 22.9545]],
     ['Θέατρο Δάσους', '', 'στο Θέατρο Δάσους', 'the Forest Theatre'],
-    ['Δημαρχείο Θεσσαλονίκης', '', 'στο Δημαρχείο', 'the City Hall'],
+    ['Δημαρχείο Θεσσαλονίκης', '', 'στο Δημαρχείο, στο παλιό Αρσάκειο', 'the City Hall, in the old Arsakeio'],
     ['Γήπεδο Χαριλάου "Κλεάνθης Βικελίδης"', 'stadium', 'στου Χαριλάου, στο γήπεδο του Άρη', 'the stadium of Aris, in Charilaou'],
     ['Γήπεδο Τούμπας', '', 'στην Τούμπα, στο γήπεδο του ΠΑΟΚ', 'the PAOK stadium, in Toumba', [40.6138, 22.9724]],
     ['Ιβανώφειο', 'stadium', 'στο Ιβανώφειο', 'the Ivanofio arena'],
@@ -143,4 +144,76 @@ const thessaloniki = {
   ],
 };
 
-export const TOWN = here({ athens, thessaloniki });
+// Ano Poli, the town under and behind the castle: two floors, tiled roofs, stairs down to the new town that Voulgaris drew in 1829
+const ANO_POLI = [[300, 60], [430, -30], [640, -40], [820, 60], [860, 260], [760, 480], [600, 640], [420, 640], [300, 520], [205, 380], [215, 250]];
+const RIO_BRIDGE = [8875307, 39904852, 87883376, 87883383, 191915344, 636195392, 780039855, 1313119851, 1313119852, 732565955, 886322114, 886822576, 886822577];
+const ANTIRRIO = [108965607, 813305316, 813305317, 832526249]; // the coast on the other side of the strait
+// the villages on the slopes of Panachaiko: behind the ring road only the hills are drawn
+const SLOPES = [[5600, -4200], [4300, -4200], [4300, -2500], [3650, -600], [3500, 600], [3450, 3400], [5600, 3400]];
+const above = (e) => e.geometry && !/^motorway/.test(e.tags?.highway) && e.geometry.every((p) => G.pointInRing(G.toX(p.lon), G.toZ(p.lat), SLOPES));
+// the large buildings of the university in Rio: only "building" in the map, and blocks of flats are what that would make of them
+const campus = (e) => {
+  const x = e.geometry.map((p) => G.toX(p.lon)), z = e.geometry.map((p) => G.toZ(p.lat)), x0 = Math.min(...x), z0 = Math.min(...z);
+  return x0 > 4450 && x0 < 5500 && z0 > -5100 && z0 < -3850 && Math.max(Math.max(...x) - x0, Math.max(...z) - z0) > 24;
+};
+
+const patras = {
+  sea: [[-12000, 6396], [-12000, -14000], [8791, -14000]], // out in the gulf: they close the line of the coast, which runs from Rio down to the south-west
+  /** What is not to be built from the map data: the bridge to Rio is a model (tools/patras.mjs), and its road would be a dam across the strait. */
+  drop: (e) => e.type === 'way' && (above(e) || RIO_BRIDGE.includes(e.id) || ANTIRRIO.includes(e.id) || e.id === 151797287), // and the outline of the castle, once more
+  /** Slips and gaps in the map data: tags to put right. */
+  mend(e) {
+    if (e.id === 497957852) return { 'building:levels': '2' }; // 24 in the map, a house by the old hospital with two floors like the ones beside it
+    if (e.id === 32305350 || e.id === 32305357) return { building: 'hangar' }; // the training halls beside the stadium
+    if (e.tags?.building === 'yes' && e.geometry && campus(e)) return { building: 'university' };
+  },
+  ground() {},
+  roofs: 0.6,
+  peaks: { 'Georgiou I': [21.7351, 38.2462], Castle: [21.7416, 38.2449], Rio: [21.7818, 38.3105], University: [21.7885, 38.2900] },
+  skip: null,
+  old: (x, z) => G.pointInRing(x, z, ANO_POLI),
+  low: () => false,
+  /** Psilalonia is known for its tall palms, and there are more on the way to the pier. */
+  tree: (x, z, r) => (round(-2, 561, 115)(x, z) && r < 0.62) || (round(-40, -305, 60)(x, z) && r < 0.5) ? PALM : undefined,
+  grand: round(-40, -60, 520), // merchants of the currant years, in the streets round Georgiou and Trion Symmachon
+  rich: /Τράπεζα της Ελλάδος|Εθνική Τράπεζα|Αρσάκειο|Δημαρχείο|Μέγαρο/,
+  // six to eight floors in the straight streets between the harbour and the stairs, four along the coast road, houses of two and three beyond
+  floors(x, z, n, r) {
+    if (G.pointInRing(x, z, ANO_POLI)) return [1.7 + 0.9 * n + (r - 0.5) * 1.2, 3];
+    const along = (-x + z) * Math.SQRT1_2, up = (x + z) * Math.SQRT1_2, d = Math.hypot(along * 0.62, Math.max(0, Math.abs(up) - 60)); // the town is a strip along the shore
+    return [1.9 + 4.4 * Math.max(0, 1 - d / 1500) + 1.4 * n + (r - 0.5) * 2, d < 700 ? 8 : 6];
+  },
+  famous: [
+    ['Πλατεία Γεωργίου Α\'', '', 'στην πλατεία Γεωργίου', 'Georgiou I Square', [38.2462, 21.7351]],
+    ['Δημοτικό Θέατρο Απόλλων', '', 'στο Απόλλων, στο Δημοτικό Θέατρο', 'the Apollon theatre', [38.24666, 21.73548]],
+    ['Άγιος Ανδρέας', '', 'στον Άγιο Ανδρέα', 'Agios Andreas church', [38.24236, 21.72788]],
+    ['Φάρος Πάτρας', '', 'στον Φάρο', 'the lighthouse', [38.24512, 21.72568]],
+    ['Πλατεία Τριών Συμμάχων', '', 'στην Τριών Συμμάχων, στο λουλουδένιο ρολόι', 'Trion Symmachon, by the flower clock', [38.24883, 21.73456]],
+    ['Πλατεία Υψηλών Αλωνίων', '', 'στα Ψηλαλώνια', 'Psilalonia Square', [38.24114, 21.73508]],
+    ['Κάστρο', '', 'στο Κάστρο', 'the castle', [38.2449, 21.7416]],
+    ['Ρωμαϊκό Ωδείο', '', 'στο Ρωμαϊκό Ωδείο', 'the Roman odeon', [38.24327, 21.73826]],
+    ['Σκάλες Αγίου Νικολάου', '', 'στις σκάλες της Αγίου Νικολάου', 'the Agiou Nikolaou stairs', [38.2452, 21.7395]],
+    ['Παντοκράτορας', '', 'στον Παντοκράτορα, στην Άνω Πόλη', 'Pantokrator church, in the upper town', [38.24313, 21.74033]],
+    ['Ευαγγελίστρια', '', 'στην Ευαγγελίστρια', 'Evangelistria cathedral', [38.2473, 21.73616]],
+    ['Πλατεία Όλγας', '', 'στην πλατεία Όλγας', 'Olgas Square', [38.2489, 21.7388]],
+    ['Δημαρχείο', '', 'στο Δημαρχείο, στο παλιό Αρσάκειο', 'the City Hall, in the old Arsakeio', [38.25029, 21.74057]],
+    ['Σιδηροδρομικός Σταθμός', '', 'στον Σταθμό', 'the railway station', [38.24985, 21.73512]],
+    ['ΚΤΕΛ Αχαΐας', '', 'στα ΚΤΕΛ', 'the intercity buses', [38.25352, 21.73740]],
+    ['Μαρίνα', '', 'στη Μαρίνα', 'the marina', [38.2608, 21.7390]],
+    ['Αρχαιολογικό Μουσείο Πατρών', '', 'στο Αρχαιολογικό Μουσείο', 'the Archaeological Museum', [38.26327, 21.75212]],
+    ['Παμπελοποννησιακό Στάδιο', '', 'στο Παμπελοποννησιακό', 'the Pampeloponnisiako stadium', [38.2218, 21.7520]],
+    ['Στάδιο Παναχαϊκής', '', 'στο γήπεδο της Παναχαϊκής', 'the Panachaiki ground', [38.2618, 21.7440]],
+    ['Νότιο Λιμάνι', '', 'στο νέο λιμάνι, στα πλοία για Ιταλία', 'the new port, for the ferries to Italy', [38.2274, 21.7215]],
+    ['Ρωμαϊκό Υδραγωγείο', '', 'στο Ρωμαϊκό Υδραγωγείο, στην Αρόη', 'the Roman aqueduct, in Aroi', [38.24806, 21.7489]],
+    ['Πλαζ', '', 'στην Πλαζ', 'the Plaz beach', [38.2790, 21.7500]],
+    ['Παράρτημα', '', 'στο Παράρτημα, στην Κορίνθου', 'the Parartima, where the Polytechnic memorial is', [38.2482, 21.7387]],
+    ['Πανεπιστήμιο Πατρών', '', 'στο Πανεπιστήμιο, στο Ρίο', 'the University, in Rio', [38.2883, 21.7870]],
+    ['Πανεπιστημιακό Νοσοκομείο', '', 'στο Πανεπιστημιακό Νοσοκομείο, στο Ρίο', 'the University Hospital, in Rio', [38.2954, 21.7955]],
+    ['Άγιος Ανδρέας νοσοκομείο', '', 'στο νοσοκομείο Άγιος Ανδρέας', 'Agios Andreas hospital', [38.2343, 21.7437]],
+    ['Κάστρο Ρίου', '', 'στο Κάστρο του Ρίου, κάτω απ\' τη γέφυρα', 'Rio castle, below the bridge', [38.3111, 21.7818]],
+    ['Λιμάνι Ρίου', '', 'στο Ρίο, στα φέρι μποτ', 'the Rio ferries', [38.3085, 21.7782]],
+    ['Σταθμός Ρίου', '', 'στον σταθμό του Ρίου', 'Rio station', [38.2981, 21.7776]],
+  ],
+};
+
+export const TOWN = here({ athens, thessaloniki, patras });

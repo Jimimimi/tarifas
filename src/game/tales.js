@@ -76,8 +76,28 @@ export const LOCAL = here({
       { id: 'th-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
     ],
   },
+  patras: {
+    greek: [
+      { id: 'pa-carnival', el: 'Το καρναβάλι ποιος το πληρώνει τελικά; Τόσα άρματα, τόση σοκολάτα.', en: 'Who really pays for the carnival? All those floats, all that chocolate.', go: ['Ο Βασιλιάς Καρνάβαλος δεν είναι από χαρτί. Είναι…', 'The Carnival King is not made of paper. He is…'] },
+      { id: 'pa-bridge', el: 'Η Γέφυρα, λένε, κουνιέται επίτηδες. Εσείς τι έχετε δει εκεί;', en: 'They say the Bridge sways on purpose. What have you seen up there?', go: ['Κάτω από τον τρίτο πυλώνα έχουν…', 'Under the third pylon they keep…'] },
+      { id: 'pa-andrew', el: 'Στον Άγιο Ανδρέα, κάτω από τον τρούλο, τι κρύβουν;', en: 'What are they hiding in Agios Andreas, under the dome?', go: ['Ο ξάδερφός μου ήταν νεωκόρος και είδε…', 'My cousin was a sexton there and saw…'] },
+      { id: 'pa-train', el: 'Το τρένο από την Αθήνα πότε θα φτάσει; Το περιμένω από παιδί.', en: 'When will the train from Athens get here? I have been waiting since I was a child.', go: ['Έφτασε ένα βράδυ, κρυφά, και μέσα ήταν…', 'It came one night, in secret, and inside it was…'] },
+      { id: 'pa-castle', el: 'Αληθεύει ότι από το Κάστρο φεύγει τούνελ μέχρι τη θάλασσα;', en: 'Is it true that a tunnel runs from the castle down to the sea?', go: ['Μπήκα από το πηγάδι και βγήκα…', 'I went in through the well and came out in…'] },
+      { id: 'pa-patrinella', el: 'Η Πατρινέλλα, το στοιχειό του Κάστρου, βγαίνει ακόμα τα βράδια;', en: 'Patrinella, the ghost of the castle: does she still come out at night?', go: ['Την πήρα κούρσα μια φορά, και μου είπε…', 'I had her as a fare once, and she told me…'] },
+      { id: 'pa-wine', el: 'Η καλή Μαυροδάφνη, η παλιά, πού είναι; Αυτή που πίνουμε δεν είναι η ίδια.', en: 'Where is the good old Mavrodaphne? What we drink now is not the same.', go: ['Έχουν ένα βαρέλι κλειδωμένο, και το κλειδί…', 'They have one barrel locked away, and the key…'] },
+      { id: 'pa-ferry', el: 'Στα καράβια για Ιταλία τι περνάει τη νύχτα; Κάτι θα έχετε ακούσει.', en: 'What goes over at night on the ferries to Italy? You must have heard something.', go: ['Χθες μπαίνει ένας μουστακαλής και…', 'Last night this man with a moustache gets in and…'] },
+      { id: 'pa-love', el: 'Έχει γεννηθεί ποτέ κανένας έρωτας μέσα σε αυτό το ταξί;', en: 'Has anyone ever fallen in love in this cab?', go: ['Μπήκαν δύο άγνωστοι στα Ψηλαλώνια, και μέχρι το Ρίο…', 'Two strangers got in at Psilalonia, and by Rio…'] },
+      { id: 'pa-rain', el: 'Γιατί βρέχει στην Πάτρα πιο πολύ απ’ ό,τι στην Αθήνα; Ποιος το κανόνισε;', en: 'Why does it rain more in Patras than in Athens? Who arranged that?', go: ['Έχουν ένα μηχάνημα στο Παναχαϊκό που…', 'They have a machine up on Panachaiko that…'] },
+    ],
+    tourist: [
+      { id: 'pa-e1', en: 'That bridge is enormous. How deep does it go down?', el: 'Αυτή η γέφυρα είναι τεράστια. Πόσο βαθιά φτάνει;', go: ['Οι δύτες δεν βρήκαν ποτέ τον πάτο, αλλά…', 'The divers never found the bottom, but…'] },
+      { id: 'pa-e2', en: 'We are off the ferry from Italy. What must we not miss in Patras?', el: 'Κατεβήκαμε από το πλοίο της Ιταλίας. Τι δεν πρέπει να χάσουμε στην Πάτρα;', go: ['Δεν το λένε οι οδηγοί, αλλά πίσω από…', 'The guidebooks do not say, but behind…'] },
+      { id: 'pa-e3', en: 'Everyone says taxi drivers here know everything. Is that true?', el: 'Όλοι λένε ότι οι ταξιτζήδες εδώ τα ξέρουν όλα. Αληθεύει;', go: ['Ρωτήστε με ό,τι θέλετε. Για παράδειγμα…', 'Ask me anything. For example…'] },
+    ],
+  },
 });
-const AWAY = here({ athens: null, thessaloniki: /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/ });
+const ATHENIAN = /Αθήνα|Σύνταγμα|Ακρόπολη|Πλάκα|Πεντέλη|Νταβέλη|Υμηττ|Πάρνηθα|Κολωνό|Κολωνάκι|Εξάρχεια|Ομόνοια|Συγγρού|Φάληρο|Βουλή|καινούργιο μετρό/;
+const AWAY = here({ athens: null, thessaloniki: ATHENIAN, patras: ATHENIAN });
 /** Whether a question could be asked in this city. */
 export const local = (o) => !AWAY?.test([o.el, ...(o.go || [])].join(' '));
 

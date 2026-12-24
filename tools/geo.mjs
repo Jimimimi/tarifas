@@ -117,6 +117,13 @@ export const TINTS = here({
     0xe4d3b2, 0xd8c6a0, 0xe7dabd, 0xd3c4a6, // cut stone and its imitation
     0xc9a57c, 0xbf9f86, 0xddb98f, 0xc4beb2, 0xb08d72, 0xe3c58c, 0xd2a183, 0xcbb7a0, // the darker and more colourful minority of apartment blocks
   ],
+  // Patras is plaster in white, cream and a yellow that the sea has washed out; the old houses are ochre, brick rose and a pale blue
+  patras: [
+    0xf3eee2, 0xf0e6cf, 0xefe2c2, 0xf6f3ec, 0xeadfc6, 0xf2e7cb, 0xe8e4d9, 0xf0dfb8, 0xe4dfd3, 0xf4ecd8, 0xe9d9b6, 0xdfdcd3,
+    0xe6bd76, 0xd08a6c, 0xeed59b, 0xdda592, 0xb4c6cf, 0xf3ead6, // old houses: ochre, brick, straw, rose, pale blue, white
+    0xe3d7bd, 0xd9ccaf, 0xe9dfc8, 0xcfc5b0, // cut stone
+    0xe0b87e, 0xd9a98a, 0xe8c98f, 0xc9cbc4, 0xb9a48c, 0xecd08e, 0xcf9a7c, 0xd6c6ab, // the darker and more colourful minority of apartment blocks
+  ],
 });
 export const tintIndex = (seed, style) =>
   style === 1 ? 12 + Math.floor(rnd(seed, 40) * 6) : style === 4 ? 5 : style === 7 ? 18 + Math.floor(rnd(seed, 42) * 4) : rnd(seed, 43) < 0.2 ? 22 + Math.floor(rnd(seed, 44) * 8) : Math.floor(rnd(seed, 41) * 12);

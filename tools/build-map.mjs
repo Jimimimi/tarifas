@@ -47,6 +47,8 @@ if (TOWN.extra) {
   }
   for (const e of elements) if (!els.has(e.type[0] + e.id)) els.set(e.type[0] + e.id, e);
 }
+if (TOWN.drop) for (const [k, e] of els) if (TOWN.drop(e)) els.delete(k);
+if (TOWN.mend) for (const e of els.values()) Object.assign(e.tags ?? {}, TOWN.mend(e)); // slips in the map data
 log(`${CITY.id}: ${tiles.length} tiles, ${els.size} elements`);
 const P = (p) => [G.toX(p.lon), G.toZ(p.lat)];
 
@@ -546,7 +548,7 @@ const fences = walls({ parks, peds, edges, inside: insideBuilding, low: [...els.
 const old = ramparts({ els, edges, peds, inside: insideBuilding, P, log });
 fences.push(...old.fences, ...(sea?.quay || []));
 const trees = [];
-for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
+for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), TOWN.tree?.(...P(e), G.rnd(Number(e.id % 32749), 9)) ?? treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
 
 // Business signs, placed on the nearest wall.
 const pois = [];

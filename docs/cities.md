@@ -1,6 +1,6 @@
 # The cities
 
-The game has two: Athens (`athens`) and Thessaloniki (`thessaloniki`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
+The game has Athens (`athens`), Thessaloniki (`thessaloniki`) and Patras (`patras`). They run on the same code. What a city needs of its own is data, a list of facts, and the few buildings and corners that everybody knows.
 
 ## How a city is chosen
 
@@ -30,10 +30,12 @@ The map is part of the project: the site cannot be built without it. The first d
 1. `tools/cities.mjs`: its middle, its corner and size in chunks, its boundary in OpenStreetMap, and where a shift begins. Give `lights` a range that no other city uses. This entry and the small map below are all that the menu needs.
 2. `tools/towns.mjs`: where the old quarters are, how high and how grandly people build where the data does not say, names everybody uses, and the corrections to the ground.
 3. Fetch and build the map, as above.
-4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
+4. Its famous buildings: `tools/salonica.mjs` for Thessaloniki, `tools/patras.mjs` for Patras, `tools/famous.mjs` and `tools/centre.mjs` for Athens. What stands in the open is in `src/world/salonica.js`, `patras.js`, `syntagma.js`, `omonoia.js` and `monuments.js`.
 5. Search for `here({` and answer for the new city: colours of the houses (`tools/geo.mjs`), the colour of its cabs, buses, metro, Christmas lights, cafes, what passengers say, the radio.
 6. `server/spawns.ts`: about a dozen starting points within 1.2 km of each other, so that cabs meet, each next to a main road.
 7. `deploy/caddy/Caddyfile` (`@files`) and `deploy/up.sh` (the city's version) name the map folders one by one.
+
+A city that the map data does not quite fit has three more ways out in `tools/towns.mjs`, all optional: `drop(e)` leaves an element out (behind the ring road of Patras only the hills are drawn, which keeps its map small), `mend(e)` puts wrong or missing tags right, and `tree(x, z, r)` says what kind of tree stands somewhere (the palms of Psilalonia).
 
 ## Where the shapes come from
 
@@ -44,3 +46,9 @@ Streets, houses, trees and stops are from OpenStreetMap, © OpenStreetMap contri
 - Recorded voices for its own lines. They show as text, or are read by a live voice for those who talk to the passengers. `tools/voice-lines.mjs` makes them, with a key for ElevenLabs.
 - Its local radio stations: only the ones heard in the whole country play.
 - Closed streets: the street markets and the marches (`src/game/shut.js`) are only in Athens.
+
+## What Patras does not have yet
+
+- The same three: voices for its own lines, local radio stations, closed streets. The carnival is only in what people say.
+- The suburban railway: its stations are places to go to, but no trains run.
+- The villages above the ring road, and Antirrio on the other side of the bridge. The bridge can be seen from everywhere along the shore, not driven over.
