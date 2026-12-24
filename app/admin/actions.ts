@@ -3,17 +3,21 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { friends, prompts, rides } from '@/db/schema';
 import { KINDS, SPANS, allow as allowPass, drop as dropPass, give, shown } from '@/lib/codes';
 import { requireAdmin, signIn, signOut } from '@/lib/admin';
 import { divide, hangUp, light, takeDown } from '@/lib/ads';
-import { putOut } from '@/lib/city';
+import { broadcast, putOut } from '@/lib/city';
 import { db } from '@/lib/db';
 import { count, shut } from '@/lib/guard';
 import { generate } from '@/lib/generate';
 import { refresh } from '@/lib/news';
+import { voiced } from '@/lib/prompts';
+import { drop as dropAd, keep, turnOn } from '@/lib/radio';
 import { MOST, settle, settled } from '@/lib/settings';
 import { MOMENTS } from '@/src/game/moments.js';
+import { LIMIT as HEAVY } from '@/src/game/onair.js';
 import { LIMIT, MOST as PANELS } from '@/src/world/posters.js';
 
 export type Told = { ok?: string; error?: string } | null;
@@ -41,6 +45,7 @@ export async function add(_: Told, f: FormData): Promise<Told> {
   const q = read(f), error = missing(q);
   if (error) return { error };
   await (await db()).insert(prompts).values({ id: id(), ...q, source: 'own', status: 'on' });
+  after(() => voiced());
   revalidatePath('/admin/questions');
   return { ok: 'Μπήκε στο παιχνίδι.' };
 }
@@ -49,6 +54,7 @@ export async function change(_: Told, f: FormData): Promise<Told> {
   const q = read(f), error = missing(q);
   if (error) return { error };
   await (await db()).update(prompts).set({ ...q, updatedAt: sql`now()` }).where(eq(prompts.id, text(f, 'id')));
+  after(() => voiced());
   revalidatePath('/admin/questions');
   return { ok: 'Αποθηκεύτηκε.' };
 }
@@ -56,6 +62,7 @@ export async function turn(f: FormData) {
   await requireAdmin();
   const to = text(f, 'to');
   if (to === 'on' || to === 'off') await (await db()).update(prompts).set({ status: to, updatedAt: sql`now()` }).where(eq(prompts.id, text(f, 'id')));
+  after(() => voiced());
   revalidatePath('/admin/questions');
   revalidatePath('/admin/news');
 }
@@ -63,6 +70,7 @@ export async function turn(f: FormData) {
 export async function headlines(_: Told, _f: FormData): Promise<Told> {
   await requireAdmin();
   const s = await refresh({ force: true });
+  after(() => voiced());
   revalidatePath('/admin/news');
   return !s ? { error: 'Γράφονται ήδη. Ξαναδείτε τη σελίδα σε ένα λεπτό.' } : s.error ? { error: `Δεν βγήκαν καινούργιες, και έμειναν οι προηγούμενες. (${s.error})` } : { ok: 'Έτοιμες, και μπήκαν στο παιχνίδι.' };
 }
@@ -97,10 +105,10 @@ export async function erase(f: FormData) {
 /** Codes that let somebody in at once, for nothing. */
 export async function giveCodes(_: Told, f: FormData): Promise<Told & { codes?: string[] }> {
   await requireAdmin();
-  const name = text(f, 'name', 60), kind = text(f, 'kind'), hours = +text(f, 'hours'), n = Math.floor(+text(f, 'n') || 1);
+  const name = text(f, 'name', 60), kind = text(f, 'kind'), hours = +text(f, 'hours'), n = Math.floor(+text(f, 'n') || 1), fine = text(f, 'fine') === 'on';
   if (!name) return { error: 'Γράψτε για ποιον είναι.' };
   if (!(kind in KINDS) || kind === 'paid' || !(hours in SPANS) || n < 1 || n > 50) return { error: 'Κάτι δεν πάει καλά με τη φόρμα. Από 1 ως 50 κωδικούς τη φορά.' };
-  const codes = await give({ kind: kind as 'friend', name, hours, n });
+  const codes = await give({ kind: kind as 'friend', name, hours, fine, n });
   revalidatePath('/admin/codes');
   return { ok: n === 1 ? `Έτοιμο, για: ${name}.` : `Έτοιμοι ${n}, για: ${name}.`, codes: codes.map(shown) };
 }
@@ -153,6 +161,12 @@ export async function talkers(f: FormData) {
   await settle({ talk: text(f, 'to') === 'all' });
   revalidatePath('/admin/city');
 }
+/** Whether the finer of the two passes is for sale. Those that are out there stay good. */
+export async function finer(f: FormData) {
+  await requireAdmin();
+  await settle({ fine: text(f, 'to') === 'on' });
+  revalidatePath('/admin/city');
+}
 /** The radio between drivers, for the whole city. */
 export async function wireless(f: FormData) {
   await requireAdmin();
@@ -195,4 +209,32 @@ export async function unhang(f: FormData) {
   await requireAdmin();
   await takeDown(text(f, 'id', 20));
   revalidatePath('/admin/ads');
+}
+
+/** An advert for the car radio, new or changed. */
+export async function radioAd(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const file = f.get('sound'), sent = file instanceof File && file.size > 0 ? file : null, was = text(f, 'id', 20);
+  const error = await keep({ id: was || undefined, name: text(f, 'name', 60), every: +text(f, 'every', 9), gain: +text(f, 'gain', 24), sound: sent ? Buffer.from(await sent.slice(0, HEAVY + 1).arrayBuffer()) : undefined });
+  revalidatePath('/admin/radio');
+  return error ? { error } : { ok: was ? 'Αποθηκεύτηκε.' : 'Ανέβηκε, και είναι σβηστή. Ακούστε την και ανάψτε την.' };
+}
+export async function switchRadio(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  await turnOn(text(f, 'id', 20), text(f, 'to') === 'on');
+  revalidatePath('/admin/radio');
+  return null;
+}
+export async function dropRadio(f: FormData) {
+  await requireAdmin();
+  await dropAd(text(f, 'id', 20));
+  revalidatePath('/admin/radio');
+}
+/** By hand: on every radio that is on, whatever the clock says. */
+export async function broadcastAd(_: Told, f: FormData): Promise<Told> {
+  await requireAdmin();
+  const r = await broadcast(text(f, 'id', 20)).catch((e) => (console.warn('[admin] radio:', (e as Error).message), undefined));
+  revalidatePath('/admin/radio');
+  if (!r) return { error: r === null ? 'Δεν υπάρχει πια.' : 'Ο διακομιστής της πόλης δεν απαντάει. Δοκιμάστε ξανά σε λίγο.' };
+  return r.radios ? { ok: `Παίζει σε ${r.secs} δευτερόλεπτα, σε ${r.radios === 1 ? '1 ραδιόφωνο' : `${r.radios} ραδιόφωνα`}.` } : { error: 'Κανείς δεν έχει ανοιχτό το ραδιόφωνο αυτή τη στιγμή.' };
 }

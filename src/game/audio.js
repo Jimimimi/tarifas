@@ -1,5 +1,6 @@
 // Engine, rain, wipers and horn are synthesised. The radio plays Athens stations live.
 import { file } from '../files.js';
+import { key, levelled } from './cast.js';
 import { Rain } from './rain.js';
 const ERT = 'https://radiostreaming.ert.gr/ert-';
 export const STATIONS = [
@@ -54,6 +55,8 @@ class Leveller {
 }
 
 export class Sound {
+  cast = {}; // for each voice, what there is of it: words to { url, secs }
+  low = 0; // how far the station is turned down for an advert, 0 to 1
   report() {} // (what, more): something for the record
   start() {
     if (this.ctx) return this.ctx.resume();
@@ -125,8 +128,8 @@ export class Sound {
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.06);
     const f = 26 + car.rpm * 21, sp = Math.abs(car.v);
     for (const { o, m } of this.osc) set(o.frequency, f * m * 1.5);
-    set(this.eng.gain, 0.05 + 0.055 * gas + car.rpm * 0.009);
-    set(this.engLp.frequency, 210 + car.rpm * 105 + gas * 260);
+    set(this.eng.gain, (0.05 + 0.055 * gas + car.rpm * 0.009) * car.tune.noise);
+    set(this.engLp.frequency, (210 + car.rpm * 105 + gas * 260) * (0.5 + 0.5 * car.tune.noise));
     const air = this.open || 0; // the driver's window, from 0 to 1
     set(this.town.gain, 0.05 + air * 0.07);
     set(this.road.gain, Math.min(0.11, sp * 0.0052) * (1 + air * 0.7));
@@ -240,12 +243,31 @@ export class Sound {
     this.lateT = setTimeout(fail, 12000);
     a.play().catch((e) => e.name !== 'AbortError' && fail());
   }
-  level() {
+  /** The radio's, whatever it plays. */
+  get loud() {
     return this.listening ? 0.02 : this.speaking || this.aired ? 0.06 : 0.38;
+  }
+  /** The station's: during an advert there is nothing left of it. */
+  level() {
+    return this.loud * (1 - this.low);
   }
   /** Where the page cannot turn a station down it has to go. */
   get silent() {
-    return !!(this.listening || ((this.speaking || this.aired) && this.fixedVolume));
+    return !!(this.listening || ((this.speaking || this.aired || this.low > 0.5) && this.fixedVolume));
+  }
+  /** Nobody talks over the radio. */
+  get clear() {
+    return !this.listening && !this.speaking && !this.aired && this.ctx.state === 'running';
+  }
+  /** An advert (onair.js). gain: makes it as loud as the others; wait: seconds until it starts; skip: seconds of it that are over by then. */
+  advert(clip, gain, wait, skip) {
+    const A = this.ctx, s = A.createBufferSource(), even = new GainNode(A, { gain }), cap = new DynamicsCompressorNode(A, { threshold: -3, knee: 0, ratio: 20, attack: 0.001, release: 0.08 });
+    const out = (this.spot = new GainNode(A, { gain: 0 }));
+    s.buffer = clip;
+    s.connect(even).connect(cap).connect(out).connect(A.destination); // like the stations, which do not go through ours either
+    this.mix();
+    s.start(A.currentTime + wait, skip);
+    return { stop: () => (s.stop(), out.disconnect(), this.spot === out && (this.spot = null)) };
   }
   /** The driver talks: nobody else does, the radio is off and the street is turned down, or the microphone hears them too. */
   listen(on) {
@@ -270,7 +292,8 @@ export class Sound {
     this.street.gain.setTargetAtTime(listening ? 0.2 : aired ? 0.4 : speaking ? 0.5 : 1, t, 0.06);
     this.said.gain.setTargetAtTime(aired ? SAID * 0.25 : SAID, t, 0.08);
     if (this.live) (this.live.volume = this.level()), (this.live.muted = this.silent);
-    this.radioIn?.gain.setTargetAtTime(listening ? 0 : speaking || aired ? 0.12 : 0.3, t, 0.05);
+    this.radioIn?.gain.setTargetAtTime((listening ? 0 : speaking || aired ? 0.12 : 0.3) * (1 - this.low), t, 0.05);
+    this.spot?.gain.setTargetAtTime(this.fixedVolume ? (this.listening ? 0 : this.loud / 0.38) : this.loud, t, 0.05); // where stations are always at full volume, so is this
   }
 
   // ---- the cassette: plucked strings improvising in Hijaz over a 9/8 zeibekiko
@@ -351,15 +374,16 @@ export class Sound {
     }
     if (!list) return this.report('fault', { where: 'sound', why: 'no list of recordings' }); // subtitles alone, then
     const { lines, secs } = list;
-    this.cast = {};
-    for (const [who, sets] of Object.entries(secs)) {
-      const all = (this.cast[who] = new Map());
-      for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && all.set(key(lines[set][i]), { url: file(`voices/${who}/${set}${i}.mp3`), secs: d }));
-    }
+    for (const [who, sets] of Object.entries(secs)) for (const [set, dur] of Object.entries(sets)) dur.forEach((d, i) => d && this.learn(who, lines[set][i], { url: file(`voices/${who}/${set}${i}.mp3`), secs: d }));
+  }
+  /** One more recording. raw: straight from the voice service. */
+  learn(who, text, clip) {
+    const all = (this.cast[who] ??= new Map());
+    if (all.get(key(text))?.url !== clip.url) all.set(key(text), clip);
   }
   /** The recordings that make up a line. Street names are not recorded, so «Εδώ δεξιά στην Σταδίου.» is spoken as «Εδώ δεξιά». */
   clips(text, who) {
-    const all = this.cast?.[who], out = [];
+    const all = this.cast[who], out = [];
     for (let rest = key(text); all && rest; ) {
       let n = rest.length;
       while (n > 0 && !(all.has(rest.slice(0, n)) && !/^[\p{L}\d]/u.test(rest.slice(n)))) n--;
@@ -370,7 +394,7 @@ export class Sound {
     return out;
   }
   recorded(text, who) {
-    return !!this.cast?.[who]?.has(key(text));
+    return !!this.cast[who]?.has(key(text));
   }
   /** Loads recordings that will be needed at a moment's notice. */
   preload(texts, who) {
@@ -381,7 +405,7 @@ export class Sound {
     this.heard ??= new Set();
     this.heard.delete(c), this.heard.add(c);
     if (this.heard.size > 60) { const old = this.heard.values().next().value; this.heard.delete(old), (old.buf = null); }
-    const load = () => fetch(c.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b));
+    const load = () => fetch(c.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b)).then((b) => (c.raw ? levelled(this.ctx, b) : b));
     return (c.buf ??= load().catch(() => wait(500).then(load)).catch((e) => {
       this.report('fault', { where: 'sound', why: `${c.url.split('?')[0]} ${e.message}` });
       return (c.buf = null);
@@ -490,7 +514,6 @@ export class Sound {
   }
 }
 
-const key = (t) => t.toLowerCase().replace(/\.+$/, '').trim();
 /** Who speaks for a person, going by how they look: narrow shoulders, grey hair. */
 export function castFor(p) {
   p.woman = p.look.kind[0] < 0.94;
