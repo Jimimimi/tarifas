@@ -204,5 +204,5 @@ test('what Stripe is asked for: the price, our own name, and which of the two it
   const named = (q: URLSearchParams) => q.get('line_items[0][price_data][product_data][name]')!, told = (q: URLSearchParams) => q.get('line_items[0][price_data][product_data][description]')!;
   assert.ok(named(fine).startsWith(`${NAME}: 48 ώρες`) && named(plain).startsWith('Ταρίφας: 24 ώρες'));
   assert.ok(told(fine).includes('οι 48 ώρες') && told(plain).includes('οι 24 ώρες'));
-  assert.doesNotMatch(decodeURIComponent(fine.toString()), /kar[ei]lia|καρέλια/i);
+  assert.doesNotMatch(decodeURIComponent(fine.toString()), /kar[ei]lia|καρέλια|τσιγάρ/i);
 });

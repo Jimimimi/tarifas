@@ -31,7 +31,7 @@ export async function checkout(player: string, fine = false, at = stripe()) {
       currency: 'eur', unit_amount: fine ? FINE.CENTS : CENTS, tax_behavior: 'inclusive', // the price is the price: left out, the VAT comes on top
       product_data: {
         name: `${fine ? FINE.NAME : 'Ταρίφας'}: ${hours} ώρες με κουβέντα και χωρίς ουρά`, tax_code: 'txcd_10201003', // a video game, streamed, for a limited time
-        description: `Οι πελάτες σάς ακούν και απαντούν, και μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν.${fine ? ` ${FINE.MORE}` : ''} Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${hours} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
+        description: `Οι πελάτες σάς ακούν και απαντούν, και μπαίνετε αμέσως στην πόλη, όσοι κι αν περιμένουν.${fine ? ` ${FINE.SOLD}` : ''} Πληρώνοντας ζητάτε να αρχίσουν αμέσως οι ${hours} ώρες. Όροι: ${SITE.replace(/^https?:\/\//, '')}/oroi`,
       },
     } }],
     client_reference_id: player,

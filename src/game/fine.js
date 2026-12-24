@@ -3,5 +3,6 @@
 export const NAME = 'Ταρίφας Excellence';
 export const CENTS = 550, HOURS = 48;
 export const MORE = 'Καλύτερο και πιο γρήγορο ταξί, χρυσό κομπολόι στον καθρέφτη, και στο ταμπλό ένα πακέτο τσιγάρα που δεν ανοίγει.'; // what the other one does not have
+export const SOLD = 'Με καλύτερο και πιο γρήγορο ταξί, και χρυσό κομπολόι στον καθρέφτη.'; // the same on Stripe's page and on the receipt, where a packet of cigarettes would read as if we sold some
 export const WITH = 'με καλύτερο ταξί, χρυσό κομπολόι και τσιγάρα στο ταμπλό', BRIEF = 'με καλύτερο ταξί'; // the same on its ticket, and on a small screen
 export const PICTURE = '/cab/box.webp';
