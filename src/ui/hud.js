@@ -278,6 +278,12 @@ export class Hud {
     if (!name) return;
     this.plate.innerHTML = `<b>${esc(name[0])}</b>`;
   }
+  /** The year turns: the last ten seconds one after the other, 0 for the wish, null for nothing. */
+  turn(n) {
+    this.tn ??= this.root.appendChild(el('div', 'turn'));
+    if (n !== null) (this.tn.textContent = n || 'Καλή χρονιά!'), this.tn.classList.toggle('wish', !n);
+    this.tn.classList.toggle('on', n !== null);
+  }
   toast(text, secs = 2.6) {
     this.to ??= this.root.appendChild(el('div', 'toast'));
     this.to.textContent = text;
