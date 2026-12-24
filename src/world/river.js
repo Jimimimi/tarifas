@@ -8,7 +8,7 @@ import { mirrored } from './round.js';
 import { RIPPLES } from './sea.js';
 
 const KERB = 0.14, CELL = 500, DECK = 0.8, RAIL = 1.05; // metres: the pavement above the ground, what is drawn at a time, how thick a bridge is, how high a railing
-const GRASS = [0x5c6b38, 0x6d7a42, 0x4e5c30].map((c) => new THREE.Color(c)), WALL = new THREE.Color(0xa59b86), WET = new THREE.Color(0x4a4a3d), MUD = new THREE.Color(0x4d4a34), EDGE = new THREE.Color(0xbdb5a3), IRON = new THREE.Color(0x24382f), UNDER = new THREE.Color(0x807a6e);
+const GRASS = [0x3f4e24, 0x49582b, 0x374420].map((c) => new THREE.Color(c)), WALL = new THREE.Color(0xa59b86), WET = new THREE.Color(0x4a4a3d), MUD = new THREE.Color(0x4d4a34), EDGE = new THREE.Color(0xbdb5a3), IRON = new THREE.Color(0x24382f), UNDER = new THREE.Color(0x807a6e);
 
 /** Collects quads by the square they lie in, so that only what lies ahead is drawn. */
 class Pieces {
@@ -38,7 +38,7 @@ class Pieces {
   }
 }
 
-/** own: places [x, z, r] whose railings are modelled by themselves. */
+/** own: places [x, z, r] whose railings are modelled by themselves. Gives back how high the water stands near a place. */
 export async function addRiver(scene, city, mats, own = []) {
   const { line, bridges, rims } = await load('map/river.json', 'json'), H = (x, z) => city.H(x, z) + KERB, land = new Pieces(), iron = new Pieces(), water = new Pieces();
   const P = line.map(([x, z, l, r, w, y, dx, dz], k) => ({ x: x / 100, z: z / 100, l: l / 100, r: r / 100, w: w / 100, y: y / 100, dx: dx / 1000, dz: dz / 1000, k }));
@@ -73,7 +73,7 @@ export async function addRiver(scene, city, mats, own = []) {
       const deep = kind === 2 ? ya - levels(...a) + 0.6 : DECK;
       land.quad([[a[0], ya, a[1]], [b[0], yb, b[1]], [b[0], yb - deep, b[1]], [a[0], ya - deep, a[1]]], [n[0], 0, n[1]], kind === 2 ? [WALL, WALL, WET, WET] : [EDGE]);
     }
-    if (own.some(([x, z, r]) => Math.hypot(a[0] - x, a[1] - z) < r)) continue;
+    if (own.some(([x, z, r]) => Math.hypot((a[0] + b[0]) / 2 - x, (a[1] + b[1]) / 2 - z) < r)) continue;
     const back = (p, y, o = -0.18) => [p[0] + n[0] * o, y, p[1] + n[1] * o];
     land.bar(back(a, ya - 0.05), back(b, yb - 0.05), 0.36, kind === 1 ? 0.24 : 0.16, EDGE);
     if (l < 0.4) continue;
@@ -84,7 +84,7 @@ export async function addRiver(scene, city, mats, own = []) {
   const earth = mats.lit('banks', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBank;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBank = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tNoise; varying vec3 vBank;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fine = 1. - smoothstep(.03, .3, length(fwidth(vBank.xz)));\ndiffuseColor.rgb *= mix(.75, 1.25, texture2D(tNoise, vBank.xz * .06 + vBank.y * .05).r) * mix(1., mix(.72, 1.3, texture2D(tNoise, vBank.xz * 1.3 + vBank.y * .9).g), fine);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat fine = 1. - smoothstep(.03, .3, length(fwidth(vBank.xz)));\ndiffuseColor.rgb *= mix(.75, 1.25, texture2D(tNoise, vBank.xz * .06 + vBank.y * vec2(.05, -.02)).r) * mix(1., mix(.45, 1.5, texture2D(tNoise, vBank.xz * .9 + vBank.y * vec2(.9, -.5)).g) * mix(.7, 1.3, texture2D(tNoise, vBank.zx * 4.1 + vBank.y * vec2(2.7, -1.9)).r), fine);');
   }, { relief: [MASONRY, 0.9, 0.35, 0.3] });
   const stream = mats.lit('river', new THREE.MeshStandardMaterial({ color: 0x2d3a2b, roughness: 0.12, metalness: 0.02, defines: { STANDARD: '', AMBIENT_READ: '' } }), (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSea = position;');
@@ -94,4 +94,5 @@ export async function addRiver(scene, city, mats, own = []) {
   });
   const metal = mats.lit('railings', new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3 }));
   scene.add(...land.meshes(earth, 'banks').map(mirrored), ...iron.meshes(metal, 'railings', false), ...water.meshes(stream, 'river', false));
+  return levels;
 }

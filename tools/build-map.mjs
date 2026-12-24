@@ -549,7 +549,7 @@ const stream = river(TOWN.river, { els, P, edges, peds, inside: insideBuilding, 
 fences.push(...old.fences, ...(sea?.quay || []), ...(stream?.fences || []));
 const trees = [];
 for (const e of els.values()) if (e.type === 'node' && e.tags?.natural === 'tree') trees.push([...P(e), treeKind(e.tags, G.rnd(Number(e.id % 32749), 8))]);
-for (const [x, z] of stream?.trees || []) if (!trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 6)) trees.push([x, z, PLANE]);
+for (const [x, z] of [...(stream?.trees || []), ...(TOWN.trees || [])]) if (!trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 6)) trees.push([x, z, PLANE]);
 
 // Business signs, placed on the nearest wall.
 const pois = [];

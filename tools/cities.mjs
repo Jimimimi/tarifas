@@ -29,11 +29,12 @@ export const CITIES = {
     lat: 39.5555, lon: 21.7678, // the iron bridge over the Lithaios, between the square and Asklipiou
     x0: -2000, z0: -2250, ncx: 16, ncz: 17,
     map: 'map-trikala', raw: 'data/trikala',
-    relation: 0, box: { s: 39.5365, w: 21.7440, n: 39.5765, e: 21.7920 },
+    relation: 2238562, box: { s: 39.5365, w: 21.7440, n: 39.5765, e: 21.7920 },
     around: { s: 39.28, w: 21.40, n: 39.84, e: 22.13 }, peak: 2500,
-    start: [40, 60, /Βενιζέλου/],
+    start: [-30, -30, /Τσιτσάνη|Αμαλίας/],
     picture: { x: -2050, z: -2250, size: 4200 },
     lights: 22500,
+    houses: 'Overture Maps', // who else is to be thanked for the map: tools/footprints.mjs
   },
 };
 export const HOME = 'athens';
